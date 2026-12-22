@@ -338,7 +338,8 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
 }
 .waiting-seat[data-voice]::after { left: auto; top: 8px; right: 8px; }
 [data-player-seat][data-voice="muted"]::after { content: "🔇" / ""; }
-[data-player-seat][data-voice="talking"] :is(.avatar, .waiting-avatar) { box-shadow: 0 0 0 2px var(--night-bg), 0 0 0 5px var(--ui-accent); }
+/* Green, not the gold turn ring, and specific enough to win over .seat.active .avatar. */
+:is(.seat, .waiting-seat)[data-player-seat][data-voice="talking"] :is(.avatar, .waiting-avatar) { box-shadow: 0 0 0 2px var(--night-bg), 0 0 0 5px var(--ui-success); }
 
 /* Connection problems: a calm, full-width notice that never moves the hand. */
 .connection-notice {

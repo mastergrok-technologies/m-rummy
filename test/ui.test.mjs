@@ -2454,8 +2454,23 @@ test('two players join voice, connect and see each other\'s mute state', async t
   await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
   await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
   await b.page.locator('[data-player-seat="alice"][data-voice]').waitFor();
+  // The bar's buttons survive talking-count updates (fake audio beeps) and mute toggles.
+  const muteButton = await a.page.evaluateHandle(() => document.querySelector('[data-voice="mute"]'));
+  const leaveButton = await b.page.evaluateHandle(() => document.querySelector('[data-voice="leave"]'));
+  const counts = await b.page.evaluate(() => new Promise(done => {
+    const seen = new Set(), count = document.querySelector('.voice-count');
+    const watch = new MutationObserver(() => seen.add(count.textContent)); watch.observe(count, { childList: true, characterData: true, subtree: true });
+    setTimeout(() => { watch.disconnect(); done([...seen]); }, 1500);
+  }));
   await a.page.locator('[data-voice="mute"]').click();
   assert.equal(await a.page.locator('[data-voice="mute"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await a.page.locator('[data-voice="mute"]').textContent(), 'Unmute');
+  await b.page.locator('[data-player-seat="alice"][data-voice="muted"]').waitFor();
+  await a.page.locator('[data-voice="mute"]').click();
+  await b.page.waitForFunction(() => document.querySelector('[data-player-seat="alice"]').dataset.voice !== 'muted');
+  assert.equal(await muteButton.evaluate(el => el.isConnected), true);
+  assert.equal(await leaveButton.evaluate(el => el.isConnected), true, `bar rebuilt while counts went ${JSON.stringify(counts)}`);
+  await a.page.locator('[data-voice="mute"]').click();
   await b.page.locator('[data-player-seat="alice"][data-voice="muted"]').waitFor();
   await a.page.locator('[data-voice="leave"]').click();
   await a.page.getByRole('button', { name: /Join voice/ }).waitFor();

@@ -749,12 +749,25 @@ function syncVoice() {
   const snap = voice.snapshot(), here = snap.code === state.code, live = here && snap.inCall;
   const slot = document.querySelector('#voice-slot');
   if (slot) {
-    const markup = voiceBarMarkup({ enabled: state.voiceEnabled === true, inCall: live, joining: here && snap.joining, muted: snap.muted,
-      members: snap.members.size, talking: snap.talking.size, failed: snap.failed.size }, esc);
-    if (slot.dataset.markup !== markup) {
+    const bar = { enabled: state.voiceEnabled === true, inCall: live, joining: here && snap.joining, muted: snap.muted,
+      members: snap.members.size, talking: snap.talking.size, failed: snap.failed.size };
+    const markup = voiceBarMarkup(bar, esc);
+    // Rebuild only when the bar's structure changes. Talking counts change every 200 ms, so text and
+    // pressed state are patched in place: replacing the buttons mid-click would lose a Mute tap.
+    const key = `${bar.enabled}:${bar.inCall}:${bar.joining}:${bar.failed > 0}`;
+    if (slot.dataset.key !== key) {
       const focused = slot.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
-      slot.innerHTML = markup; slot.dataset.markup = markup; slot.hidden = !markup;
+      slot.innerHTML = markup; slot.dataset.key = key; slot.hidden = !markup;
       if (focused) (slot.querySelector(`[data-voice="${CSS.escape(focused)}"]`) || slot.querySelector('[data-voice]'))?.focus({ preventScroll: true });
+    } else if (markup) {
+      const next = document.createElement('template'); next.innerHTML = markup;
+      for (const selector of ['.voice-count', '.voice-warning', '[data-voice="mute"]']) {
+        const from = next.content.querySelector(selector), to = slot.querySelector(selector);
+        if (!from || !to) continue;
+        if (to.textContent !== from.textContent) to.textContent = from.textContent;
+        const pressed = from.getAttribute('aria-pressed');
+        if (pressed !== null && to.getAttribute('aria-pressed') !== pressed) to.setAttribute('aria-pressed', pressed);
+      }
     }
   }
   // My own call has the freshest roster; otherwise the room view shows who is talking already.
