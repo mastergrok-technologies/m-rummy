@@ -2304,3 +2304,6 @@ html #app.gameplay-page .voice-warning { color: #ffb0a6; }
   html #app.gameplay-page :is(.voice-count, .voice-warning) { font-size: 12px; }
 }
 
+/* Talking seats on the Figma table: a green outline outside the avatar, which composes with the gold
+   turn ring (a box-shadow), and beats the Figma seat rules above. */
+html #app.gameplay-page .seat[data-player-seat][data-voice="talking"] > .avatar { outline: 3px solid #4ade80; outline-offset: 3px; }

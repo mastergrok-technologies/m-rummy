@@ -736,7 +736,7 @@ async function action(actionName, extra = {}) {
       toast(result.valid && state.hand.length === 13 ? 'Your 13 cards form a valid declaration.' : 'Grouped your hand. After drawing, select a final discard to declare.');
     } else if (result.left) {
       const departed = state.code; state = null;
-      if (voice?.snapshot().code === departed) voice.leave();
+      if (voice?.snapshot().code === departed) voice.leave({ silent: true }); // the server dropped us from its call with the seat
       tableUi.delete(departed); chatAttention.delete(departed); tables = tables.filter(t => t.code !== departed); tablePicker();
     }
     else { if (['discard', 'declare'].includes(actionName)) selected.clear(); accept(result); if (actionName === 'chat') { markChatRead(); syncChatIndicators(); } saveGroups(); }
@@ -825,7 +825,7 @@ async function poll() {
 }
 app.addEventListener('click', async event => {
   // Guests never tap Deal (polling turns their table to play), so their first table tap asks instead.
-  if (!fullscreenOffered && app.classList.contains('gameplay-page') && !event.target.closest('[data-home], [data-results-home], [data-switch-table], [data-action="leave"]')) enterTableFullscreen();
+  if (!fullscreenOffered && app.classList.contains('gameplay-page') && !event.target.closest('[data-home], [data-results-home], [data-switch-table], [data-action="leave"], [data-voice]')) enterTableFullscreen();
   const target = event.target.closest('button'); if (!target || target.disabled) return;
   if (target.id === 'connection-retry') { if (!busy && !polling && connection !== 'connected') poll(); return; }
   if (target.dataset.panel) { showGamePanel(target.dataset.panel); return; }
@@ -1248,7 +1248,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
     if (busy || authBusy) return;
     tableEpoch++; busy = true; target.disabled = true;
     try {
-      voice?.leave(); // Hangs up at once; its leave request needs no answer before logout.
+      await voice?.leave(); // Hangs up at once locally; its leave request goes out while the session is still signed in.
       session = await request('/api/logout', { logout: true });
       document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';

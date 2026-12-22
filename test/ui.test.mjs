@@ -2390,7 +2390,7 @@ const voiceShot = async (page, name) => {
   await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
 };
-async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false } = {}) {
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false } = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
   t.after(() => browser.close());
@@ -2414,7 +2414,7 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
     await page.route('http://rummy.test/**', async route => {
       const url = new URL(route.request().url()), path = url.pathname;
       if (path === '/api/session') return route.fulfill({ json: { csrf: 'test', room: code, rooms: codes, tableLimit: 3, account: base.account } });
-      if (path === '/api/logout') return route.fulfill({ json: { csrf: 'signed-out', account: null } });
+      if (path === '/api/logout') { requests.push({ from: me, action: 'logout' }); return route.fulfill({ json: { csrf: 'signed-out', account: null } }); }
       if (path === '/api/profile') return route.fulfill({ json: { ...base.account, id: me, username: me, avatar: null, wins: 0, roundsPlayed: 0, history: [], historyTotal: 0, historyAllTotal: 0, historyFilter: 'all', historyOffset: 0 } });
       if (path === '/api/tables') {
         const at = (url.searchParams.get('code') || code).toUpperCase();
@@ -2428,8 +2428,12 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
         return route.fulfill({ json: payload });
       }
       if (path === '/api/action') {
-        const input = route.request().postDataJSON(); requests.push({ from: me, ...input });
-        if (input.action === 'leave') return route.fulfill({ json: { left: true } });
+        const input = route.request().postDataJSON();
+        // A slow relay answers a voice leave late, so a later request can be seen overtaking it.
+        if (input.action === 'voice' && input.op === 'leave' && slowLeave) await new Promise(done => setTimeout(done, 400));
+        requests.push({ from: me, ...input });
+        // Like the server, leaving the table also drops you from its call.
+        if (input.action === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); return route.fulfill({ json: { left: true } }); }
         if (input.action !== 'voice') return route.fulfill({ json: view(me, input.code) });
         if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: { iceServers: [] } }); }
         if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
@@ -2550,6 +2554,40 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }
   });
 }
 
+test('Join voice is not the tap that takes the table full screen', async t => {
+  const table = await voiceTable(t, { viewport: { width: 390, height: 844 } });
+  const a = await table.seat('alice', screenStub), { page } = a;
+  await joinVoice(page);
+  assert.deepEqual(await screenCalls(page), [], 'the microphone prompt is not raced by full screen');
+  await page.locator('[data-action="sort"]').click();
+  await page.waitForFunction(() => window.screenCalls.includes('fullscreen'));
+  assert.deepEqual(a.errors, []);
+});
+
+for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+  test(`a talking seat shows its ring on the Figma table at ${viewport.width}x${viewport.height}`, async t => {
+    const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob' }, { id: 'carol' }] });
+    const a = await table.seat('alice'), { page } = a;
+    await page.locator('[data-player-seat="carol"].seat[data-voice="in"]').waitFor();
+    // Set the states and read the styles in one task, so a poll cannot repaint in between.
+    const look = await page.evaluate(() => {
+      const seat = id => document.querySelector(`.seat[data-player-seat="${id}"]`);
+      const ring = el => { const s = getComputedStyle(el.querySelector('.avatar')); return { outline: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`, shadow: s.boxShadow }; };
+      const bob = seat('bob'), carol = seat('carol');
+      bob.dataset.voice = 'in'; carol.dataset.voice = 'talking';
+      const silent = ring(bob), talking = ring(carol);
+      bob.classList.add('active'); carol.classList.add('active');
+      const activeSilent = ring(bob), activeTalking = ring(carol);
+      return { silent, talking, activeSilent, activeTalking };
+    });
+    assert.notEqual(look.talking.outline, look.silent.outline, `talking ring: ${JSON.stringify(look)}`);
+    // Talking and the gold turn ring compose: the turn's box-shadow stays and the talking outline is added.
+    assert.equal(look.activeTalking.shadow, look.activeSilent.shadow);
+    assert.notEqual(look.activeTalking.outline, look.activeSilent.outline);
+    assert.deepEqual(a.errors, []);
+  });
+}
+
 const voiceLeaves = (table, who) => table.requests.filter(r => r.from === who && r.action === 'voice' && r.op === 'leave').length;
 async function until(check, message) {
   for (let i = 0; i < 200 && !check(); i++) await new Promise(done => setTimeout(done, 50));
@@ -2583,15 +2621,22 @@ test('going Home or switching tables ends your voice call', async t => {
 });
 
 test('leaving the table or signing out ends your voice call', async t => {
-  const table = await voiceTable(t, { status: 'lobby' });
+  const table = await voiceTable(t, { status: 'lobby', slowLeave: true });
   const a = await table.seat('alice'), b = await table.seat('bob');
   await joinVoice(a.page); await joinVoice(b.page);
   await a.page.locator('[data-action="leave"]').click(); await a.page.locator('#confirm-yes').click();
-  await until(() => voiceLeaves(table, 'alice') === 1, 'Leave table sends a voice leave');
+  // The server drops you from the call as you leave the table; a voice leave after that would only fail.
+  await until(() => table.requests.some(r => r.from === 'alice' && r.action === 'leave'), 'Leave table is sent');
+  await a.page.waitForFunction(() => !document.querySelector('.voice-bar'));
+  await new Promise(done => setTimeout(done, 700)); // longer than the slow relay's 400ms
+  assert.equal(voiceLeaves(table, 'alice'), 0, 'no voice leave after the table leave');
   await b.page.locator('#profile-button').click();
   await b.page.locator('#sign-out').click();
   await until(() => voiceLeaves(table, 'bob') === 1, 'Sign out sends a voice leave');
   await b.page.locator('#toast', { hasText: 'Signed out' }).waitFor();
+  // The voice leave finishes before the logout request, so it is still sent with this session.
+  const order = table.requests.filter(r => r.from === 'bob' && (r.action === 'logout' || r.op === 'leave')).map(r => r.action === 'logout' ? 'logout' : 'voice leave');
+  assert.deepEqual(order, ['voice leave', 'logout']);
   assert.equal(table.relay.members.size, 0);
   assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
 });

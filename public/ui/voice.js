@@ -26,8 +26,9 @@ const leaveIcon = icon('<path d="M3 14.5a13 13 0 0 1 18 0l-2.2 2.6-3.6-1.4v-2.6a
  * .voice-badge repeats the member count for layouts that show only a badge; it is hidden from assistive tech.
  */
 export function voiceBarMarkup(v, esc) {
-  if (!v.enabled) return '';
+  // A call in progress keeps Mute and Leave even if the operator turns voice off; only joining needs it on.
   if (!v.inCall) {
+    if (!v.enabled) return '';
     return v.joining
       ? `<button type="button" class="button secondary small voice-join" data-voice="join" aria-pressed="false" disabled>${micIcon}<span class="voice-label">Connecting…</span></button>`
       : `<button type="button" class="button secondary small voice-join" data-voice="join" aria-pressed="false">${micIcon}<span class="voice-label">Join voice</span></button>`;

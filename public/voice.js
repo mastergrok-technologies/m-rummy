@@ -346,10 +346,11 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     });
   }
 
-  async function leave() {
+  /** Hangs up. silent: tear down locally only, when the server has already dropped us (we left the table). */
+  async function leave({ silent = false } = {}) {
     const left = code, active = inCall || joining;
     teardown(); emit();
-    if (!left || !active) return;
+    if (!left || !active || silent) return;
     try { await request('/api/action', { code: left, action: 'voice', op: 'leave' }); } catch (e) { warn('leave', e); }
   }
 

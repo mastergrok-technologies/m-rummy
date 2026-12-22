@@ -532,6 +532,15 @@ test('voice bar renders join, in-call and failure states without unescaped input
   assert.doesNotMatch(hostile, /voice-warning/);
 });
 
+test('voice bar keeps Mute and Leave when voice is switched off mid-call', () => {
+  const inCall = voiceBarMarkup({ enabled: false, inCall: true, muted: false, members: 2, talking: 0, failed: 0 }, esc);
+  assert.match(inCall, /data-voice="mute"/);
+  assert.match(inCall, /data-voice="leave"/);
+  assert.match(inCall, /2 in call/);
+  assert.equal(voiceBarMarkup({ enabled: false, inCall: false, joining: false }, esc), '');
+  assert.equal(voiceBarMarkup({ enabled: false, inCall: false, joining: true }, esc), '');
+});
+
 test('offer role and seat voice state are deterministic', () => {
   assert.equal(shouldOffer('a', 'b'), true);
   assert.equal(shouldOffer('b', 'a'), false);
