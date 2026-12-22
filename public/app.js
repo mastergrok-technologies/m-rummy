@@ -125,6 +125,10 @@ function accept(next) {
   setAccount(next.account || null);
   selected = new Set([...selected].filter(id => next.hand.some(c => c.id === id)));
   groups = reconcileGroups(groups, next.hand);
+  // Showing another table (switching, creating or joining one) ends the call at the old one.
+  // Polls only ever accept the table already shown, so they never trigger this.
+  const call = voice?.snapshot().code;
+  if (call && call !== next.code) voice.leave();
   voiceMe = String(next.me ?? '');
   if (changed) renderRoom();
   updateClock(); renderTableSwitcher(); syncControls(); if (changed) renderGamePanel();
@@ -159,6 +163,7 @@ function showHome(tab = homeTab) {
   const focusHeading = document.activeElement?.closest('[data-home], [data-results-home], .brand');
   stashTableUi(); tableEpoch++; exitTableFullscreen();
   state = null; selected.clear(); groups = []; chatDraft = ''; homeTab = tab;
+  voice?.leave(); // Home ends the call: nobody stays on a call at a table they can't see.
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
   app.innerHTML = homeMarkup(account, tables, tableLimit, homeTab, esc, number, homeFilter) + connectionNotice();
@@ -742,6 +747,12 @@ async function action(actionName, extra = {}) {
   }
   finally { busy = false; syncControls(); }
 }
+const voiceNotices = { moved: 'Voice moved to another device.', 'mic-lost': 'The microphone stopped. Tap Join voice to reconnect.' };
+/** Voice snapshots: toast why a call ended by itself, then redraw the call bar. */
+function voiceChanged(snap) {
+  if (snap?.notice && voiceNotices[snap.notice]) toast(voiceNotices[snap.notice], true);
+  syncVoice();
+}
 const voiceErrors = { 'mic-denied': 'Microphone access is off. Allow it in your browser settings to talk.', 'mic-unavailable': 'No microphone found on this device.' };
 /** Call bar for the shown table, plus in-place seat indicators. Safe to call at any time. */
 function syncVoice() {
@@ -1237,7 +1248,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
     if (busy || authBusy) return;
     tableEpoch++; busy = true; target.disabled = true;
     try {
-      await voice?.leave();
+      voice?.leave(); // Hangs up at once; its leave request needs no answer before logout.
       session = await request('/api/logout', { logout: true });
       document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';
@@ -1415,7 +1426,7 @@ async function boot() {
   app.setAttribute('aria-busy', 'true');
   try {
     session = await request('/api/session');
-    voice ||= createVoice({ request, csrf: () => session?.csrf || '', onChange: syncVoice, myId: () => voiceMe });
+    voice ||= createVoice({ request, csrf: () => session?.csrf || '', onChange: voiceChanged, myId: () => voiceMe });
     setAccount(session.account || null);
     await restoreTables();
     setConnection('connected');

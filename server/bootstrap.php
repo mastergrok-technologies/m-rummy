@@ -249,7 +249,7 @@ function rummy_api(): void {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: no-referrer');
     $config = ['app_origin' => '', 'secure_cookies' => true, 'data_dir' => dirname(__DIR__) . '/data', 'create_room_key' => '', 'max_rooms' => 100, 'win_points_per_opponent' => 100,
-        'voice' => ['enabled' => false, 'ice_servers' => [], 'turn_urls' => [], 'turn_secret' => '', 'credential_ttl' => 3600]];
+        'voice' => ['enabled' => false, 'ice_servers' => [], 'turn_urls' => [], 'turn_secret' => '', 'credential_ttl' => 14400]];
     if (is_file(__DIR__ . '/config.php')) $config = array_replace($config, require __DIR__ . '/config.php');
     if (getenv('RUMMY_TEST_DATA_DIR')) $config['data_dir'] = getenv('RUMMY_TEST_DATA_DIR');
     // HTTP tests only: both variables are required, so production never takes this path.

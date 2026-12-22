@@ -2390,19 +2390,20 @@ const voiceShot = async (page, name) => {
   await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
 };
-async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [] } = {}) {
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false } = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
   t.after(() => browser.close());
-  const code = 'ABCDEF123456';
+  const code = 'ABCDEF123456', codes = second ? [code, 'BBBBBB123456'] : [code];
   const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
   const players = ids.map(id => ({ id, name: id[0].toUpperCase() + id.slice(1), total: 0, turns: 0, count: 13 }));
-  const base = { code, version: 1, round: 1, status: 'playing', phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
+  const base = { code, version: 1, round: 1, status, phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
     indicator: { id: 'wild', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 70, topDiscard: { id: 'discard', rank: 6, suit: 'S' }, messages: [], activity: [], history: [],
     account: { name: 'Me', points: 10000 }, voiceEnabled: true };
   const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0 };
   const members = () => [...relay.members.values()].map(m => ({ id: m.id, muted: m.muted, joinedAt: m.joinedAt }));
-  const view = me => ({ ...structuredClone(base), me, voice: members(), serverTime: Date.now() });
+  // Only the first table has a call; a second table (when asked for) is the same game, call-free.
+  const view = (me, at = code) => ({ ...structuredClone(base), code: at, me, voice: at === code ? members() : [], serverTime: Date.now() });
   const requests = [];
   async function seat(me, init) {
     const context = await browser.newContext({ viewport });
@@ -2412,10 +2413,13 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.route('http://rummy.test/**', async route => {
       const url = new URL(route.request().url()), path = url.pathname;
-      if (path === '/api/session') return route.fulfill({ json: { csrf: 'test', room: code, rooms: [code], tableLimit: 3, account: base.account } });
+      if (path === '/api/session') return route.fulfill({ json: { csrf: 'test', room: code, rooms: codes, tableLimit: 3, account: base.account } });
+      if (path === '/api/logout') return route.fulfill({ json: { csrf: 'signed-out', account: null } });
+      if (path === '/api/profile') return route.fulfill({ json: { ...base.account, id: me, username: me, avatar: null, wins: 0, roundsPlayed: 0, history: [], historyTotal: 0, historyAllTotal: 0, historyFilter: 'all', historyOffset: 0 } });
       if (path === '/api/tables') {
-        const payload = { tables: [{ code, version: 1, round: 1, status: 'playing', phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length }],
-          active: view(me), tableLimit: 3, serverTime: Date.now() };
+        const at = (url.searchParams.get('code') || code).toUpperCase();
+        const payload = { tables: codes.map(c => ({ code: c, version: 1, round: 1, status, phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length })),
+          active: codes.includes(at) ? view(me, at) : null, tableLimit: 3, serverTime: Date.now() };
         if (url.searchParams.has('voice')) {
           const ack = Number(url.searchParams.get('voiceAck')) || 0;
           relay.signals = relay.signals.filter(s => s.to !== me || s.seq > ack);
@@ -2425,7 +2429,8 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
       }
       if (path === '/api/action') {
         const input = route.request().postDataJSON(); requests.push({ from: me, ...input });
-        if (input.action !== 'voice') return route.fulfill({ json: view(me) });
+        if (input.action === 'leave') return route.fulfill({ json: { left: true } });
+        if (input.action !== 'voice') return route.fulfill({ json: view(me, input.code) });
         if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: { iceServers: [] } }); }
         if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
         if (input.op === 'mute' && relay.members.has(me)) relay.members.get(me).muted = !!input.muted;
@@ -2502,7 +2507,11 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 844, height: 390 }
     await page.locator('.voice-bar').waitFor();
     await page.locator('.voice-count', { hasText: '3 in call' }).waitFor();
     const bar = await page.locator('.voice-bar').boundingBox();
-    assert.ok(bar.height <= 40, `voice bar is ${bar.height}px high`);
+    assert.ok(bar.height <= 44, `voice bar is ${bar.height}px high`);
+    for (const name of ['mute', 'leave']) {
+      const button = await page.locator(`[data-voice="${name}"]`).boundingBox();
+      assert.ok(button.height >= 44, `${name} is a ${button.height}px touch target`);
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // The one-screen table absorbs the call row: no vertical scroll either.
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -2515,3 +2524,94 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 844, height: 390 }
     assert.deepEqual(a.errors, []);
   });
 }
+
+const voiceLeaves = (table, who) => table.requests.filter(r => r.from === who && r.action === 'voice' && r.op === 'leave').length;
+async function until(check, message) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise(done => setTimeout(done, 50));
+  assert.ok(check(), message);
+}
+async function joinVoice(page) {
+  await page.getByRole('button', { name: /Join voice/ }).click();
+  await page.locator('.voice-bar').waitFor();
+}
+
+test('going Home or switching tables ends your voice call', async t => {
+  const table = await voiceTable(t, { second: true });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(b.page); await joinVoice(a.page);
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await a.page.locator('[data-home]').click();
+  await a.page.locator('.home-page').waitFor();
+  await until(() => voiceLeaves(table, 'alice') === 1, 'Home sends one voice leave');
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  await a.page.locator('[data-switch-table="ABCDEF123456"]').first().click();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await joinVoice(a.page);
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await a.page.locator('[data-switch-table="BBBBBB123456"]').click();
+  await a.page.waitForURL('**/?room=BBBBBB123456');
+  await until(() => voiceLeaves(table, 'alice') === 2, 'switching tables sends a voice leave');
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  assert.equal(table.relay.members.has('alice'), false);
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('leaving the table or signing out ends your voice call', async t => {
+  const table = await voiceTable(t, { status: 'lobby' });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await a.page.locator('[data-action="leave"]').click(); await a.page.locator('#confirm-yes').click();
+  await until(() => voiceLeaves(table, 'alice') === 1, 'Leave table sends a voice leave');
+  await b.page.locator('#profile-button').click();
+  await b.page.locator('#sign-out').click();
+  await until(() => voiceLeaves(table, 'bob') === 1, 'Sign out sends a voice leave');
+  await b.page.locator('#toast', { hasText: 'Signed out' }).waitFor();
+  assert.equal(table.relay.members.size, 0);
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('voice ends quietly when this account joins the call on another device', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice');
+  await joinVoice(a.page);
+  await a.page.waitForTimeout(4500); // past the join grace, with polls listing alice
+  // Another device joined voice at another table: the server removed this one.
+  table.relay.members.delete('alice');
+  await a.page.locator('#toast', { hasText: 'Voice moved to another device' }).waitFor();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  // Another device joined this same table's call: our session changed under us.
+  await joinVoice(a.page);
+  await a.page.waitForTimeout(4500);
+  table.relay.members.get('alice').joinedAt += 1;
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await a.page.waitForTimeout(2000);
+  assert.equal(table.requests.filter(r => r.op === 'join').length, 2, 'no automatic rejoin fights the other device');
+  assert.equal(voiceLeaves(table, 'alice'), 0, 'no leave that would drop the other device');
+  assert.deepEqual(a.errors, []);
+});
+
+test('voice reopens an ended microphone, or ends the call with a reconnect hint', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice', () => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__mic = { calls: 0, stream: null, deny: false };
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      window.__mic.calls++;
+      if (window.__mic.deny) throw new DOMException('Busy', 'NotReadableError');
+      return (window.__mic.stream = await original(constraints));
+    };
+  });
+  const { page } = a;
+  await joinVoice(page);
+  const endTrack = () => page.evaluate(() => window.__mic.stream.getAudioTracks()[0].dispatchEvent(new Event('ended')));
+  await endTrack();
+  await page.waitForFunction(() => window.__mic.calls === 2);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.voice-bar').count(), 1, 'the call continues on the reopened microphone');
+  await page.evaluate(() => { window.__mic.deny = true; });
+  await endTrack();
+  await page.locator('#toast', { hasText: 'Tap Join voice to reconnect' }).waitFor();
+  await page.getByRole('button', { name: /Join voice/ }).waitFor();
+  assert.deepEqual(a.errors, []);
+});

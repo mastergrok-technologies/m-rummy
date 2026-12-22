@@ -32,6 +32,6 @@ return [
     //     'ice_servers' => [['urls' => ['stun:stun.example.com:3478']]],
     //     'turn_urls' => ['turn:turn.example.com:3478', 'turns:turn.example.com:443?transport=tcp'],
     //     'turn_secret' => 'long-random-shared-secret',
-    //     'credential_ttl' => 3600,
+    //     'credential_ttl' => 14400,
     // ],
 ];

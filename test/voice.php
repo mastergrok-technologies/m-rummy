@@ -108,6 +108,16 @@ test('joining again starts a new voice session with a new joinedAt', function() 
     rummy_voice_join($r, 'p0', 7000);
     same(rummy_voice_poll($r, 'p0', 0, 7000)['members'], [['id' => 'p0', 'muted' => false, 'joinedAt' => 7000]]);
 });
+test('joining again drops the old session\'s queued signals', function() {
+    $r = voice_table();
+    rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_SDP, 1000);
+    rummy_voice_signal($r, 'p1', 'p2', 'offer', VOICE_SDP, 1000);
+    rummy_voice_signal($r, 'p2', 'p0', 'offer', VOICE_SDP, 1000);
+    rummy_voice_join($r, 'p1', 2000);
+    same(array_map(fn($s) => [$s['from'], $s['to']], $r['voice']['signals']), [['p2', 'p0']]);
+    same(array_column(rummy_voice_roster($r, 2000), 'joinedAt', 'id'), ['p0' => 1000, 'p2' => 1000, 'p1' => 2000]);
+    same(rummy_voice_poll($r, 'p1', 0, 2000)['signals'], []);
+});
 test('voice config is enabled only with a TURN url', function() {
     $stun = ['urls' => ['stun:stun.example.com:3478']];
     $turn = ['urls' => ['turns:turn.example.com:443?transport=tcp'], 'username' => 'u', 'credential' => 'c'];
@@ -115,9 +125,28 @@ test('voice config is enabled only with a TURN url', function() {
     same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [$stun]]])['enabled'], false);
     same(rummy_voice_config(['voice' => ['enabled' => false, 'ice_servers' => [$turn]]])['enabled'], false);
     same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [$stun, $turn]]]), ['enabled' => true, 'iceServers' => [$stun, $turn]]);
-    same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [['urls' => 'turn:turn.example.com']]]])['enabled'], true);
+    same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [['urls' => 'turn:turn.example.com', 'username' => 'u', 'credential' => 'c']]]])['enabled'], true);
     same(rummy_voice_config(['voice' => ['enabled' => true, 'turn_urls' => ['turn:turn.example.com'], 'turn_secret' => 's']])['enabled'], true);
     same(rummy_voice_config(['voice' => ['enabled' => true, 'turn_urls' => ['turn:turn.example.com'], 'turn_secret' => '']])['enabled'], false);
+});
+test('malformed voice config means voice off, never an error', function() {
+    $off = ['enabled' => false, 'iceServers' => []];
+    $turn = ['urls' => ['turn:turn.example.com'], 'username' => 'u', 'credential' => 'c'];
+    foreach ([['voice' => true], ['voice' => 'on'], ['voice' => null],
+        ['voice' => ['enabled' => true, 'ice_servers' => 'stun:x']],
+        ['voice' => ['enabled' => true, 'ice_servers' => ['turn:x', 42, null]]],
+        ['voice' => ['enabled' => true, 'ice_servers' => [['urls' => 'turn:x']]]],
+        ['voice' => ['enabled' => true, 'ice_servers' => [['urls' => ['turns:x'], 'username' => 'u']]]],
+        ['voice' => ['enabled' => true, 'ice_servers' => [['urls' => ['turn:x'], 'username' => 1, 'credential' => 'c']]]],
+        ['voice' => ['enabled' => true, 'ice_servers' => [['urls' => 7, 'username' => 'u', 'credential' => 'c']]]],
+        ['voice' => ['enabled' => true, 'turn_urls' => 'turn:x', 'turn_secret' => ['s']]],
+        ['voice' => ['enabled' => true, 'turn_urls' => [['turn:x']], 'turn_secret' => 's']]] as $config) {
+        same(rummy_voice_config($config), $off);
+        same(rummy_voice_ice($config, 'p0', 1000000), []);
+    }
+    // Bad entries are dropped while good ones still enable voice.
+    same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => ['turn:x', ['urls' => 'turn:y'], $turn]]]), ['enabled' => true, 'iceServers' => [$turn]]);
+    same(rummy_voice_config(['voice' => ['enabled' => true, 'turn_urls' => 'turn:x', 'turn_secret' => 's']])['enabled'], true);
 });
 test('shared-secret credentials follow the TURN REST format', function() {
     $stun = ['urls' => ['stun:stun.example.com:3478']];
@@ -126,7 +155,9 @@ test('shared-secret credentials follow the TURN REST format', function() {
     same(rummy_voice_ice($config, 'p0', 1000000), [$stun, ['urls' => ['turn:turn.example.com'], 'username' => '1060:p0',
         'credential' => base64_encode(hash_hmac('sha1', '1060:p0', 's', true))]]);
     unset($config['voice']['credential_ttl']);
-    same(rummy_voice_ice($config, 'p0', 1000000)[1]['username'], '4600:p0');
+    same(rummy_voice_ice($config, 'p0', 1000000)[1]['username'], '15400:p0');
+    $config['voice']['credential_ttl'] = 'soon';
+    same(rummy_voice_ice($config, 'p0', 1000000)[1]['username'], '15400:p0');
     $config['voice']['turn_secret'] = '';
     same(rummy_voice_ice($config, 'p0', 1000000), [$stun]);
 });

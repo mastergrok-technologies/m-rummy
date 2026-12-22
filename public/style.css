@@ -2216,10 +2216,11 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 /* SHOW HERE: a drop target while a card is dragged over it, and quiet while an action is pending. */
 html #app.gameplay-page .show-zone.drop-target { border-color: #ffd54a; background: #ffd54a3d; box-shadow: 0 0 0 3px #ffd54a80; outline: 2px dashed #ffd54a; outline-offset: 2px; }
 html #app.gameplay-page .show-zone:disabled { opacity: .6; cursor: default; animation: none; }
-/* Phone voice bar: the call row stays one slim line. Upright phones keep it under the toolbar;
-   sideways phones fold it into the top row beside the heading so the hand keeps its height. */
+/* Phone voice bar: the call row stays one line of full-size (44px) touch targets. Upright phones
+   keep it under the toolbar; sideways phones fold it into the top row beside the heading so the
+   hand keeps its height. */
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
-  .voice-bar { gap: 6px; }
-  .voice-slot .button.small { min-height: 30px; padding: 3px 10px; }
+  .voice-bar { gap: 6px; max-height: 44px; }
+  .voice-slot .button.small { min-height: 44px; padding: 4px 12px; }
   #app.room-page > .voice-slot { margin-block: -4px; }
 }
