@@ -1605,8 +1605,10 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   }
   html #app.gameplay-page > * { margin: 0; }
   html #app.gameplay-page :is(.game-layout, .table-column, .hand-panel) { display: contents; }
-  /* No sidebar in Figma: chat opens from the side button; the sidebar stays for its draft and log. */
-  html #app.gameplay-page .sidebar, html #app.gameplay-page .turn-guide {
+  /* No sidebar in Figma: chat opens from the side button (the draft lives in app.js and fills the chat sheet).
+     display: none keeps its log, input and buttons out of the Tab order. */
+  html #app.gameplay-page .sidebar { display: none; }
+  html #app.gameplay-page .turn-guide {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
 
@@ -1870,6 +1872,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
     position: absolute; left: 50%; bottom: calc(100% + max(8px, calc(18 * var(--s)))); transform: translateX(-50%); z-index: 6;
     padding: max(3px, calc(10 * var(--s))) max(8px, calc(22 * var(--s))); border-radius: max(6px, calc(10 * var(--s)));
     background: #f3f6f4; color: #17233a; font-size: max(11px, calc(28 * var(--s))); font-weight: 700; white-space: nowrap; box-shadow: 0 6px 16px #00000059;
+    pointer-events: none; /* never blocks taps or drags on the hand cards beneath */
   }
   html #app.gameplay-page .pill-bubble::after { content: ""; position: absolute; left: 30%; top: 100%; border: max(5px, calc(10 * var(--s))) solid transparent; border-top-color: #f3f6f4; border-bottom: 0; }
   html #app.gameplay-page .pill-bubble::first-letter { text-transform: uppercase; }

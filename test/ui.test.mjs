@@ -297,7 +297,8 @@ test('an older in-flight aggregate poll cannot roll back turn indicators after a
 });
 
 test('presence-only snapshots update seat badges without replacing cards or chat input', async t => {
-  const { page, room, requests, errors } = await fixture(t);
+  // The sidebar chat input is shown on upright tablets; in landscape play it is hidden and chat opens as a sheet.
+  const { page, room, requests, errors } = await fixture(t, { width: 768, height: 1024 });
   await page.locator('[data-card="card-4"]').click(cardTap);
   await page.locator('#chat-input').fill('Draft remains'); await page.locator('#chat-input').focus();
   await page.evaluate(() => { window.cardBeforePresence = document.querySelector('[data-card="card-4"]'); window.chatBeforePresence = document.querySelector('#chat-input'); });
@@ -1958,3 +1959,26 @@ for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
     assert.equal(requests.filter(r => r.action !== 'draw').length, 0); assert.deepEqual(errors, []);
   });
 }
+
+test('landscape keyboard focus never lands on the hidden sidebar', async t => {
+  const { page, errors } = await fixture(t, { width: 1280, height: 720 }, false, { history: [{ round: 1, winner: 'Me', scores: [] }, { round: 0, winner: 'Friend', scores: [] }] });
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => { const el = document.activeElement, b = el.getBoundingClientRect(); return { inSidebar: !!el.closest('.sidebar'), w: b.width, h: b.height, id: el.id || el.className }; });
+    assert.equal(focus.inSidebar, false, `focus in sidebar: ${focus.id}`);
+    assert.ok(focus.w > 1 && focus.h > 1, `focused element has a visible box: ${JSON.stringify(focus)}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('pill bubbles let taps through to the hand cards beneath', async t => {
+  const players = figmaPlayers();
+  const { page, errors } = await fixture(t, { width: 844, height: 390 }, false, { players });
+  const bubble = page.locator('.player-pill[data-player-seat="third"] .pill-bubble');
+  const box = await bubble.boundingBox();
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-card]')?.dataset.card || document.elementFromPoint(x, y)?.className, [box.x + box.width / 2, box.y + box.height - 3]);
+  assert.match(String(hit), /^card-\d+$/, `bubble centre resolves to a card: ${hit}`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
+  await page.locator(`[data-card="${hit}"][aria-pressed="true"]`).waitFor();
+  assert.deepEqual(errors, []);
+});
