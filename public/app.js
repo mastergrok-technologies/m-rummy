@@ -45,6 +45,25 @@ function applyPreferences() {
   document.documentElement.classList.toggle('quiet-motion', preferences.quietMotion === true);
 }
 applyPreferences();
+// Full screen during play is on unless this device opted out. fullscreenOffered limits the
+// table-tap fallback to one request per table entry, so an exit stays an exit.
+let fullScreenDuringPlay = true, fullscreenOffered = false;
+try { fullScreenDuringPlay = localStorage.getItem('mr-fullscreen') !== 'off'; } catch { /* Optional preference. */ }
+// Call only from a tap handler, before any await: browsers require the user's gesture.
+function enterTableFullscreen() {
+  if (!fullScreenDuringPlay) return;
+  fullscreenOffered = true;
+  const root = document.documentElement;
+  if (document.fullscreenElement || !root.requestFullscreen) return;
+  try {
+    root.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* Play continues in the page. */ });
+  } catch { /* Unsupported here. */ }
+}
+function exitTableFullscreen() {
+  fullscreenOffered = false;
+  try { screen.orientation?.unlock?.(); } catch { /* Nothing was locked. */ }
+  if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => { /* The browser already left. */ });
+}
 const groupKey = room => `mr-groups-${room.code}-${room.round}`;
 const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="leave"], #chat-form button';
 const authIdentity = { name: '', username: '' };
@@ -128,7 +147,7 @@ function landing() {
 function showHome(tab = homeTab) {
   if (!account) return;
   const focusHeading = document.activeElement?.closest('[data-home], [data-results-home], .brand');
-  stashTableUi(); tableEpoch++;
+  stashTableUi(); tableEpoch++; exitTableFullscreen();
   state = null; selected.clear(); groups = []; chatDraft = ''; homeTab = tab;
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
@@ -465,6 +484,7 @@ function acceptTableList(result) {
 }
 function tablePicker() {
   if (account) { showHome('joined'); return; }
+  exitTableFullscreen();
   state = null; selected.clear(); groups = []; chatDraft = '';
   document.querySelector('#game-dialog').close();
   if (!tables.length) { history.replaceState({}, '', '/'); landing(); return; }
@@ -474,6 +494,8 @@ function tablePicker() {
 }
 async function switchTable(code) {
   if (busy || connection !== 'connected' || code === state?.code) return;
+  if (tables.find(t => t.code === code)?.status === 'playing') enterTableFullscreen();
+  else fullscreenOffered = false;
   stashTableUi(); tableEpoch++; busy = true; setConnection('syncing');
   document.querySelector('#game-dialog').close();
   try {
@@ -564,7 +586,7 @@ function renderGamePanel() {
   } else if (openGamePanel === 'information') {
     content.innerHTML = informationPanelMarkup(state, { esc, number });
   } else if (openGamePanel === 'settings') {
-    content.innerHTML = settingsPanelMarkup(state, hasLastDeal, preferences, preferenceSaveMessage, { esc });
+    content.innerHTML = settingsPanelMarkup(state, hasLastDeal, { ...preferences, fullScreen: fullScreenDuringPlay }, preferenceSaveMessage, { esc });
   } else if (openGamePanel === 'lastDeal') {
     const deals = state.history || [];
     const index = Math.max(0, deals.findIndex(deal => deal.round === lastDealRound));
@@ -717,6 +739,8 @@ async function poll() {
   } finally { polling = false; syncControls(); }
 }
 app.addEventListener('click', async event => {
+  // Guests never tap Deal (polling turns their table to play), so their first table tap asks instead.
+  if (!fullscreenOffered && app.classList.contains('gameplay-page') && !event.target.closest('[data-home], [data-results-home], [data-switch-table], [data-action="leave"]')) enterTableFullscreen();
   const target = event.target.closest('button'); if (!target || target.disabled) return;
   if (target.id === 'connection-retry') { if (!busy && !polling && connection !== 'connected') poll(); return; }
   if (target.dataset.panel) { showGamePanel(target.dataset.panel); return; }
@@ -767,7 +791,9 @@ app.addEventListener('click', async event => {
       confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId); break;
     }
     case 'discard': await action('discard', { cardId: [...selected][0] }); break;
-    case 'start': case 'addBot': await action(target.dataset.action); break;
+    case 'start': case 'addBot':
+      if (target.dataset.action === 'start') enterTableFullscreen();
+      await action(target.dataset.action); break;
   }
 });
 // Hand drag: hold a card for 250 ms, or pull it up or down, then drop it on a group.
@@ -854,11 +880,13 @@ document.addEventListener('input', event => {
 });
 document.querySelector('#game-dialog').addEventListener('close', () => { openGamePanel = null; });
 document.querySelector('#game-dialog').addEventListener('change', event => {
-  const key = event.target.dataset.preference;
-  if (!['roomyCards', 'quietMotion'].includes(key)) return;
-  preferences[key] = event.target.checked; applyPreferences();
+  const key = event.target.dataset.preference, fullScreenToggle = event.target.id === 'fullscreen-setting';
+  if (!fullScreenToggle && !['roomyCards', 'quietMotion'].includes(key)) return;
+  if (fullScreenToggle) fullScreenDuringPlay = event.target.checked;
+  else { preferences[key] = event.target.checked; applyPreferences(); }
   try {
-    localStorage.setItem('mr-preferences', JSON.stringify(preferences));
+    if (fullScreenToggle) localStorage.setItem('mr-fullscreen', fullScreenDuringPlay ? 'on' : 'off');
+    else localStorage.setItem('mr-preferences', JSON.stringify(preferences));
     preferenceSaveMessage = 'Saved on this browser.';
   } catch {
     preferenceSaveMessage = 'Applied for this visit. Browser storage is unavailable.';
@@ -985,10 +1013,12 @@ app.addEventListener('submit', async event => {
   tableEpoch++; busy = true;
   const button = event.target.querySelector('[type="submit"]'); button.disabled = true; button.textContent = 'Setting your seat…';
   const data = Object.fromEntries(new FormData(event.target));
+  if (mode === 'join') enterTableFullscreen();
+  else fullscreenOffered = false;
   try {
     const result = await request(mode === 'create' ? '/api/create' : '/api/join', data);
     localStorage.setItem('mr-name', data.name); history.replaceState({}, '', `/?room=${result.code}`); accept(result); setConnection('connected');
-  } catch (e) { toast(e.message, true); button.disabled = false; button.textContent = mode === 'create' ? 'Create your table ↗' : 'Take your seat ↗'; }
+  } catch (e) { if (!state) exitTableFullscreen(); toast(e.message, true); button.disabled = false; button.textContent = mode === 'create' ? 'Create your table ↗' : 'Take your seat ↗'; }
   finally { busy = false; syncControls(); }
 });
 let tableEntryMode = 'create';
@@ -1054,7 +1084,8 @@ document.querySelector('#table-entry-form').addEventListener('submit', async eve
     }
     data.code = code; document.querySelector('#new-table-code').value = code;
   } else { delete data.code; }
-  if (tableEntryMode === 'join') delete data.accessKey;
+  if (tableEntryMode === 'join') { delete data.accessKey; enterTableFullscreen(); }
+  else fullscreenOffered = false;
   stashTableUi(); tableEpoch++; busy = true; syncControls();
   document.querySelector('#table-entry-error').textContent = '';
   try {
@@ -1063,6 +1094,7 @@ document.querySelector('#table-entry-form').addEventListener('submit', async eve
     accept(room); history.replaceState({}, '', `/?room=${room.code}`);
   } catch (e) {
     if (!e.status || e.status >= 500) setConnection('reconnecting');
+    if (!state) exitTableFullscreen();
     document.querySelector('#table-entry-error').textContent = e.message;
     document.querySelector('#table-entry-error').focus();
     toast(e.message, true);
@@ -1115,7 +1147,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
       document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';
       feedbackDraft = { category: 'idea', message: '', id: null }; accountPageEpoch++;
-      history.replaceState({}, '', '/'); setAccount(null); authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
+      history.replaceState({}, '', '/'); exitTableFullscreen(); setAccount(null); authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
     } catch (e) { toast(e.message, true); target.disabled = false; }
     finally { busy = false; }
   }

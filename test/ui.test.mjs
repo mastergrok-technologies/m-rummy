@@ -12,6 +12,7 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
+  if (entry.init) await page.addInitScript(entry.init, entry.initArg);
   const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
   const room = { code: 'ABCDEF123456', version: 1, round: 1, status: 'playing', phase: 'draw', me: 'me', host: 'me', turn: 'me', deadline: Date.now() + 60000, hand,
     players: [{ id: 'me', name: 'Me', total: 0, turns: 0, count: 13 }, { id: 'other', name: 'Friend', total: 10, count: 13 }],
@@ -671,7 +672,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     await open(page, 'Settings');
     await page.locator('#game-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('[data-settings-panel="lastDeal"]').isDisabled(), true);
-    assert.equal(await page.getByRole('checkbox').count(), 2);
+    assert.equal(await page.getByRole('checkbox').count(), 3);
     assert.match(await page.locator('.settings-option-unavailable').innerText(), /Game Music.*not available/s);
     for (const asset of ['settings-info', 'settings-music', 'settings-cards']) {
       const box = await page.locator(`#game-dialog img[src$="${asset}.svg"]`).boundingBox();
@@ -2105,3 +2106,123 @@ for (const [width, height] of [[1280, 720], [390, 844]]) {
     assert.deepEqual(errors, []);
   });
 }
+
+// Headless Chrome never really goes full screen, so record the calls and play the browser's part.
+const screenStub = ({ reject = '', stored = null } = {}) => {
+  window.screenCalls = [];
+  let element = null;
+  const refused = () => Promise.reject(new TypeError('Not allowed'));
+  if (stored) localStorage.setItem('mr-fullscreen', stored);
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+  Element.prototype.requestFullscreen = function () {
+    window.screenCalls.push('fullscreen');
+    if (reject === 'fullscreen') return refused();
+    element = this; return Promise.resolve();
+  };
+  Document.prototype.exitFullscreen = () => { window.screenCalls.push('exit'); element = null; return Promise.resolve(); };
+  window.leaveFullscreen = () => { element = null; };
+  screen.orientation.lock = orientation => { window.screenCalls.push(`lock:${orientation}`); return reject === 'lock' ? refused() : Promise.resolve(); };
+  screen.orientation.unlock = () => { window.screenCalls.push('unlock'); };
+};
+const screenCalls = page => page.evaluate(() => window.screenCalls);
+const requested = ['fullscreen', 'lock:landscape'];
+const lobby = () => ({ status: 'lobby', round: 0, hand: [], players: [waitingPlayer('me', 'Me'), waitingPlayer('other', 'Friend')] });
+const phone = { width: 390, height: 844 };
+
+test('dealing requests full screen and landscape lock', async t => {
+  const { page, errors } = await fixture(t, phone, false, lobby(), { init: screenStub });
+  await page.locator('[data-action="addBot"]').click();
+  assert.deepEqual(await screenCalls(page), []);
+  await page.locator('[data-action="start"]').click();
+  await page.locator('.hand-panel').waitFor();
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  assert.deepEqual(errors, []);
+});
+
+for (const reject of ['fullscreen', 'lock']) {
+  test(`rejected fullscreen still deals (${reject} refused)`, async t => {
+    const { page, requests, errors } = await fixture(t, phone, false, lobby(), { init: screenStub, initArg: { reject } });
+    await page.locator('[data-action="start"]').click();
+    await page.locator('.hand-panel').waitFor();
+    assert.equal(requests.filter(r => r.action === 'start').length, 1);
+    assert.deepEqual(await screenCalls(page), reject === 'lock' ? requested : ['fullscreen']);
+    assert.equal(await page.locator('#toast.error').count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('the toggle off skips full screen', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });
+  await open(page, 'Settings');
+  assert.equal(await page.getByLabel('Full screen during play').isChecked(), true);
+  await page.locator('#fullscreen-setting').uncheck();
+  assert.equal(await page.evaluate(() => localStorage.getItem('mr-fullscreen')), 'off');
+  assert.match(await page.locator('#settings-save-status').innerText(), /Saved on this browser/);
+  await page.keyboard.press('Escape'); await page.reload(); await page.locator('#connection').waitFor();
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), []);
+  await open(page, 'Settings');
+  assert.equal(await page.locator('#fullscreen-setting').isChecked(), false);
+  await page.locator('#fullscreen-setting').check();
+  assert.notEqual(await page.evaluate(() => localStorage.getItem('mr-fullscreen')), 'off');
+  assert.deepEqual(errors, []);
+});
+
+test('a stored full-screen opt-out also covers dealing', async t => {
+  const { page, errors } = await fixture(t, phone, false, lobby(), { init: screenStub, initArg: { stored: 'off' } });
+  await page.locator('[data-action="start"]').click();
+  await page.locator('.hand-panel').waitFor();
+  assert.deepEqual(await screenCalls(page), []);
+  assert.deepEqual(errors, []);
+});
+
+test('the first table tap asks for full screen once per entry and going home ends it', async t => {
+  const { page, room, errors } = await fixture(t, phone, true, {}, { init: screenStub });
+  assert.deepEqual(await screenCalls(page), []);
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.evaluate(() => window.leaveFullscreen());
+  await page.locator('[data-card="card-1"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  // Opening a playing table is a new entry, and Home then leaves full screen.
+  await page.locator(`[data-switch-table="${room.code}"]`).click();
+  await page.locator('.hand-panel').waitFor();
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  assert.deepEqual(errors, []);
+});
+
+test('tapping Home first does not ask for full screen', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  assert.equal((await screenCalls(page)).includes('fullscreen'), false);
+  assert.deepEqual(errors, []);
+});
+
+test('joining asks for full screen and a refused join or leaving ends it', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { empty: true, init: screenStub });
+  await page.locator('[data-home-tab="joined"]').click();
+  await page.locator('[data-home-entry="join"]').click();
+  await page.locator('#new-table-code').fill('DDDDDD123456');
+  await page.locator('#new-table-password').fill('wrong');
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  await page.locator('#table-entry-submit').click();
+  await page.waitForFunction(() => window.screenCalls.includes('exit'));
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  await page.locator('#new-table-password').fill('friends');
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  await page.locator('#table-entry-submit').click();
+  await page.waitForURL('**/?room=DDDDDD123456');
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-action="leave"]').click(); await page.locator('#confirm-yes').click();
+  await page.locator('.home-page').waitFor();
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  assert.deepEqual(errors, []);
+});

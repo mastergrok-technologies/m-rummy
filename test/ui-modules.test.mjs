@@ -148,6 +148,15 @@ test('settings panel reflects available last deal and local preferences', () => 
   assert.match(html, /Saved/);
 });
 
+test('settings panel offers the full-screen toggle', () => {
+  const on = settingsPanelMarkup({ code: 'ABC' }, false, { fullScreen: true }, 'Saved', { esc });
+  assert.match(on, /Full screen during play/);
+  assert.match(on, /<input type="checkbox" id="fullscreen-setting"[^>]*checked/);
+  const off = settingsPanelMarkup({ code: 'ABC' }, false, { fullScreen: false }, 'Saved', { esc });
+  assert.match(off, /id="fullscreen-setting"/);
+  assert.doesNotMatch(off, /id="fullscreen-setting"[^>]*checked/);
+});
+
 
 test('hand panel renders empty hand without exposing opponents cards', () => {
   const state = { code: 'ABC', round: 1, hand: [], me: 'me', players: [{ id: 'me', name: 'Me' }], status: 'playing', wildRank: null };
