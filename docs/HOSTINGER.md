@@ -90,6 +90,7 @@ return [
 - Optionally replace the empty `create_room_key` with a long shared code. Only someone entering that code can create a table; it is not needed for friends joining existing rooms. It is entered under **Have a host access code?** on the home screen.
 - The PHP worker must be able to create/write the private `data/` directory. If creation fails, create it manually beside `server/`, owned by the hosting account, with permission `700` where supported. Do not use `777`.
 - `config.php` stays private and is excluded from Git and generated upload ZIPs.
+- Table voice chat is optional and off by default; to add its relay settings, see [VOICE_CHAT.md](VOICE_CHAT.md).
 
 ## 5. Verify before inviting friends
 

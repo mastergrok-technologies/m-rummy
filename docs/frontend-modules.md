@@ -23,6 +23,8 @@ The browser entry point is `public/app.js`. It owns session state, networking, t
 | `public/tutorial.js` | Tutorial content and optional practice questions | None |
 | `public/ui/tutorial.js` | Tutorial topic navigation and practice feedback | Tutorial content and escaping helper |
 
+`public/voice.js` is a stateful controller (microphone, peer connections, audio) owned and called only by `app.js`; `public/ui/voice.js` is pure markup and helpers.
+
 ## Rules for further extraction
 
 1. Keep state mutations, event listeners, requests and timers in the controller until they can be moved with focused tests.
