@@ -390,10 +390,18 @@ function syncChatIndicators() {
 document.addEventListener('scroll', event => {
   if (['messages','dialog-messages'].includes(event.target.id)) syncChatIndicators();
 }, true);
+// The call bar is rebuilt by syncVoice after a room re-render, so its focus is put back afterwards.
+const focusedVoiceControl = el => (el?.closest?.('#voice-slot') && ['join', 'mute', 'leave'].includes(el.dataset.voice) ? el.dataset.voice : null);
+function restoreVoiceFocus(control) {
+  if (!control) return;
+  const slot = document.querySelector('#voice-slot');
+  (slot?.querySelector(`[data-voice="${CSS.escape(control)}"]:not(:disabled)`) || slot?.querySelector('[data-voice]:not(:disabled)'))?.focus({ preventScroll: true });
+}
 function renderWaitingRoom() {
   const focused = document.activeElement;
   const focusKey = focused?.dataset.remove || focused?.dataset.action;
   const cursor = focused?.selectionStart, cursorEnd = focused?.selectionEnd, chatPosition = sidebarChatPosition(), pageY = scrollY;
+  const voiceControl = focusedVoiceControl(focused);
   app.className = 'room-page waiting-page';
   app.innerHTML = waitingRoomMarkup(state, chatDraft, roomChrome(), esc, seatAvatar);
   restoreSidebarChat(chatPosition);
@@ -402,6 +410,7 @@ function renderWaitingRoom() {
   else if (focusKey) [...app.querySelectorAll('[data-remove], [data-action]')].find(el => (el.dataset.remove || el.dataset.action) === focusKey && !el.disabled)?.focus();
   if (chatPosition?.code === state.code && ['messages','chat-input'].includes(focused?.id)) window.scrollTo(0,pageY);
   renderTableSwitcher(); syncControls(true); syncVoice();
+  restoreVoiceFocus(voiceControl);
 }
 function renderRoom() {
   if (state.status === 'lobby') { renderWaitingRoom(); return; }
@@ -412,6 +421,7 @@ function renderRoom() {
   const handScroll = sameView ? document.querySelector('.hand-scroll')?.scrollLeft || 0 : 0;
   const pageY = window.scrollY, focusInApp = app.contains(focused);
   const handFocused = focused?.classList.contains('hand-scroll');
+  const voiceControl = sameView && focusInApp ? focusedVoiceControl(focused) : null;
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
   app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status !== 'playing'), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
@@ -425,6 +435,7 @@ function renderRoom() {
   const hand = document.querySelector('.hand-scroll'); if (hand) hand.scrollLeft = handScroll;
   if (cardDrag?.mode === 'drag') { document.querySelector('#player-hand-panel')?.classList.add('dragging'); app.querySelector(`.hand-scroll [data-card="${CSS.escape(cardDrag.cardId)}"]`)?.classList.add('drag-source'); }
   renderTableSwitcher(); updateClock(); syncControls(true); syncVoice();
+  restoreVoiceFocus(voiceControl);
   // Restore the page position only after the table switcher has its height back.
   if (sameView && focusInApp) window.scrollTo(0, pageY);
 }

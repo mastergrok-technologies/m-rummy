@@ -2451,7 +2451,7 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
     await page.locator('#connection').waitFor();
     return { page, errors };
   }
-  return { seat, relay, requests };
+  return { seat, relay, requests, base };
 }
 
 test('two players join voice, connect and see each other\'s mute state', async t => {
@@ -2723,5 +2723,27 @@ test('voice rejoins after a phone-lock prune instead of reporting a move', async
   await page.waitForTimeout(1500);
   assert.equal(await page.locator('#toast', { hasText: 'Voice moved to another device' }).count(), 0);
   assert.equal(await page.locator('.voice-bar').count(), 1);
+  assert.deepEqual(a.errors, []);
+});
+
+test('keyboard focus stays on the call controls when a move re-renders the table', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), { page } = a;
+  // A move bumps the table version; the next poll rebuilds the whole room, call bar included.
+  const move = async () => {
+    await page.evaluate(() => { document.querySelector('#voice-slot').dataset.stale = '1'; });
+    table.base.version++;
+    await page.waitForFunction(() => !document.querySelector('#voice-slot[data-stale]'), null, { timeout: 5000 });
+  };
+  const focused = () => page.evaluate(() => document.activeElement?.dataset.voice || document.activeElement?.id || document.activeElement?.tagName);
+  await page.locator('[data-voice="join"]').focus();
+  await move();
+  assert.equal(await focused(), 'join', 'Join voice keeps focus');
+  await joinVoice(page);
+  for (const control of ['mute', 'leave']) {
+    await page.locator(`[data-voice="${control}"]`).focus();
+    await move();
+    assert.equal(await focused(), control, `${control} keeps focus`);
+  }
   assert.deepEqual(a.errors, []);
 });
