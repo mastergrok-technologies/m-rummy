@@ -512,6 +512,19 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
    under their right-hand neighbour, so every card's exposed edge stays clickable. */
 .hand-scroll .cards .card:focus-visible { z-index: 1; }
 .roomy-cards .hand-scroll .cards .card + .card { margin-left: 4px; }
+/* Drag to regroup. Cards scroll sideways natively; a vertical pull or a long press starts a drag (app.js). */
+.hand-scroll { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hand-scroll .cards .card { touch-action: pan-x; }
+.new-group-zone { display: none; }
+#player-hand-panel.dragging .new-group-zone {
+  /* Sticky, so the zone stays at the visible right edge even when the hand is wider than the screen. */
+  position: sticky; right: 0; z-index: 2; display: grid; place-items: center; flex: none; align-self: stretch; width: 56px; min-height: 64px;
+  border: 1.5px dashed var(--ui-accent); border-radius: 12px; background: #0c2a2ee6; color: var(--ui-accent); font-size: 22px; font-weight: 600;
+}
+#player-hand-panel.dragging .new-group-zone::before { content: "+"; }
+.hand-group.drop-target, .new-group-zone.drop-target { border-radius: 10px; background: #f2a31b1f; outline: 2px dashed var(--ui-accent); outline-offset: 2px; }
+.hand-scroll .card.drag-source { opacity: .35; }
+.drag-ghost { position: fixed; top: 0; left: 0; z-index: 1000; margin: 0; pointer-events: none; box-shadow: 0 14px 30px #00000080; transition: none; }
 .hand-placeholder { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 22px; text-align: center; color: var(--night-muted); border: 1.5px dashed var(--night-line); border-radius: 18px; }
 .hand-placeholder span { font-size: 22px; letter-spacing: .4em; color: #cfe6e3; }
 
@@ -1148,7 +1161,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   .opponent-declaration-state { margin-left: 64px; }
 }
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
-  #app.gameplay-page .hand-group:only-child:not(:has(.ungroup)) .group-heading { display: none; }
+  #app.gameplay-page .hand-scroll:not(:has(> .hand-group + .hand-group)) > .hand-group:not(:has(.ungroup)) .group-heading { display: none; }
   #app.gameplay-page .hand-turn-timing { width: 112px; }
   #hand-turn-clock { white-space: nowrap; }
   .table-tab { min-height: 46px; }
@@ -1206,7 +1219,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 #app.gameplay-page .hand-identity .eyebrow, #app.gameplay-page .hand-identity .player-presence { display: none; }
 #app.gameplay-page .hand-identity > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 #app.gameplay-page .self-avatar { width: 36px; height: 36px; }
-#app.gameplay-page .hand-group:only-child:not(:has(.ungroup)) .group-heading { display: none; }
+#app.gameplay-page .hand-scroll:not(:has(> .hand-group + .hand-group)) > .hand-group:not(:has(.ungroup)) .group-heading { display: none; }
 #app.gameplay-page .hand-panel { gap: 8px; padding-top: 12px; }
 @media (max-width: 700px) {
   #app.gameplay-page .hand-header { flex-wrap: nowrap; gap: 8px; }

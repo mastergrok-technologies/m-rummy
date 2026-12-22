@@ -11,7 +11,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
 - Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
-- Draw, select cards, sort, manually group, auto-group, discard, drop, and declare.
+- Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
 - Play timed turns with server-side validation and automatic missed-turn handling.
 - See round scores, cumulative penalty points, winning groups, and previous rounds.
 - Deal rematches with a rotating first player and retained scores.

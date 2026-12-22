@@ -255,12 +255,10 @@ test('suggestion and receipt views escape draft/result text and expose actual se
 
 test('gameplay guidance exposes selection recovery and blocks the just-picked open card', () => {
   const state=gameplayState(); state.phase='discard'; state.drawnOpen='c0';
-  const blocked=gameplayMarkup(state,[],new Set(['c0']),'','',{...gameplayHelpers,canUndo:true});
+  const blocked=gameplayMarkup(state,[],new Set(['c0']),'','',gameplayHelpers);
   assert.match(blocked,/Choose a different discard/);
   assert.match(blocked,/data-action="discard" disabled/);
   assert.match(blocked,/data-action="declare" disabled/);
-  assert.match(blocked,/data-action="undo-arrangement" >/);
-  assert.match(blocked,/data-action="clear-selection" >/);
   const ready=gameplayMarkup(state,[],new Set(['c1']),'','',gameplayHelpers);
   assert.match(ready,/data-action="discard" >/);
   assert.match(ready,/2 of hearts/);
@@ -431,4 +429,25 @@ test('main and offline entry points load the shared design after screen geometry
   }
   const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
   assert.match(html,/class="skip-link" href="#app"/);assert.match(html,/<main id="app" tabindex="-1"/);
+});
+
+test('hand toolbar shows only Sort, and Group only with two or more selected', () => {
+  for (const picked of [[], ['c0']]) {
+    const html = gameplayMarkup(gameplayState(), [], new Set(picked), '', '', gameplayHelpers);
+    assert.match(html, /data-action="sort"/);
+    for (const action of ['group', 'arrange', 'undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
+  }
+  const two = gameplayMarkup(gameplayState(), [], new Set(['c0', 'c1']), '', '', gameplayHelpers);
+  assert.match(two, /data-action="group"/);
+});
+
+test('hand groups carry drop targets and a trailing new-group zone', () => {
+  const html = gameplayMarkup(gameplayState(), [{ ids: ['c0', 'c1'], title: 'Mine' }, { ids: ['c2'] }], new Set(), '', '', gameplayHelpers);
+  assert.match(html, /class="hand-group" data-group="0"/);
+  assert.match(html, /class="hand-group" data-group="1"/);
+  assert.match(html, /class="hand-group" data-group="loose"/);
+  assert.match(html, /<div class="new-group-zone" data-group="new" aria-hidden="true">/);
+  assert.ok(html.indexOf('data-group="loose"') < html.indexOf('data-group="new"'));
+  const empty = gameplayState(); empty.hand = [];
+  assert.doesNotMatch(gameplayMarkup(empty, [], new Set(), '', '', gameplayHelpers), /data-group=/);
 });
