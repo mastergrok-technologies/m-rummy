@@ -208,4 +208,24 @@ test('shared-secret credentials follow the TURN REST format', function() {
     $config['voice']['turn_secret'] = '';
     same(rummy_voice_ice($config, 'p0', 1000000), [$stun]);
 });
+test('the ice op gives a member fresh relay credentials and changes nothing else', function() {
+    $config = ['voice' => ['enabled' => true, 'turn_urls' => ['turn:turn.example.com'], 'turn_secret' => 's', 'credential_ttl' => 600]];
+    $r = table(3); $code = $r['code']; $r['updatedAt'] = 12345;
+    $store = ['rooms' => [$code => $r], 'limits' => []];
+    $joined = rummy_voice_action($store, $config, $code, 'p0', ['op' => 'join'], 1000000);
+    same($joined['iceTtl'], 600); same($joined['iceServers'][0]['username'], '1600:p0');
+    $room = $store['rooms'][$code];
+    $fresh = rummy_voice_action($store, $config, $code, 'p0', ['op' => 'ice'], 2000000);
+    same($fresh, ['iceServers' => [['urls' => ['turn:turn.example.com'], 'username' => '2600:p0',
+        'credential' => base64_encode(hash_hmac('sha1', '2600:p0', 's', true))]], 'iceTtl' => 600]);
+    // Membership, signals, seenAt, version and updatedAt are all untouched.
+    same($store['rooms'][$code], $room);
+    same($store['rooms'][$code]['version'], $r['version']); same($store['rooms'][$code]['updatedAt'], 12345);
+    rejects(fn() => rummy_voice_action($store, $config, $code, 'p1', ['op' => 'ice'], 2000000), 'not in voice');
+    same($store['rooms'][$code], $room);
+    // Static relay settings have no expiry to report.
+    $turn = ['urls' => ['turn:turn.example.com'], 'username' => 'u', 'credential' => 'c'];
+    same(rummy_voice_action($store, ['voice' => ['enabled' => true, 'ice_servers' => [$turn]]], $code, 'p0', ['op' => 'ice'], 2000000), ['iceServers' => [$turn]]);
+    rejects(fn() => rummy_voice_action($store, [], $code, 'p0', ['op' => 'ice'], 2000000), 'not set up');
+});
 echo "\n$passed voice tests passed.\n";

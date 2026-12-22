@@ -90,7 +90,7 @@ Add **one** `'voice'` entry inside the existing `return [ ... ];`, keeping your 
 
 - Use the exact URLs your relay gives you. The `stun:` line helps direct calls connect; use your provider's STUN address (or your coturn server's), or delete that entry (in Mode 2, delete `'ice_servers'`).
 - At least one address must start with `turn:` or `turns:`. In Mode 1, that entry also needs both `username` and `credential`, or it is ignored. In Mode 2, `turn_secret` must not be empty.
-- `credential_ttl` is how long a temporary login lasts, in seconds (14400 = four hours, the default). A player gets a new one each time they join voice, so raise it if your calls run longer.
+- `credential_ttl` is how long a temporary login lasts, in seconds (14400 = four hours, the default). A player gets a new one when they join voice, and long calls renew it by themselves: when a connection has to reconnect or a player joins within 10 minutes of the login expiring, the app fetches a fresh one first. Keep it well above 10 minutes.
 
 ## 5. Deploy
 
@@ -151,7 +151,7 @@ If someone tapped "Don't allow", they can change it, then reload the page and jo
 | One-way audio | Check the silent player isn't muted, has the right microphone selected and that the listener's volume and headset/Bluetooth output are correct. Then both leave and rejoin. |
 | iPhone audio stops in the background or when locked | Expected on some phones. Return to the game; the app reopens the microphone and rejoins by itself. If it can't, it shows "Tap Join voice to reconnect". |
 | "Voice moved to another device" | The same account joined voice on another phone or browser. Only one device per account can be in a call. |
-| Mode 2 calls fail after about four hours | The temporary login expired. Leave and rejoin, or raise `credential_ttl`. Also check the VPS clock is correct. |
+| Mode 2 calls fail to reconnect after a long call | Long calls renew the temporary login by themselves, so check the VPS clock is correct (the relay rejects logins it thinks have expired) and that `credential_ttl` is well above 10 minutes. Leaving and rejoining also gets a new login. |
 
 ## 10. How it works (for developers)
 

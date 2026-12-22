@@ -327,6 +327,21 @@ test('voice signaling delivers offers only to the addressee and survives until a
   assert.deepEqual((await request(b, `room?code=${code}`)).body.voice.map(m => m.id), [b.id]);
 });
 
+test('voice ice refresh returns relay settings to call members only', async t => {
+  const { request, voice, a, c, code } = await voiceTable(t);
+  const before = (await request(a, `room?code=${code}`)).body;
+  const joined = await voice(a, 'join'); assert.equal(joined.status, 200, joined.body.error);
+  const fresh = await voice(a, 'ice');
+  assert.equal(fresh.status, 200, fresh.body.error);
+  // Static relay settings (the test server's mode) have no expiry to report.
+  assert.deepEqual(fresh.body, { iceServers: joined.body.iceServers });
+  const outsider = await voice(c, 'ice');
+  assert.equal(outsider.status, 400); assert.equal(outsider.body.error, 'That player is not in voice.');
+  const after = (await request(a, `room?code=${code}`)).body;
+  assert.equal(after.version, before.version);
+  assert.deepEqual(after.voice.map(m => m.id), [a.id]);
+});
+
 test('voice actions keep the table version so a pending discard still succeeds', async t => {
   const { request, voice, a, b, code } = await voiceTable(t);
   const lobby = (await request(a, `room?code=${code}`)).body;

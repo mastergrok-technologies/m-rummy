@@ -13,6 +13,7 @@ const SPEAK_HOLD_MS = 600; // keeps the ring steady between syllables
 const JOIN_GRACE_MS = 4000; // ignore stale poll payloads that were in flight while joining
 const REJOIN_GAP_MS = 5000;
 const DISCONNECT_GRACE_MS = 5000; // offerer restarts ICE if a dropped link has not come back by then
+const ICE_REFRESH_MS = 10 * 60000; // fetch new relay credentials this long before they expire
 const BUSY_RETRY_MS = 3000; // a full server signal queue drains as peers poll; retry the offer soon after
 // The server prunes a member after 25 s without a poll. Vanishing sooner after being listed means
 // we were removed on purpose (this account joined voice on another device), so don't fight it.
@@ -44,7 +45,8 @@ function gathered(pc) {
 export function createVoice({ request, csrf = () => '', onChange = () => {}, myId }) {
   const me = () => String(typeof myId === 'function' ? myId() : myId);
   let code = null, inCall = false, joining = false, muted = false, ack = 0, gen = 0;
-  let iceServers = [], stream = null, ctx = null, localMeter = null, speakTimer = 0;
+  // iceExpiresAt is when shared-secret relay credentials stop working; 0 means they never expire.
+  let iceServers = [], iceExpiresAt = 0, iceRefresh = null, stream = null, ctx = null, localMeter = null, speakTimer = 0;
   let joinedAt = 0, rejoining = false, lastRejoin = 0, listedAt = 0, notice = null, refreshing = null;
   // Polls are serialized: `sent` tags the one in flight with when it left and which call it was for.
   // `shownAt` is when the page last came back from hidden (a phone lock stops polling meanwhile).
@@ -60,6 +62,31 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
   const emit = () => { try { onChange(snapshot()); } catch (e) { warn('onChange', e); } };
   const notify = kind => { notice = kind; emit(); notice = null; };
   const post = body => request('/api/action', { code, action: 'voice', ...body });
+
+  function useIce(result) {
+    iceServers = Array.isArray(result?.iceServers) ? result.iceServers : [];
+    const ttl = Number(result?.iceTtl);
+    iceExpiresAt = Number.isFinite(ttl) && ttl > 0 ? Date.now() + ttl * 1000 : 0;
+  }
+  /**
+   * A long call outlives its relay login: before building or restarting a connection, swap in fresh
+   * credentials if the current ones expire soon. Concurrent callers share one request, and a failure
+   * keeps the old credentials (they may still work), so this never rejects.
+   */
+  function freshIce() {
+    if (!iceExpiresAt || Date.now() < iceExpiresAt - ICE_REFRESH_MS) return Promise.resolve();
+    if (iceRefresh) return iceRefresh;
+    const g = gen;
+    const pending = post({ op: 'ice' }).then(result => {
+      if (g !== gen || !Array.isArray(result?.iceServers)) return;
+      useIce(result);
+      for (const p of peers.values()) {
+        try { p.pc.setConfiguration({ iceServers }); } catch (e) { warn('setConfiguration', e); }
+      }
+    }, e => warn('ice refresh', e)).finally(() => { if (iceRefresh === pending) iceRefresh = null; });
+    iceRefresh = pending;
+    return pending;
+  }
 
   /** Serializes work per peer so offers/answers for one peer never interleave. */
   function run(id, fn) {
@@ -171,6 +198,9 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
 
   async function sendOffer(id, p, restart) {
     const g = gen;
+    // Also reaches a just-built peer: setConfiguration applies before its first gathering starts.
+    await freshIce();
+    if (g !== gen || peers.get(id) !== p) return;
     if (restart) {
       if (p.pc.signalingState === 'stable' && p.pc.remoteDescription) { p.pc.restartIce(); armTimer(id, p); }
       else { p = newPeer(id, true); p.restarted = true; } // never answered: start over
@@ -190,6 +220,8 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
   async function handleSignal(s) {
     const id = String(s.from), g = gen;
     if (s.kind === 'offer') {
+      await freshIce();
+      if (g !== gen) return;
       let p = peers.get(id);
       // Same certificate means an ICE restart of the live connection; anything else is a fresh peer.
       const inPlace = p && p.pc.signalingState === 'stable' && p.pc.remoteDescription
@@ -230,6 +262,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     stream = null; unmeter(localMeter); localMeter = null;
     clearInterval(speakTimer); speakTimer = 0;
     code = null; inCall = false; joining = false; rejoining = false; muted = false; listedAt = 0;
+    iceRefresh = null;
     members = new Set(); mutedIds = new Set(); talking = new Set(); failed = new Set();
   }
 
@@ -286,7 +319,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
       if (!ok || g !== gen) return;
       return post({ op: 'join' }).then(result => {
         if (g !== gen) return;
-        if (Array.isArray(result?.iceServers)) iceServers = result.iceServers;
+        if (Array.isArray(result?.iceServers)) useIce(result);
         closePeers(); members = new Set([me()]); mutedIds = new Set(muted ? [me()] : []); failed = new Set();
         joinedAt = Date.now(); listedAt = 0;
         if (muted) post({ op: 'mute', muted: true }).catch(e => warn('mute after rejoin', e));
@@ -395,7 +428,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
       return;
     }
     stream = media; watchMic(media);
-    iceServers = Array.isArray(result?.iceServers) ? result.iceServers : [];
+    useIce(result);
     inCall = true; joining = false; joinedAt = Date.now();
     members = new Set([me()]); mutedIds = new Set(); failed = new Set(); talking = new Set();
     localMeter = meter(stream);
@@ -440,7 +473,11 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
 
   let debug = false;
   try { debug = localStorage.getItem('voiceDebug') === '1'; } catch { /* storage disabled */ }
-  if (debug) globalThis.__voicePeers = () => Object.fromEntries([...peers].map(([id, p]) => [id, p.pc.connectionState]));
+  if (debug) {
+    globalThis.__voicePeers = () => Object.fromEntries([...peers].map(([id, p]) => [id, p.pc.connectionState]));
+    // Forces the offerer's ICE restart for that peer, as a dropped link would. True if one started.
+    globalThis.__voiceRestart = id => { const p = peers.get(String(id)); if (!p?.offerer) return false; recover(String(id), p); return true; };
+  }
 
   function destroy() {
     removeEventListener('pagehide', onPageHide);
@@ -448,7 +485,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     const done = leave();
     try { ctx?.close?.(); } catch { /* closed */ }
     ctx = null;
-    if (debug) delete globalThis.__voicePeers;
+    if (debug) { delete globalThis.__voicePeers; delete globalThis.__voiceRestart; }
     return done;
   }
 

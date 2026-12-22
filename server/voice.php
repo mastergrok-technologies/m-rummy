@@ -51,17 +51,29 @@ function rummy_voice_config(array $config): array {
     }
     return ['enabled' => ($voice['enabled'] ?? false) === true && $relay, 'iceServers' => $servers];
 }
+// Seconds a minted relay login lasts, or null when there is none to expire (static settings only).
+function rummy_voice_credential_ttl(array $config): ?int {
+    $voice = rummy_voice_settings($config);
+    if (!rummy_voice_turn_urls($voice)) return null;
+    $ttl = $voice['credential_ttl'] ?? RUMMY_VOICE_CREDENTIAL_TTL;
+    return is_int($ttl) && $ttl > 0 ? $ttl : RUMMY_VOICE_CREDENTIAL_TTL;
+}
 function rummy_voice_ice(array $config, string $playerId, int $now): array {
     $servers = rummy_voice_config($config)['iceServers'];
     $voice = rummy_voice_settings($config);
     $urls = rummy_voice_turn_urls($voice);
     if (!$urls) return $servers;
     $secret = $voice['turn_secret'];
-    $ttl = $voice['credential_ttl'] ?? RUMMY_VOICE_CREDENTIAL_TTL;
-    if (!is_int($ttl) || $ttl <= 0) $ttl = RUMMY_VOICE_CREDENTIAL_TTL;
+    $ttl = rummy_voice_credential_ttl($config);
     $username = (intdiv($now, 1000) + $ttl) . ':' . $playerId;
     $servers[] = ['urls' => $urls, 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))];
     return $servers;
+}
+// What a join or an `ice` refresh returns. iceTtl tells the client when to ask for fresh relay
+// credentials before an ICE restart; static settings never expire, so they carry none.
+function rummy_voice_ice_view(array $config, string $playerId, int $now): array {
+    $ttl = rummy_voice_credential_ttl($config);
+    return ['iceServers' => rummy_voice_ice($config, $playerId, $now)] + ($ttl === null ? [] : ['iceTtl' => $ttl]);
 }
 function rummy_voice_require_member(array $room, string $id): void {
     rummy_require(isset($room['voice']['members'][$id]), 'That player is not in voice.');

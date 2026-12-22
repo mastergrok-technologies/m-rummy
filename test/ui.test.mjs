@@ -2390,7 +2390,7 @@ const voiceShot = async (page, name) => {
   await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
 };
-async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0 } = {}) {
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0, iceTtl } = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
   t.after(() => browser.close());
@@ -2435,7 +2435,10 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
         // Like the server, leaving the table also drops you from its call.
         if (input.action === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); return route.fulfill({ json: { left: true } }); }
         if (input.action !== 'voice') return route.fulfill({ json: view(me, input.code) });
-        if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: { iceServers: [] } }); }
+        // Shared-secret relays report how long their credentials last; static ones report nothing.
+        const ice = { iceServers: [], ...(iceTtl ? { iceTtl } : {}) };
+        if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: ice }); }
+        if (input.op === 'ice') return route.fulfill({ json: ice });
         if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
         if (input.op === 'mute' && relay.members.has(me)) relay.members.get(me).muted = !!input.muted;
         // Like the server's queue caps, a full relay refuses a signal instead of dropping old ones.
@@ -2465,6 +2468,7 @@ test('two players join voice, connect and see each other\'s mute state', async t
   await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
   await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
   await b.page.locator('[data-player-seat="alice"][data-voice]').waitFor();
+  assert.equal(table.requests.filter(r => r.op === 'ice').length, 0, 'static relay settings are never refreshed');
   // The bar's buttons survive talking-count updates (fake audio beeps) and mute toggles.
   const muteButton = await a.page.evaluateHandle(() => document.querySelector('[data-voice="mute"]'));
   const leaveButton = await b.page.evaluateHandle(() => document.querySelector('[data-voice="leave"]'));
@@ -2764,5 +2768,22 @@ test('a signal refused by a full voice queue is retried quietly and the call sti
     assert.equal(await page.locator('#toast.show').count(), 0, 'no error toast');
     assert.equal(await page.locator('.voice-warning').count(), 0, 'no can\'t-connect warning once connected');
   }
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('an ICE restart fetches fresh relay credentials when the old ones are about to expire', async t => {
+  const table = await voiceTable(t, { iceTtl: 60 });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
+  const restarted = (await a.page.evaluate(() => window.__voiceRestart('bob'))) ? 'alice' : (await b.page.evaluate(() => window.__voiceRestart('alice'))) ? 'bob' : null;
+  assert.ok(restarted, 'one side offers and can restart');
+  const from = table.requests.length;
+  await until(() => table.requests.slice(from).some(r => r.from === restarted && r.op === 'signal' && r.kind === 'offer'), 'the restart sends a new offer');
+  const after = table.requests.slice(from).filter(r => r.from === restarted && ['ice', 'signal'].includes(r.op)).map(r => r.op);
+  assert.equal(after[0], 'ice', 'credentials are refreshed before the restart offer');
+  assert.equal(after.filter(op => op === 'ice').length, 1, 'one refresh request');
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
   assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
 });

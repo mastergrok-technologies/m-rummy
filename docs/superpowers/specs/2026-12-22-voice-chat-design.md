@@ -69,7 +69,8 @@ Friends seated at a table want to talk while they play instead of only typing, m
 ### API
 
 - `POST /api/action` with `action: 'voice'` and `op` set to one of:
-  - `join`: requires voice enabled, a seated non-bot player, and the room existing. Adds a member, removes this player from voice in any other room, and returns `iceServers`.
+  - `join`: requires voice enabled, a seated non-bot player, and the room existing. Adds a member, removes this player from voice in any other room, and returns `iceServers`, plus `iceTtl` (seconds) when Mode B mints credentials. Mode A's static credentials have no expiry, so they carry none.
+  - `ice`: requires voice enabled and the caller to be a current voice member. Returns fresh `iceServers` (and `iceTtl`), and changes nothing: not membership, signals, `version` or `updatedAt`.
   - `leave`
   - `mute` with `muted: bool`
   - `signal` with `to`, `kind` and `sdp`. The recipient must be a current voice member.
@@ -104,7 +105,8 @@ Friends seated at a table want to talk while they play instead of only typing, m
 
 - Voice is enabled only when `enabled` is true and at least one TURN URL is configured, in either mode.
 - Mode B credentials use the standard TURN REST format: username `expiry:playerId`, credential `base64(hmac-sha1(secret, username))`.
-- Credentials go out only in the `join` response, and only to seated players.
+- Credentials go out only in the `join` and `ice` responses, and only to seated players (`ice`: current voice members).
+- Long calls refresh Mode B credentials. The client records when they expire (`iceTtl` after receipt). Before an ICE restart, or before building a new connection, it fetches fresh ones with `op: 'ice'` if they expire within 10 minutes, then applies them to existing connections with `setConfiguration`. Concurrent refreshes share one request. A failed refresh keeps the old credentials, without a toast.
 - Providers that need a server-side API call to mint credentials (Cloudflare, Twilio) are out of scope for v1. The setup guide says so.
 
 ### Client

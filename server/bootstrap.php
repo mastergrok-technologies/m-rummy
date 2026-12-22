@@ -79,7 +79,12 @@ function rummy_voice_action(array &$store, array $config, string $code, string $
                 if ((string)$other !== $code) rummy_voice_leave($store['rooms'][$other], $id);
             }
             rummy_voice_join($room, $id, $now);
-            return ['iceServers' => rummy_voice_ice($config, $id, $now)];
+            return rummy_voice_ice_view($config, $id, $now);
+        case 'ice':
+            // Fresh relay credentials for a long call's ICE restart: read-only, like a poll.
+            rummy_require(rummy_voice_config($config)['enabled'], 'Voice chat is not set up on this server.');
+            rummy_voice_require_member($room, $id);
+            return rummy_voice_ice_view($config, $id, $now);
         case 'leave': rummy_voice_leave($room, $id); break;
         case 'mute':
             rummy_require(is_bool($input['muted'] ?? null), 'Invalid mute setting.');
