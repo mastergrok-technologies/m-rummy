@@ -7,6 +7,12 @@ const RUMMY_VOICE_STALE_MS = 25000;
 const RUMMY_VOICE_SIGNAL_MS = 60000;
 const RUMMY_VOICE_SIGNAL_LIMIT = 60;
 const RUMMY_VOICE_SDP_LIMIT = 12000;
+// Queued SDP is stored in state.json, which every request reads and writes whole. A six-seat mesh
+// starting at once queues 15 offers of a few KB each, so these leave room for several rounds of
+// restarts while bounding what one player can make every request carry. The recipient cap fits one
+// largest-size signal from each of the five other seats.
+const RUMMY_VOICE_ROOM_BYTES = 262144;
+const RUMMY_VOICE_RECIPIENT_BYTES = 65536;
 const RUMMY_VOICE_CREDENTIAL_TTL = 14400; // four hours: covers a long evening's call
 
 // Config is hand-edited and read on every room view, so any shape it has must mean "voice off"
@@ -98,8 +104,17 @@ function rummy_voice_signal(array &$room, string $from, string $to, string $kind
     rummy_voice_require_member($room, $to);
     rummy_require(in_array($kind, ['offer', 'answer'], true) && strlen($sdp) <= RUMMY_VOICE_SDP_LIMIT
         && preg_match('//u', $sdp) === 1 && str_contains($sdp, 'v=0'), 'Invalid voice signal.');
+    // A full queue refuses the new signal rather than dropping old ones: an offer must never lose
+    // its answer. Acknowledged, expired or departed members' signals free the space again.
+    $queued = $room['voice']['signals'];
+    $toRecipient = array_filter($queued, fn($s) => $s['to'] === $to);
+    rummy_require(count($queued) < RUMMY_VOICE_SIGNAL_LIMIT
+        && rummy_voice_bytes($queued) + strlen($sdp) <= RUMMY_VOICE_ROOM_BYTES
+        && rummy_voice_bytes($toRecipient) + strlen($sdp) <= RUMMY_VOICE_RECIPIENT_BYTES, 'Voice is busy. Try again in a moment.');
     $room['voice']['signals'][] = ['seq' => ++$room['voice']['seq'], 'from' => $from, 'to' => $to, 'kind' => $kind, 'sdp' => $sdp, 'time' => $now];
-    $room['voice']['signals'] = array_slice($room['voice']['signals'], -RUMMY_VOICE_SIGNAL_LIMIT);
+}
+function rummy_voice_bytes(array $signals): int {
+    return array_sum(array_map(fn($s) => strlen($s['sdp']), $signals));
 }
 function rummy_voice_roster(array $room, int $now): array {
     $roster = [];

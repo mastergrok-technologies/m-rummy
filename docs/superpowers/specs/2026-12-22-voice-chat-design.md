@@ -63,7 +63,7 @@ Friends seated at a table want to talk while they play instead of only typing, m
 - `room.voice.members[playerId] = {muted: bool, joinedAt, seenAt}`.
 - `room.voice.signals = [{seq, from, to, kind: 'offer'|'answer', sdp, time}]`, plus `room.voice.seq` (a counter).
 - Voice changes **never** bump `room.version`, so moves never get 409s from voice activity.
-- Limits: SDP ≤ 12,000 chars; at most 60 queued signals per room (oldest dropped); signals expire after 60s. A member whose `seenAt` is older than 25s is removed (closed tab or lost network).
+- Limits: SDP ≤ 12,000 chars; per room at most 60 queued signals and 256 KB of queued SDP, and at most 64 KB queued for any one recipient. A signal that would pass a cap is refused ("Voice is busy"), never made room for by dropping older ones, so an offer never loses its answer; the offerer treats the refusal as a failed attempt and retries after 3s through the usual one-restart path. Signals expire after 60s. A member whose `seenAt` is older than 25s is removed (closed tab or lost network).
 - Leaving the table (`rummy_leave`) removes the player from voice. Expired or deleted rooms take their voice state with them.
 
 ### API

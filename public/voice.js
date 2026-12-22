@@ -13,6 +13,7 @@ const SPEAK_HOLD_MS = 600; // keeps the ring steady between syllables
 const JOIN_GRACE_MS = 4000; // ignore stale poll payloads that were in flight while joining
 const REJOIN_GAP_MS = 5000;
 const DISCONNECT_GRACE_MS = 5000; // offerer restarts ICE if a dropped link has not come back by then
+const BUSY_RETRY_MS = 3000; // a full server signal queue drains as peers poll; retry the offer soon after
 // The server prunes a member after 25 s without a poll. Vanishing sooner after being listed means
 // we were removed on purpose (this account joined voice on another device), so don't fight it.
 const MOVED_WINDOW_MS = 20000;
@@ -118,11 +119,11 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     run(id, () => sendOffer(id, p, true));
   }
 
-  function armTimer(id, p) {
+  function armTimer(id, p, ms = CONNECT_TIMEOUT_MS) {
     clearTimeout(p.timer);
     p.timer = setTimeout(() => guard(() => {
       if (peers.get(id) === p && p.pc.connectionState !== 'connected') recover(id, p);
-    }), CONNECT_TIMEOUT_MS);
+    }), ms);
   }
 
   function newPeer(id, offerer) {
@@ -177,7 +178,13 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     await p.pc.setLocalDescription(await p.pc.createOffer());
     await gathered(p.pc);
     if (g !== gen || peers.get(id) !== p) return;
-    await post({ op: 'signal', to: id, kind: 'offer', sdp: p.pc.localDescription.sdp });
+    try { await post({ op: 'signal', to: id, kind: 'offer', sdp: p.pc.localDescription.sdp }); }
+    catch (e) {
+      // Refused (e.g. the server's signal queue is full) or lost: a failed attempt for this peer.
+      // Retry soon through the usual one-restart path; a second failure shows "can't connect".
+      warn('offer not sent', id, e);
+      if (g === gen && peers.get(id) === p) armTimer(id, p, BUSY_RETRY_MS);
+    }
   }
 
   async function handleSignal(s) {

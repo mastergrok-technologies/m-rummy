@@ -61,15 +61,62 @@ test('signals to non-members are rejected', function() {
     rummy_voice_signal($r, 'p0', 'p1', 'offer', 'v=0' . str_repeat('a', 11997), 1000);
     same(count($r['voice']['signals']), 1);
 });
-test('queue caps at 60 and signals expire after 60 seconds', function() {
+test('queue refuses a 61st signal and signals expire after 60 seconds', function() {
     $r = voice_table();
-    for ($i = 0; $i < 61; $i++) rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_SDP, 1000);
-    same(count($r['voice']['signals']), 60); same($r['voice']['signals'][0]['seq'], 2);
+    for ($i = 0; $i < 60; $i++) rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_SDP, 1000);
+    rejects(fn() => rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_SDP, 1000), 'busy');
+    same(count($r['voice']['signals']), 60); same($r['voice']['signals'][0]['seq'], 1);
     // Keep both members alive so only the signal age can remove them.
     foreach ([21000, 41000, 61000] as $now) { rummy_voice_poll($r, 'p0', 0, $now); $kept = rummy_voice_poll($r, 'p1', 0, $now)['signals']; }
     same(count($kept), 60);
     same(rummy_voice_poll($r, 'p1', 0, 61001)['signals'], []);
     same($r['voice']['signals'], []);
+});
+define('VOICE_BIG', 'v=0' . str_repeat('a', 11997)); // the largest SDP a signal may carry
+test('queued bytes per recipient are capped and acknowledgements free them', function() {
+    $r = voice_table();
+    for ($i = 0; $i < 5; $i++) rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 1000);
+    rejects(fn() => rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 1000), 'busy');
+    rejects(fn() => rummy_voice_signal($r, 'p2', 'p1', 'offer', VOICE_BIG, 1000), 'busy');
+    // A refused signal drops nothing that was already queued.
+    same(count($r['voice']['signals']), 5); same($r['voice']['signals'][0]['seq'], 1);
+    rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_SDP, 1000);
+    rummy_voice_signal($r, 'p0', 'p2', 'offer', VOICE_BIG, 1000);
+    same(array_column($r['voice']['signals'], 'seq'), [1, 2, 3, 4, 5, 6, 7]);
+    rummy_voice_poll($r, 'p1', 6, 1100);
+    same(array_column($r['voice']['signals'], 'seq'), [7]);
+    rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 1100);
+    same(array_column($r['voice']['signals'], 'seq'), [7, 8]);
+});
+test('expired signals and departed members free queued bytes', function() {
+    $r = voice_table();
+    for ($i = 0; $i < 5; $i++) rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 1000);
+    foreach ([21000, 41000, 61000] as $now) { rummy_voice_poll($r, 'p0', 0, $now); rummy_voice_poll($r, 'p1', 0, $now); }
+    rejects(fn() => rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 61000), 'busy');
+    rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 61001);
+    same(array_column($r['voice']['signals'], 'seq'), [6]);
+    $r = voice_table();
+    for ($i = 0; $i < 5; $i++) rummy_voice_signal($r, 'p0', 'p1', 'offer', VOICE_BIG, 1000);
+    rejects(fn() => rummy_voice_signal($r, 'p2', 'p1', 'offer', VOICE_BIG, 1000), 'busy');
+    rummy_voice_leave($r, 'p0');
+    rummy_voice_signal($r, 'p2', 'p1', 'offer', VOICE_BIG, 1000);
+    same(count($r['voice']['signals']), 1);
+});
+test('queued bytes per room are capped without touching other rooms', function() {
+    $r = table(6);
+    foreach (['p0', 'p1', 'p2', 'p3', 'p4', 'p5'] as $id) rummy_voice_join($r, $id, 1000);
+    foreach (['p1', 'p2', 'p3', 'p4'] as $to) for ($i = 0; $i < 5; $i++) rummy_voice_signal($r, 'p0', $to, 'offer', VOICE_BIG, 1000);
+    rummy_voice_signal($r, 'p0', 'p5', 'offer', VOICE_BIG, 1000);
+    // p5 has room for more, but the table as a whole does not.
+    rejects(fn() => rummy_voice_signal($r, 'p0', 'p5', 'offer', VOICE_BIG, 1000), 'busy');
+    rummy_voice_signal($r, 'p1', 'p5', 'answer', VOICE_SDP, 1000);
+    same(count($r['voice']['signals']), 22);
+    $other = table(3); rummy_voice_join($other, 'p0', 1000); rummy_voice_join($other, 'p1', 1000);
+    rummy_voice_signal($other, 'p0', 'p1', 'offer', VOICE_BIG, 1000);
+    same(count($other['voice']['signals']), 1); same(count($r['voice']['signals']), 22);
+    rummy_voice_poll($r, 'p1', 5, 1100);
+    rummy_voice_signal($r, 'p0', 'p5', 'offer', VOICE_BIG, 1100);
+    same(count($r['voice']['signals']), 18);
 });
 test('stale members are pruned after 25 seconds', function() {
     $r = voice_table();

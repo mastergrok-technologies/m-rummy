@@ -2390,7 +2390,7 @@ const voiceShot = async (page, name) => {
   await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
 };
-async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false } = {}) {
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0 } = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
   t.after(() => browser.close());
@@ -2400,7 +2400,7 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
   const base = { code, version: 1, round: 1, status, phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
     indicator: { id: 'wild', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 70, topDiscard: { id: 'discard', rank: 6, suit: 'S' }, messages: [], activity: [], history: [],
     account: { name: 'Me', points: 10000 }, voiceEnabled: true };
-  const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0 };
+  const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0, busy: busySignals };
   const members = () => [...relay.members.values()].map(m => ({ id: m.id, muted: m.muted, joinedAt: m.joinedAt }));
   // Only the first table has a call; a second table (when asked for) is the same game, call-free.
   const view = (me, at = code) => ({ ...structuredClone(base), code: at, me, voice: at === code ? members() : [], serverTime: Date.now() });
@@ -2438,6 +2438,8 @@ async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280,
         if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: { iceServers: [] } }); }
         if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
         if (input.op === 'mute' && relay.members.has(me)) relay.members.get(me).muted = !!input.muted;
+        // Like the server's queue caps, a full relay refuses a signal instead of dropping old ones.
+        if (input.op === 'signal' && relay.busy > 0) { relay.busy--; return route.fulfill({ status: 400, json: { error: 'Voice is busy. Try again in a moment.' } }); }
         if (input.op === 'signal') relay.signals.push({ seq: ++relay.seq, from: me, to: input.to, kind: input.kind, sdp: input.sdp });
         return route.fulfill({ json: { ok: true } });
       }
@@ -2746,4 +2748,21 @@ test('keyboard focus stays on the call controls when a move re-renders the table
     assert.equal(await focused(), control, `${control} keeps focus`);
   }
   assert.deepEqual(a.errors, []);
+});
+
+test('a signal refused by a full voice queue is retried quietly and the call still connects', async t => {
+  const table = await voiceTable(t, { busySignals: 1 });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await until(() => table.relay.busy === 0, 'the first signal is refused');
+  // Retried within seconds, well before the 15 s connect timeout would have noticed.
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 12000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 12000 });
+  const offers = table.requests.filter(r => r.op === 'signal' && r.kind === 'offer');
+  assert.ok(offers.length >= 2, 'the refused offer was sent again');
+  for (const { page } of [a, b]) {
+    assert.equal(await page.locator('#toast.show').count(), 0, 'no error toast');
+    assert.equal(await page.locator('.voice-warning').count(), 0, 'no can\'t-connect warning once connected');
+  }
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
 });
