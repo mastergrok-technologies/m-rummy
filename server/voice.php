@@ -9,11 +9,16 @@ const RUMMY_VOICE_SIGNAL_LIMIT = 60;
 const RUMMY_VOICE_SDP_LIMIT = 12000;
 const RUMMY_VOICE_CREDENTIAL_TTL = 3600;
 
+// Shared-secret relay URLs are only usable when there is a secret to sign with.
+function rummy_voice_turn_urls(array $voice): array {
+    $secret = $voice['turn_secret'] ?? '';
+    return is_string($secret) && $secret !== '' ? array_values((array)($voice['turn_urls'] ?? [])) : [];
+}
 // Static relay settings only. Shared-secret credentials are minted by rummy_voice_ice.
 function rummy_voice_config(array $config): array {
     $voice = $config['voice'] ?? [];
     $servers = array_values($voice['ice_servers'] ?? []);
-    $urls = (array)($voice['turn_urls'] ?? []);
+    $urls = rummy_voice_turn_urls($voice);
     foreach ($servers as $server) $urls = array_merge($urls, array_values((array)($server['urls'] ?? [])));
     $relay = array_filter($urls, fn($url) => is_string($url) && preg_match('/^turns?:/i', $url) === 1);
     return ['enabled' => ($voice['enabled'] ?? false) === true && $relay !== [], 'iceServers' => $servers];
@@ -21,9 +26,9 @@ function rummy_voice_config(array $config): array {
 function rummy_voice_ice(array $config, string $playerId, int $now): array {
     $servers = rummy_voice_config($config)['iceServers'];
     $voice = $config['voice'] ?? [];
-    $secret = (string)($voice['turn_secret'] ?? '');
-    $urls = array_values((array)($voice['turn_urls'] ?? []));
-    if ($secret === '' || !$urls) return $servers;
+    $urls = rummy_voice_turn_urls($voice);
+    if (!$urls) return $servers;
+    $secret = $voice['turn_secret'];
     $username = (intdiv($now, 1000) + (int)($voice['credential_ttl'] ?? RUMMY_VOICE_CREDENTIAL_TTL)) . ':' . $playerId;
     $servers[] = ['urls' => $urls, 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))];
     return $servers;

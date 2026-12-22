@@ -110,6 +110,7 @@ test('voice config is enabled only with a TURN url', function() {
     same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [$stun, $turn]]]), ['enabled' => true, 'iceServers' => [$stun, $turn]]);
     same(rummy_voice_config(['voice' => ['enabled' => true, 'ice_servers' => [['urls' => 'turn:turn.example.com']]]])['enabled'], true);
     same(rummy_voice_config(['voice' => ['enabled' => true, 'turn_urls' => ['turn:turn.example.com'], 'turn_secret' => 's']])['enabled'], true);
+    same(rummy_voice_config(['voice' => ['enabled' => true, 'turn_urls' => ['turn:turn.example.com'], 'turn_secret' => '']])['enabled'], false);
 });
 test('shared-secret credentials follow the TURN REST format', function() {
     $stun = ['urls' => ['stun:stun.example.com:3478']];
