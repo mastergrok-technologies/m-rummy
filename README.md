@@ -16,6 +16,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - See round scores, cumulative penalty points, winning groups, and previous rounds.
 - Deal rematches with a rotating first player and retained scores.
 - Use a phone, tablet, or desktop with the same responsive interface.
+- Play full screen in landscape where the browser allows it; turn this off with **Full screen during play** in the table's Settings.
 - Play in Android Chrome and iPhone/iPad Safari; add an optional home-screen shortcut with dedicated icons and a standalone app window.
 
 This is an original implementation with its own visual identity. The supplied RummyCircle page was used as a gameplay reference, not copied branding or code. There are no deposits, cash prizes, withdrawals, wallets, or monetary stakes.
@@ -105,13 +106,13 @@ Do not enable HTML/page caching or CDN caching for `/api/*`. The included servic
 
 ## Mobile browsers
 
-Open the same hosted HTTPS link in Android Chrome or iPhone/iPad Safari. Touch-select cards and swipe the hand sideways to reach additional groups. Portrait and landscape layouts are supported, including safe-area spacing and form text sized to prevent Safari's input zoom. The footer has **Add to your home screen** instructions. Browser menus and installation wording vary by OS/browser version; no app-store build is necessary.
+Open the same hosted HTTPS link in Android Chrome or iPhone/iPad Safari. Touch-select cards, hold one to drag it to another group, and swipe the hand sideways to reach additional groups. Portrait and landscape layouts are supported, including safe-area spacing and form text sized to prevent Safari's input zoom. The footer has **Add to your home screen** instructions. Browser menus and installation wording vary by OS/browser version; no app-store build is necessary.
 
 Sign in with the same account in your browser or home-screen app to restore your profile and seat: mobile installations may use separate cookie storage. After locking your phone, changing networks, or backgrounding the page, return to it to reconnect. Server timers may still expire while you're away. This repository was tested with desktop Chrome and narrow phone/tablet browser frames; physical Android and iOS devices still need a smoke test after hosting.
 
 ## Game board tools
 
-The table toolbar opens your cards, current table penalty standings, table details,
+The table's buttons open your cards, current table penalty standings, table details,
 chat and browser display preferences. Opponents' cards are only visible after the
 round ends. Use **How to play → Six-step guided tutorial** or **Learn rummy** at the
 table to learn sequences, sets, scoring and declarations. Reconnecting disables

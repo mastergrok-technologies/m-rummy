@@ -2,6 +2,7 @@
 
 Follow-up: multi-table support is implemented in [MULTIPLE_TABLES.md](MULTIPLE_TABLES.md).
 Follow-up: advisory player presence is implemented in [PLAYER_PRESENCE.md](PLAYER_PRESENCE.md).
+Follow-up: the table was redesigned from a second, readable Figma file; see [Figma table redesign](#figma-table-redesign).
 The audit and verified-delivery sections below describe the original milestone
 and its engine constraints at that point in time.
 
@@ -107,3 +108,35 @@ reference-image comparison, multi-table play, a declaration response phase,
 server presence, and the ambiguous bet modal are not implemented. They remain
 blocked by missing design evidence or explicit engine capability gaps listed
 above. No production merge or deployment is included in this branch delivery.
+
+## Figma table redesign
+
+Source: the community Figma file "Game App | Rummy" (`V4RziZLTtwavK7vX4fXko1`),
+page Game Board, frame 11:75402 (1920×1080 landscape). Front end only; the art is
+CSS and inline SVG. Layout and breakpoints are described in
+[frontend-modules.md](frontend-modules.md); the spec is
+[2026-12-22-figma-table-design.md](superpowers/specs/2026-12-22-figma-table-design.md).
+
+What matches the frame:
+
+- the green felt oval with a wooden rim on a navy page
+- opponents on the upper rim with avatar, name plate and points plate
+- the "Stars" closed deck with the wild joker tucked under it
+- the open pile with View cards beside it, and the SHOW HERE zone
+- your hand in groups along the bottom of the felt
+- one pill per player with a timer ring, Current and Total, and speech bubbles
+- square side buttons, Home, Refresh and the header strip
+
+Deliberate differences:
+
+- No money or ₹. The header shows Table, Round and your play points (pts).
+- No dealer badge: the room snapshot has no dealer data.
+- Phones up to 700px wide, held upright, get an adapted tall layout. Tablets held
+  upright keep the earlier board.
+- The only hand tool is Sort; Group appears when two or more cards are selected.
+- Cards can be dragged between groups.
+- The sidebar is hidden in landscape and on phones. Chat and settings open from
+  side buttons.
+- SHOW HERE declares exactly like the Declare button, including the confirmation.
+  It is tapped, not a drop target.
+- The best-declaration panel keeps its arrange action.
