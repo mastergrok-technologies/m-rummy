@@ -12,6 +12,7 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
+  if (entry.init) await page.addInitScript(entry.init, entry.initArg);
   const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
   const room = { code: 'ABCDEF123456', version: 1, round: 1, status: 'playing', phase: 'draw', me: 'me', host: 'me', turn: 'me', deadline: Date.now() + 60000, hand,
     players: [{ id: 'me', name: 'Me', total: 0, turns: 0, count: 13 }, { id: 'other', name: 'Friend', total: 10, count: 13 }],
@@ -297,7 +298,8 @@ test('an older in-flight aggregate poll cannot roll back turn indicators after a
 });
 
 test('presence-only snapshots update seat badges without replacing cards or chat input', async t => {
-  const { page, room, requests, errors } = await fixture(t);
+  // The sidebar chat input is shown on upright tablets; in landscape play it is hidden and chat opens as a sheet.
+  const { page, room, requests, errors } = await fixture(t, { width: 768, height: 1024 });
   await page.locator('[data-card="card-4"]').click(cardTap);
   await page.locator('#chat-input').fill('Draft remains'); await page.locator('#chat-input').focus();
   await page.evaluate(() => { window.cardBeforePresence = document.querySelector('[data-card="card-4"]'); window.chatBeforePresence = document.querySelector('#chat-input'); });
@@ -467,7 +469,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     await page.locator('.gameplay-page img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('.seats .seat').count(), 5);
     assert.equal(await page.locator('.seat.active .seat-turn').innerText(), 'Playing now');
-    assert.match(await page.locator('[data-player-seat="other"] .seat-score').innerText(), /40 pts/);
+    assert.match(await page.locator('[data-player-seat="other"] .seat-score').innerText(), /40 Pts/);
     assert.match(await page.locator('.self-score').innerText(), /20 total penalty pts/);
     assert.equal(await page.locator('.hand-scroll [data-card]').count(), 13);
     assert.equal(await page.locator('.seats [data-card]').count(), 0);
@@ -670,7 +672,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     await open(page, 'Settings');
     await page.locator('#game-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('[data-settings-panel="lastDeal"]').isDisabled(), true);
-    assert.equal(await page.getByRole('checkbox').count(), 2);
+    assert.equal(await page.getByRole('checkbox').count(), 3);
     assert.match(await page.locator('.settings-option-unavailable').innerText(), /Game Music.*not available/s);
     for (const asset of ['settings-info', 'settings-music', 'settings-cards']) {
       const box = await page.locator(`#game-dialog img[src$="${asset}.svg"]`).boundingBox();
@@ -1263,28 +1265,171 @@ test('uncertain suggestion save retains the draft and recovers the same receipt 
   assert.equal(receipts.size,1); assert.equal(submissions.length,2); assert.equal(submissions[0].id,submissions[1].id);
 });
 
-test('local arrangement undo and clear selection stay scoped to a table and expire after drawing', async t => {
+test('local groups stay scoped to a table and Group appears only for two or more selected cards', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
-  for(const id of ['card-0','card-1','card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
+  assert.equal(await page.locator('.hand-tools button').count(),1);
+  for (const action of ['arrange','undo-arrangement','clear-selection']) assert.equal(await page.locator(`[data-action="${action}"]`).count(),0);
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.equal(await page.locator('[data-action="group"]').count(),0);
+  for(const id of ['card-1','card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
+  assert.equal(await page.locator('[data-action="group"]').innerText(),'Group (3)');
   await page.locator('[data-action="group"]').click();
   assert.equal(await page.locator('.ungroup').count(),1);
+  assert.equal(await page.locator('.hand-scroll .selected').count(),0);
   await page.locator('[data-switch-table="BBBBBB123456"]').click();
   await page.waitForURL('**/?room=BBBBBB123456');
-  assert.equal(await page.locator('[data-action="undo-arrangement"]').isDisabled(),true);
+  assert.equal(await page.locator('.ungroup').count(),0);
   await page.locator(`[data-switch-table="${room.code}"]`).click();
   await page.waitForURL(`**/?room=${room.code}`);
-  await page.locator('[data-action="undo-arrangement"]').click();
-  assert.equal(await page.locator('.ungroup').count(),0);
-  assert.equal(await page.locator('.hand-scroll .selected').count(),3);
-  assert.equal(await page.locator('[data-action="undo-arrangement"]').isDisabled(),true);
-  await page.locator('[data-action="clear-selection"]').click();
+  assert.equal(await page.locator('.ungroup').count(),1);
+  // Tapping a selected card again unselects it; there is no separate clear button.
+  for(const id of ['card-5','card-6']) await page.locator(`[data-card="${id}"]`).click(cardTap);
+  assert.equal(await page.locator('[data-action="group"]').innerText(),'Group (2)');
+  await page.locator('[data-card="card-6"]').click(cardTap);
+  assert.equal(await page.locator('[data-action="group"]').count(),0);
+  await page.locator('[data-card="card-5"]').click(cardTap);
   assert.equal(await page.locator('.hand-scroll .selected').count(),0);
   await page.locator('[data-action="sort"]').click();
-  assert.equal(await page.locator('[data-action="undo-arrangement"]').isEnabled(),true);
+  assert.deepEqual(await page.locator('.hand-group').evaluateAll(els=>els.map(el=>el.dataset.group)),['0']);
   await page.locator('[data-draw="stock"]').click();
   await page.locator('[data-card="drawn"]').waitFor();
-  assert.equal(await page.locator('[data-action="undo-arrangement"]').isDisabled(),true);
   assert.deepEqual(requests.map(r=>r.action),['draw']); assert.deepEqual(errors,[]);
+});
+
+const groupIds = (page, key) => page.locator(`.hand-scroll [data-group="${key}"] [data-card]`).evaluateAll(els => els.map(el => el.dataset.card));
+const center = async locator => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+const pressCard = async (page, id) => { const box = await page.locator(`[data-card="${id}"]`).boundingBox(); await page.mouse.move(box.x + cardTap.position.x, box.y + cardTap.position.y); await page.mouse.down(); };
+const makeGroup = async (page, ids) => { for (const id of ids) await page.locator(`[data-card="${id}"]`).click(cardTap); await page.locator('[data-action="group"]').click(); };
+
+test('dragging a card onto another group moves it', async t => {
+  const {page,room,requests,errors}=await fixture(t,{width:390,height:844});
+  await makeGroup(page,['card-0','card-1','card-2']); await makeGroup(page,['card-3','card-4']);
+  assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']);
+  // Long-press, then carry the card to group 1.
+  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  assert.equal(await page.locator('body > .drag-ghost').count(),1);
+  assert.equal(await page.locator('.new-group-zone').isVisible(),true);
+  const target=await center(page.locator('[data-group="1"]'));
+  await page.mouse.move(target.x,target.y,{steps:6});
+  assert.equal(await page.locator('[data-group="1"].drop-target').count(),1);
+  await page.mouse.up();
+  assert.deepEqual(await groupIds(page,'0'),['card-1','card-2']);
+  assert.deepEqual(await groupIds(page,'1'),['card-3','card-4','card-0']);
+  assert.equal(await page.locator('.drag-ghost').count(),0);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  assert.equal(await page.locator('.new-group-zone').isVisible(),false);
+  assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'false');
+  assert.match(await page.evaluate(code=>sessionStorage.getItem(`mr-groups-${code}-1`),room.code),/"card-3","card-4","card-0"/);
+  // A quick vertical pull starts a drag without waiting; the trailing zone makes a new group.
+  await pressCard(page,'card-5');
+  const box=await page.locator('[data-card="card-5"]').boundingBox();
+  await page.mouse.move(box.x+cardTap.position.x,box.y+cardTap.position.y-30,{steps:3});
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  const zone=await center(page.locator('.new-group-zone'));
+  await page.mouse.move(zone.x,zone.y,{steps:6}); await page.mouse.up();
+  assert.deepEqual(await groupIds(page,'2'),['card-5']);
+  assert.equal(await page.locator('.ungroup').count(),3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(requests.length,0); assert.deepEqual(errors,[]);
+});
+
+test('a short tap selects and a horizontal swipe scrolls without dragging', async t => {
+  const {page,requests,errors}=await fixture(t,{width:390,height:844});
+  await open(page,'Settings'); await page.getByLabel('Spread out hand cards').check(); await close(page);
+  const hand=page.locator('.hand-scroll');
+  assert.equal(await hand.evaluate(el=>el.scrollWidth>el.clientWidth),true);
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  const before=await hand.evaluate(el=>el.scrollLeft);
+  await pressCard(page,'card-2');
+  const box=await page.locator('[data-card="card-2"]').boundingBox();
+  await page.mouse.move(box.x+cardTap.position.x-80,box.y+cardTap.position.y+4,{steps:4});
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  await page.mouse.up();
+  assert.equal(await hand.evaluate(el=>el.scrollLeft)>before,true);
+  assert.equal(await page.locator('.drag-ghost').count(),0);
+  assert.equal(await page.locator('[data-card="card-2"]').getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.ungroup').count(),0);
+  assert.equal(requests.length,0); assert.deepEqual(errors,[]);
+});
+
+test('a drag lost to a hidden page or a cancelled pointer is aborted and a new drag still works', async t => {
+  const {page,requests,errors}=await fixture(t,{width:390,height:844});
+  await makeGroup(page,['card-0','card-1','card-2']); await makeGroup(page,['card-3','card-4']);
+  const unchanged=async()=>{
+    assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']); assert.deepEqual(await groupIds(page,'1'),['card-3','card-4']);
+    assert.equal(await page.locator('.drag-ghost').count(),0); assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  };
+  // The page is hidden mid-drag; the release never arrives.
+  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  const target=await center(page.locator('[data-group="1"]'));
+  await page.mouse.move(target.x,target.y,{steps:6});
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  await page.evaluate(()=>{ Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange')); });
+  await unchanged();
+  await page.evaluate(()=>{ delete document.hidden; });
+  await page.mouse.up(); await unchanged();
+  // A cancelled pointer mid-drag also cleans up.
+  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,pointerType:'mouse',bubbles:true})));
+  await unchanged();
+  await page.mouse.up(); await unchanged();
+  // A drag left over from another pointer is dropped, not completed, when a new pointer starts.
+  await pressCard(page,'card-2'); await page.waitForTimeout(300);
+  await page.evaluate(()=>document.querySelector('[data-card="card-5"]').dispatchEvent(new PointerEvent('pointerdown',{pointerId:77,pointerType:'touch',bubbles:true,clientX:1,clientY:1})));
+  assert.equal(await page.locator('.drag-ghost').count(),0);
+  await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:77,pointerType:'touch',bubbles:true})));
+  await page.mouse.up(); await unchanged();
+  // A fresh drag still starts and completes.
+  await page.waitForTimeout(400);
+  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  await page.mouse.move(target.x,target.y,{steps:6}); await page.mouse.up();
+  assert.deepEqual(await groupIds(page,'1'),['card-3','card-4','card-0']);
+  assert.equal(requests.length,0); assert.deepEqual(errors,[]);
+});
+
+for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [844, 390]]) {
+  test(`hand drag keeps the phone table in view at ${width}x${height}`, async t => {
+    const {page,errors}=await fixture(t,{width,height});
+    await makeGroup(page,['card-0','card-1','card-2']);
+    await pressCard(page,'card-4'); await page.waitForTimeout(300);
+    assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    for (const selector of ['.deck-area [data-draw="stock"]','.hand-scroll','.new-group-zone','[data-action="discard"]','[data-action="declare"]']) {
+      const box=await page.locator(selector).boundingBox();
+      assert.ok(box && box.y>=0 && box.y+box.height<=height+1 && box.x>=0 && box.x+box.width<=width+1, `${selector} in view: ${JSON.stringify(box)}`);
+    }
+    await page.keyboard.press('Escape'); await page.mouse.up();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(errors,[]);
+  });
+}
+
+test('drop outside or on own group leaves arrangement intact', async t => {
+  const {page,requests,errors}=await fixture(t,{width:390,height:844});
+  await makeGroup(page,['card-0','card-1','card-2']);
+  const before=async()=>{assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']);assert.equal(await groupIds(page,'loose').then(ids=>ids.length),10);};
+  // Dropped on the decks.
+  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  const deck=await center(page.locator('.deck-area'));
+  await page.mouse.move(deck.x,deck.y,{steps:6}); await page.mouse.up(); await before();
+  // Held and released in place: no move, and the release is a slow tap that selects the card.
+  await pressCard(page,'card-1'); await page.waitForTimeout(300); await page.mouse.up(); await before();
+  assert.equal(await page.locator('[data-card="card-1"]').getAttribute('aria-pressed'),'true');
+  // Escape aborts while over another group.
+  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  const loose=await center(page.locator('[data-group="loose"]'));
+  await page.mouse.move(loose.x,loose.y,{steps:6}); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.drag-ghost').count(),0);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  await page.mouse.up(); await before();
+  assert.equal(requests.length,0); assert.deepEqual(errors,[]);
 });
 
 test('picked open card explains the restriction before an invalid discard or declaration is sent',async t=>{
@@ -1295,7 +1440,7 @@ test('picked open card explains the restriction before an invalid discard or dec
   assert.equal(await page.locator('[data-action="discard"]').isDisabled(),true);
   assert.equal(await page.locator('[data-action="declare"]').isDisabled(),true);
   assert.match(await page.locator('#hand-action-hint').innerText(),/open deck/);
-  await page.locator('[data-action="clear-selection"]').click();
+  await page.locator('[data-card="drawn"]').click(cardTap);
   await page.locator('[data-card="card-0"]').click(cardTap);
   assert.equal(await page.locator('[data-action="discard"]').isEnabled(),true);
   await page.locator('[data-action="discard"]').click();
@@ -1390,7 +1535,8 @@ test('new chat messages respect reading position and count peers with the same n
 
 test('sidebar chat keeps its draft selection and older history through an update',async t=>{
   const messages=Array.from({length:30},(_,i)=>({id:`sidebar-${i}`,playerId:'other',name:'Friend',text:`Sidebar history ${i}`,time:Date.now()+i}));
-  const {page,room,errors}=await fixture(t,undefined,false,{messages});
+  // The sidebar is visible on upright tablets; the landscape Figma table opens chat from its side button instead.
+  const {page,room,errors}=await fixture(t,{width:768,height:1024},false,{messages});
   await page.locator('#chat-input').fill('Keep selected words');
   await page.locator('#chat-input').evaluate(el=>el.setSelectionRange(5,13));
   await page.locator('#messages').evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'));});
@@ -1739,3 +1885,501 @@ for(const viewport of [{width:320,height:760},{width:390,height:844},{width:844,
     assert.equal(requests.length,0);assert.deepEqual(errors,[]);
   });
 }
+
+// Figma landscape table (frame 11:75402): SHOW HERE, player pills, header and side buttons.
+const figmaPlayers = () => [waitingPlayer('me', 'Me', { count: 13, total: 98 }), waitingPlayer('other', 'Friend', { count: 13, total: 50 }),
+  waitingPlayer('third', 'Away friend', { count: 13, total: 58, presence: 'away' }), waitingPlayer('fourth', 'Dropped friend', { count: 0, dropped: true, total: 66, penalty: 20 }),
+  waitingPlayer('fifth', 'Practice bot', { count: 13, bot: true, total: 74 }), waitingPlayer('sixth', 'LongPlayerNameWithNoSpaces', { count: 13, total: 82 })];
+
+test('show zone is inert until you can declare', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 1280, height: 720 });
+  const zone = page.locator('.show-zone[data-action="show"]');
+  assert.equal(await zone.getAttribute('aria-disabled'), 'true');
+  assert.match(await zone.getAttribute('title'), /Draw a card/);
+  // aria-disabled keeps it focusable and tappable (Playwright treats it as disabled, so force the tap); it explains instead of acting.
+  await zone.click({ force: true });
+  assert.match(await page.locator('#toast').innerText(), /Draw a card before you show/);
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  assert.match(await zone.getAttribute('title'), /Select one card/);
+  await zone.click({ force: true });
+  assert.equal(await page.locator('#confirm-dialog').evaluate(d => d.open), false);
+  assert.deepEqual(requests.map(r => r.action), ['draw']); assert.deepEqual(errors, []);
+});
+
+test('tapping SHOW HERE with a selected card after drawing sends declare', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 1280, height: 720 });
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  await page.locator('[data-card="drawn"]').click(cardTap);
+  const zone = page.locator('.show-zone[data-action="show"]');
+  assert.equal(await zone.getAttribute('aria-disabled'), null);
+  await zone.click(); await page.locator('#confirm-yes').click();
+  await page.locator('#game-dialog[open]').waitFor();
+  const declare = requests.find(r => r.action === 'declare');
+  assert.equal(declare.action, 'declare'); assert.equal(declare.cardId, 'drawn');
+  // The fixture rejects every declaration: your pill shows the bubble.
+  await page.locator('.player-pill[data-player-seat="me"] .pill-bubble').waitFor({ state: 'attached' });
+  assert.match(await page.locator('.player-pill[data-player-seat="me"] .pill-bubble').textContent(), /Wrong declare/);
+  assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
+  test(`Figma landscape table fits your turn with six players at ${width}x${height}`, async t => {
+    const { page, room, requests, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.hand-scroll', '.show-zone', '[data-action="discard"]', '[data-action="declare"]', '.player-pills', '.table-header-info', '[data-home]', '[data-action="refresh"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '[data-panel="hand"]']) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box && box.width > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1, `${selector} in view: ${JSON.stringify(box)}`);
+    }
+    // Every hand card's exposed edge is on screen and inside the hand row.
+    const hand = await page.locator('.hand-scroll').boundingBox();
+    for (const box of await page.locator('.hand-scroll [data-card]').evaluateAll(cards => cards.map(c => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y }; })))
+      assert.ok(box.x >= hand.x - 1 && box.x + 8 <= hand.x + hand.width + 1 && box.y >= 0, `card in hand row: ${JSON.stringify(box)}`);
+    // Play buttons never sit under the SHOW HERE zone or the decks.
+    const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const zone = await page.locator('.show-zone').boundingBox();
+    for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
+    assert.equal(await page.locator('.player-pills [data-player-seat]').count(), room.players.length);
+    assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3[\s\S]*10,000 pts/);
+    assert.doesNotMatch(await page.locator('#app').innerText(), /₹/);
+    assert.match(await page.locator('.player-pill[data-player-seat="third"] .pill-bubble').innerText(), /Player away/i);
+    assert.match(await page.locator('.player-pill[data-player-seat="fourth"]').innerText(), /Current : 20[\s\S]*Total : 66/);
+    assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
+    assert.equal(await page.locator('.timer-ring[data-timer="other"]').innerText(), '');
+    assert.match(await page.locator('[data-player-seat="other"] .seat-plate').innerText(), /Friend\s*50 Pts/);
+    assert.equal(await page.locator('.sidebar').evaluate(el => el.getBoundingClientRect().width <= 1), true);
+    // Side buttons reuse the existing chat and settings sheets; Refresh asks for a fresh snapshot.
+    await page.locator('.side-button[data-panel="chat"]').click();
+    assert.equal(await page.locator('#game-panel-title').innerText(), 'Table talk'); await close(page);
+    await page.locator('.side-button[data-panel="settings"]').click();
+    assert.equal(await page.locator('#game-panel-title').innerText(), 'Your display settings'); await close(page);
+    const polls = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/tables')).length);
+    await page.locator('[data-action="refresh"]').click();
+    await page.waitForFunction(count => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/tables')).length > count, polls);
+    assert.equal(requests.filter(r => r.action !== 'draw').length, 0); assert.deepEqual(errors, []);
+  });
+}
+
+// Upright phones get the same Figma language; every size keeps your whole turn on one screen.
+for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [844, 390]]) {
+  test(`figma table fits phones at ${width}x${height}`, async t => {
+    const { page, room, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap);
+    assert.equal(await page.locator('.hand-scroll [data-card]').count(), 14);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no horizontal page overflow');
+    const inView = box => box && box.width > 0 && box.height > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1;
+    const portrait = height > width;
+    const always = ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '#player-hand-panel .hand-scroll', '[data-action="discard"]', '[data-action="declare"]'];
+    const upright = ['.table-header-info', '[data-home]', '[data-action="refresh"]', '.show-zone', '[data-action="sort"]', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '[data-panel="hand"]', '#rules-button', '[data-action="invite"]', '[data-action="leave"]', '.player-pill[data-player-seat="me"] .timer-ring'];
+    for (const selector of [...always, ...(portrait ? upright : [])])
+      assert.ok(inView(await page.locator(selector).boundingBox()), `${selector} in view: ${JSON.stringify(await page.locator(selector).boundingBox())}`);
+    // Every opponent is on screen, or inside a strip that scrolls sideways.
+    const seats = await page.locator('.seats [data-player-seat]').evaluateAll(els => els.map(el => {
+      const b = el.getBoundingClientRect();
+      let strip = el.parentElement; const style = getComputedStyle(strip);
+      const scrollable = /auto|scroll/.test(style.overflowX) && strip.scrollWidth > strip.clientWidth;
+      return { id: el.dataset.playerSeat, visible: b.width > 0 && b.height > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, scrollable };
+    }));
+    assert.equal(seats.length, room.players.length - 1);
+    for (const seat of seats) assert.ok(seat.visible || seat.scrollable, `seat ${seat.id} visible or in a scrollable strip`);
+    if (portrait) {
+      // Figma plates, wooden rim, centre row and a pill strip that shows the turn ring.
+      assert.equal(await page.locator('[data-player-seat="other"] .seat-plate').evaluate(el => getComputedStyle(el).display), 'grid');
+      assert.match(await page.locator('[data-player-seat="other"] .seat-plate').innerText(), /Friend\s*50 Pts/);
+      assert.match(await page.locator('.felt-table').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient\(rgb\(183, 122, 69\)/);
+      assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3/);
+      assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
+      const pills = await page.locator('.player-pills').evaluate(el => ({ overflow: getComputedStyle(el).overflowX, fits: el.scrollWidth <= el.clientWidth }));
+      assert.ok(pills.fits || /auto|scroll/.test(pills.overflow), `pills fit or scroll: ${JSON.stringify(pills)}`);
+      assert.equal(await page.locator('.player-pill .pill-bubble').first().evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+      // The decks, View cards and SHOW HERE share one centre row.
+      const stock = await page.locator('.deck-area [data-draw="stock"]').boundingBox(), zone = await page.locator('.show-zone').boundingBox();
+      assert.ok(Math.abs((stock.y + stock.height / 2) - (zone.y + zone.height / 2)) < 30, 'SHOW HERE beside the decks');
+      // Play buttons never sit under the SHOW HERE zone.
+      const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
+      // Controls that were 44px+ keep a 44px target: real height for play buttons and tabs, a hit area for round tools.
+      if (width <= 390) {
+        for (const selector of ['[data-action="drop"]', '[data-action="discard"]', '[data-action="declare"]', '.table-tab', '.table-switcher .add-table'])
+          assert.ok((await page.locator(selector).boundingBox()).height >= 44, `${selector} at least 44px tall`);
+        const round = ['[data-home]', '[data-action="refresh"]', '[data-action="invite"]', '[data-action="leave"]', '#rules-button', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '.table-switcher .add-table'];
+        if (await page.locator('#profile-button').isVisible()) round.push('#profile-button');
+        for (const selector of round) {
+          const misses = await page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+            return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].filter(([px, py]) => !el.contains(document.elementFromPoint(px, py))).map(p => p.map(Math.round).join(',')); });
+          assert.deepEqual(misses, [], `${selector} takes taps 21px from its centre`);
+        }
+      }
+      // "+ Add table" is a compact round + (its full name stays accessible), never text cut mid-word.
+      const add = page.locator('.table-switcher .add-table');
+      assert.match(await add.evaluate(el => el.textContent), /\+ Add table \(1\/3\)/);
+      assert.equal(await add.evaluate(el => getComputedStyle(el).fontSize), '0px');
+      const addBox = await add.boundingBox(); assert.ok(addBox.x + addBox.width <= (await page.locator('[data-action="tutorial"]').boundingBox()).x, '+ tool fully visible before the round tools');
+      // Away seats are never gold: gold marks only the seat whose turn it is.
+      const ring = await page.locator('[data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, style: c.borderTopStyle }; });
+      assert.notEqual(ring.color, 'rgb(255, 213, 74)'); assert.notEqual(ring.color, 'rgb(245, 165, 36)'); assert.equal(ring.style, 'dashed');
+      // Small floating side buttons still open the existing sheets.
+      await page.locator('.side-button[data-panel="chat"]').click();
+      assert.equal(await page.locator('#game-panel-title').innerText(), 'Table talk'); await close(page);
+      await page.locator('.side-button[data-panel="settings"]').click();
+      assert.equal(await page.locator('#game-panel-title').innerText(), 'Your display settings'); await close(page);
+    }
+    if (process.env.UI_SCREENSHOT_DIR) { await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-phone-${width}x${height}.png`) }); }
+    assert.deepEqual(errors, []);
+  });
+}
+
+// Joined tables on upright phones: every tab and the + tool sit fully inside the switcher, never clipped.
+for (const [width, height] of [[360, 740], [390, 844]]) {
+  for (const count of [2, 3]) {
+    test(`figma table fits ${count} joined tables on phones at ${width}x${height}`, async t => {
+      const { page, room, rooms, errors } = await fixture(t, { width, height }, true, { players: figmaPlayers(), round: 3 });
+      if (count === 3) rooms.set('CCCCCC123456', { ...structuredClone(room), code: 'CCCCCC123456', messages: [] });
+      await page.waitForFunction(n => document.querySelectorAll('.table-switcher .table-tab').length === n, count);
+      const boxes = await page.locator('.table-switcher').evaluate(nav => {
+        const v = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll('.table-tab, .add-table')].map(el => { const b = el.getBoundingClientRect(); return { label: el.getAttribute('aria-label') || el.textContent.trim(), inside: b.left >= v.left - 0.5 && b.right <= v.right + 0.5 && b.top >= v.top - 0.5 && b.bottom <= v.bottom + 0.5 && b.height >= 44, scroll: nav.scrollWidth <= nav.clientWidth }; });
+      });
+      assert.equal(boxes.length, count + 1);
+      for (const box of boxes) assert.ok(box.inside && box.scroll, `${box.label} fully inside the switcher`);
+      // The round tools keep their row, clear of the tabs, centred in a 44px band.
+      const nav = await page.locator('.table-switcher').boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
+      assert.ok(tool.y >= nav.y + nav.height, 'tools below the tabs');
+      for (const selector of ['.deck-area [data-draw="stock"]', '#player-hand-panel .hand-scroll', '[data-action="declare"]', '[data-panel="settings"]']) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= height + 1, `${selector} in view: ${JSON.stringify(box)}`);
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-phone-${width}x${height}-${count}tables.png`) });
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+
+test('upright: an away player whose turn it is keeps a full-strength gold ring', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { players: figmaPlayers(), turn: 'third' });
+  await page.locator('.seats [data-player-seat="third"].active').waitFor();
+  const ring = await page.locator('.seats [data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, filter: c.filter, opacity: c.opacity }; });
+  assert.deepEqual(ring, { color: 'rgb(255, 213, 74)', filter: 'none', opacity: '1' });
+  // The tools row sits centred on the tab row.
+  const tab = await page.locator('.table-tab').first().boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
+  assert.ok(Math.abs((tab.y + tab.height / 2) - (tool.y + tool.height / 2)) <= 1, `tools centred on tabs: ${tab.y},${tab.height} vs ${tool.y},${tool.height}`);
+  assert.deepEqual(errors, []);
+});
+
+test('landscape keyboard focus never lands on the hidden sidebar', async t => {
+  const { page, errors } = await fixture(t, { width: 1280, height: 720 }, false, { history: [{ round: 1, winner: 'Me', scores: [] }, { round: 0, winner: 'Friend', scores: [] }] });
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => { const el = document.activeElement, b = el.getBoundingClientRect(); return { inSidebar: !!el.closest('.sidebar'), w: b.width, h: b.height, id: el.id || el.className }; });
+    assert.equal(focus.inSidebar, false, `focus in sidebar: ${focus.id}`);
+    assert.ok(focus.w > 1 && focus.h > 1, `focused element has a visible box: ${JSON.stringify(focus)}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('pill bubbles let taps through to the hand cards beneath', async t => {
+  const players = figmaPlayers();
+  const { page, errors } = await fixture(t, { width: 844, height: 390 }, false, { players });
+  const bubble = page.locator('.player-pill[data-player-seat="third"] .pill-bubble');
+  const box = await bubble.boundingBox();
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-card]')?.dataset.card || document.elementFromPoint(x, y)?.className, [box.x + box.width / 2, box.y + box.height - 3]);
+  assert.match(String(hit), /^card-\d+$/, `bubble centre resolves to a card: ${hit}`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
+  await page.locator(`[data-card="${hit}"][aria-pressed="true"]`).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[1280, 720], [390, 844]]) {
+  test(`unread chat is counted while the sidebar is hidden at ${width}x${height}`, async t => {
+    const { page, room, errors } = await fixture(t, { width, height });
+    room.messages.push({ id: 'peer-hidden', playerId: 'other', name: 'Friend', text: 'Your move!', time: Date.now() }); room.version++;
+    await page.locator('#messages').getByText('Your move!', { exact: true }).waitFor({ state: 'attached' });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#chat-unread-count').isVisible(), true);
+    assert.equal(await page.locator('#chat-unread-count').textContent(), '1');
+    assert.equal(await page.locator('#chat-unread-description').textContent(), '1 new messages at this table.');
+    await page.locator('[data-panel="chat"]').click();
+    await page.waitForFunction(() => document.querySelector('#chat-unread-count').hidden);
+    assert.deepEqual(errors, []);
+  });
+}
+
+// Headless Chrome never really goes full screen, so record the calls and play the browser's part.
+const screenStub = ({ reject = '', stored = null } = {}) => {
+  window.screenCalls = [];
+  let element = null;
+  const refused = () => Promise.reject(new TypeError('Not allowed'));
+  if (stored) localStorage.setItem('mr-fullscreen', stored);
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+  Element.prototype.requestFullscreen = function () {
+    window.screenCalls.push('fullscreen');
+    if (reject === 'fullscreen') return refused();
+    element = this; return Promise.resolve();
+  };
+  Document.prototype.exitFullscreen = () => { window.screenCalls.push('exit'); element = null; return Promise.resolve(); };
+  window.leaveFullscreen = () => { element = null; };
+  screen.orientation.lock = orientation => { window.screenCalls.push(`lock:${orientation}`); return reject === 'lock' ? refused() : Promise.resolve(); };
+  screen.orientation.unlock = () => { window.screenCalls.push('unlock'); };
+};
+const screenCalls = page => page.evaluate(() => window.screenCalls);
+const requested = ['fullscreen', 'lock:landscape'];
+const lobby = () => ({ status: 'lobby', round: 0, hand: [], players: [waitingPlayer('me', 'Me'), waitingPlayer('other', 'Friend')] });
+const phone = { width: 390, height: 844 };
+
+test('dealing requests full screen and landscape lock', async t => {
+  const { page, errors } = await fixture(t, phone, false, lobby(), { init: screenStub });
+  await page.locator('[data-action="addBot"]').click();
+  assert.deepEqual(await screenCalls(page), []);
+  await page.locator('[data-action="start"]').click();
+  await page.locator('.hand-panel').waitFor();
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  assert.deepEqual(errors, []);
+});
+
+for (const reject of ['fullscreen', 'lock']) {
+  test(`rejected fullscreen still deals (${reject} refused)`, async t => {
+    const { page, requests, errors } = await fixture(t, phone, false, lobby(), { init: screenStub, initArg: { reject } });
+    await page.locator('[data-action="start"]').click();
+    await page.locator('.hand-panel').waitFor();
+    assert.equal(requests.filter(r => r.action === 'start').length, 1);
+    assert.deepEqual(await screenCalls(page), reject === 'lock' ? requested : ['fullscreen']);
+    assert.equal(await page.locator('#toast.error').count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('the toggle off skips full screen', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });
+  await open(page, 'Settings');
+  assert.equal(await page.getByLabel('Full screen during play').isChecked(), true);
+  await page.locator('#fullscreen-setting').uncheck();
+  assert.equal(await page.evaluate(() => localStorage.getItem('mr-fullscreen')), 'off');
+  assert.match(await page.locator('#settings-save-status').innerText(), /Saved on this browser/);
+  await page.keyboard.press('Escape'); await page.reload(); await page.locator('#connection').waitFor();
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), []);
+  await open(page, 'Settings');
+  assert.equal(await page.locator('#fullscreen-setting').isChecked(), false);
+  await page.locator('#fullscreen-setting').check();
+  assert.notEqual(await page.evaluate(() => localStorage.getItem('mr-fullscreen')), 'off');
+  assert.deepEqual(errors, []);
+});
+
+test('a stored full-screen opt-out also covers dealing', async t => {
+  const { page, errors } = await fixture(t, phone, false, lobby(), { init: screenStub, initArg: { stored: 'off' } });
+  await page.locator('[data-action="start"]').click();
+  await page.locator('.hand-panel').waitFor();
+  assert.deepEqual(await screenCalls(page), []);
+  assert.deepEqual(errors, []);
+});
+
+test('the first table tap asks for full screen once per entry and going home ends it', async t => {
+  const { page, room, errors } = await fixture(t, phone, true, {}, { init: screenStub });
+  assert.deepEqual(await screenCalls(page), []);
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.evaluate(() => window.leaveFullscreen());
+  await page.locator('[data-card="card-1"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  // Opening a playing table is a new entry, and Home then leaves full screen.
+  await page.locator(`[data-switch-table="${room.code}"]`).click();
+  await page.locator('.hand-panel').waitFor();
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  assert.deepEqual(errors, []);
+});
+
+test('tapping Home first does not ask for full screen', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });
+  await page.locator('[data-home]').click();
+  await page.locator('.home-page').waitFor();
+  assert.equal((await screenCalls(page)).includes('fullscreen'), false);
+  assert.deepEqual(errors, []);
+});
+
+test('joining asks for full screen and a refused join or leaving ends it', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { empty: true, init: screenStub });
+  await page.locator('[data-home-tab="joined"]').click();
+  await page.locator('[data-home-entry="join"]').click();
+  await page.locator('#new-table-code').fill('DDDDDD123456');
+  await page.locator('#new-table-password').fill('wrong');
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  await page.locator('#table-entry-submit').click();
+  await page.waitForFunction(() => window.screenCalls.includes('exit'));
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  await page.locator('#new-table-password').fill('friends');
+  await page.evaluate(() => { window.screenCalls.length = 0; });
+  await page.locator('#table-entry-submit').click();
+  await page.waitForURL('**/?room=DDDDDD123456');
+  assert.deepEqual(await screenCalls(page), requested);
+  await page.locator('[data-action="leave"]').click(); await page.locator('#confirm-yes').click();
+  await page.locator('.home-page').waitFor();
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  assert.deepEqual(errors, []);
+});
+
+// --- Final review fixes ---
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+// A control takes taps 21px from its centre in every direction (a 44px target), and nothing else steals them.
+const hitMisses = locator => locator.evaluate(el => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].filter(([px, py]) => !el.contains(document.elementFromPoint(px, py))).map(p => p.map(Math.round).join(',')); });
+
+for (const [width, height] of [[844, 390], [667, 375]]) {
+  test(`sideways phones keep joined-table tabs with a your-turn cue at ${width}x${height}`, async t => {
+    const { page, rooms, errors } = await fixture(t, { width, height }, true, { players: figmaPlayers(), round: 3, turn: 'other' });
+    rooms.get('BBBBBB123456').turn = 'me';
+    await page.waitForFunction(() => document.querySelectorAll('.table-switcher .table-tab').length === 2);
+    const other = page.locator('[data-switch-table="BBBBBB123456"]');
+    await page.locator('[data-switch-table="BBBBBB123456"].your-turn').waitFor();
+    // Both tabs and + are on screen and take taps across 44px.
+    for (const selector of ['[data-switch-table="ABCDEF123456"]', '[data-switch-table="BBBBBB123456"]', '.table-switcher .add-table']) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box && box.width > 0 && box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1, `${selector} in view: ${JSON.stringify(box)}`);
+      assert.deepEqual(await hitMisses(page.locator(selector)), [], `${selector} takes taps 21px from its centre`);
+    }
+    // The other table shows its "your turn" cue.
+    const alert = await other.locator('.table-tab-alert').boundingBox();
+    assert.ok(alert && alert.width >= 6 && alert.height >= 6, `your-turn cue visible: ${JSON.stringify(alert)}`);
+    assert.match(await other.getAttribute('aria-label'), /your turn/);
+    // The strip never covers the felt's key items or the top bar.
+    const strip = await page.locator('.table-switcher').boundingBox();
+    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.show-zone', '.hand-scroll', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '[data-action="sort"]', '.player-pills', '.table-header-info', '[data-home]', '[data-action="refresh"]', '[data-action="leave"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '.tool-standings', '.tool-info', '.tool-learn'])
+      assert.equal(overlaps(strip, await page.locator(selector).boundingBox()), false, `tabs clear of ${selector}`);
+    for (const seat of await page.locator('.seats [data-player-seat]').all()) assert.equal(overlaps(strip, await seat.boundingBox()), false, 'tabs clear of the seats');
+    if (process.env.UI_SCREENSHOT_DIR) { await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-${width}x${height}-2tables.png`) }); }
+    await other.click();
+    await page.locator('[data-switch-table="BBBBBB123456"][aria-current="page"]').waitFor();
+    assert.deepEqual(errors, []);
+  });
+}
+
+const dragTo = async (page, id, target) => {
+  await pressCard(page, id); await page.waitForTimeout(300);
+  const point = await center(target); await page.mouse.move(point.x, point.y, { steps: 6 });
+};
+test('dropping a card on SHOW HERE opens the declare confirm', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 844, height: 390 });
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  await dragTo(page, 'drawn', page.locator('.show-zone'));
+  assert.equal(await page.locator('.show-zone.drop-target').count(), 1);
+  await page.mouse.up();
+  await page.locator('#confirm-dialog[open]').waitFor();
+  assert.equal(await page.locator('[data-card="drawn"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(requests.some(r => r.action === 'declare'), false, 'the confirm is never skipped');
+  await page.locator('#confirm-yes').click();
+  await page.waitForFunction(() => document.querySelector('#game-dialog[open]'));
+  const declares = requests.filter(r => r.action === 'declare');
+  assert.equal(declares.length, 1); assert.equal(declares[0].cardId, 'drawn');
+  assert.deepEqual(errors, []);
+});
+
+test('dropping a card on SHOW HERE before drawing sends nothing and says why', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 844, height: 390 });
+  await dragTo(page, 'card-3', page.locator('.show-zone'));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#confirm-dialog').evaluate(d => d.open), false);
+  assert.match(await page.locator('#toast').innerText(), /Draw a card before you show/);
+  assert.equal(await page.locator('[data-card="card-3"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.drag-ghost').count(), 0);
+  assert.deepEqual(requests, []); assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[390, 844], [844, 390], [667, 375]]) {
+  test(`hand tools and play buttons take 44px taps at ${width}x${height}`, async t => {
+    const { page, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap); await page.locator('[data-card="card-12"]').click(cardTap);
+    await page.locator('[data-action="group"]').waitFor();
+    for (const selector of ['[data-action="sort"]', '[data-action="group"]', '[data-action="drop"]', '[data-action="discard"]', '[data-action="declare"]'])
+      assert.deepEqual(await hitMisses(page.locator(selector)), [], `${selector} takes taps 21px from its centre`);
+    // The hit areas never take taps meant for a hand card.
+    const stolen = await page.locator('.hand-scroll [data-card]').evaluateAll(cards => cards.filter(c => { const b = c.getBoundingClientRect(); return !c.contains(document.elementFromPoint(b.left + 8, b.top + 24)); }).map(c => c.dataset.card));
+    assert.deepEqual(stolen, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('presence-only snapshots add and clear the Player away bubble', async t => {
+  const { page, room, errors } = await fixture(t, { width: 844, height: 390 }, false, { players: figmaPlayers() });
+  const bubble = page.locator('.player-pill[data-player-seat="other"] .pill-bubble');
+  assert.equal(await bubble.count(), 0);
+  const version = room.version;
+  room.players[1].presence = 'away';
+  await bubble.waitFor({ state: 'attached' });
+  assert.match(await bubble.textContent(), /Player away/);
+  room.players[1].presence = 'online';
+  await bubble.waitFor({ state: 'detached' });
+  assert.equal(room.version, version);
+  assert.deepEqual(errors, []);
+});
+
+test('a slow tap with no movement still selects the card', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 390, height: 844 });
+  await pressCard(page, 'card-4'); await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.locator('[data-card="card-4"][aria-pressed="true"]').waitFor();
+  assert.equal(await page.locator('.drag-ghost').count(), 0);
+  assert.deepEqual(requests, []); assert.deepEqual(errors, []);
+});
+
+test('rotating the phone mid-drag ends the drag without dropping', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 });
+  await makeGroup(page, ['card-0', 'card-1']);
+  await dragTo(page, 'card-0', page.locator('.new-group-zone'));
+  assert.equal(await page.locator('body > .drag-ghost').count(), 1);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction(() => !document.querySelector('.drag-ghost'));
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(), 0);
+  await page.mouse.up();
+  assert.deepEqual(await groupIds(page, '0'), ['card-0', 'card-1']);
+  assert.deepEqual(errors, []);
+});
+
+test('SHOW HERE waits while an action is pending', async t => {
+  const { page, release, hold, errors } = await fixture(t, { width: 844, height: 390 });
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  await page.locator('[data-card="drawn"]').click(cardTap);
+  hold(); await page.locator('[data-action="discard"]').click();
+  await page.waitForFunction(() => document.querySelector('.show-zone')?.disabled);
+  release(); await page.waitForFunction(() => !document.querySelector('.show-zone')?.disabled);
+  assert.deepEqual(errors, []);
+});
+
+test('leaving before full screen settles never locks the screen', async t => {
+  const slow = () => {
+    window.screenCalls = []; let element = null, settle;
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+    Element.prototype.requestFullscreen = function () { window.screenCalls.push('fullscreen'); return new Promise(r => { settle = () => { element = this; r(); }; }); };
+    window.settleFullscreen = () => settle?.();
+    Document.prototype.exitFullscreen = () => { window.screenCalls.push('exit'); element = null; return Promise.resolve(); };
+    screen.orientation.lock = orientation => { window.screenCalls.push(`lock:${orientation}`); return Promise.resolve(); };
+    screen.orientation.unlock = () => { window.screenCalls.push('unlock'); };
+  };
+  const { page, errors } = await fixture(t, phone, false, {}, { init: slow });
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), ['fullscreen']);
+  await page.locator('[data-home]').click(); await page.locator('.home-page').waitFor();
+  await page.evaluate(() => window.settleFullscreen());
+  await page.waitForFunction(() => window.screenCalls.includes('exit'));
+  assert.equal((await screenCalls(page)).includes('lock:landscape'), false);
+  assert.deepEqual(errors, []);
+});
+
+test('unchecking Full screen during play leaves full screen', async t => {
+  const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });
+  await page.locator('[data-card="card-0"]').click(cardTap);
+  assert.deepEqual(await screenCalls(page), requested);
+  await open(page, 'Settings'); await page.locator('#fullscreen-setting').uncheck();
+  assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
+  assert.deepEqual(errors, []);
+});

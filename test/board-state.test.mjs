@@ -40,15 +40,11 @@ test('turn guidance follows draw, selection, forbidden open pick and real turn o
   room.status='finished'; assert.equal(gameplayGuidance(room,new Set()).step,'finished');
 });
 
-test('local arrangement snapshots are independent and tied to physical hand IDs', async () => {
-  const { handIdentity, arrangementSnapshot } = await import('../public/board-state.js');
-  const hand=[{id:'deck1-7H'},{id:'deck2-7H'}], groups=[{ids:['deck1-7H'],title:'Group'}];
-  const snapshot=arrangementSnapshot(groups,new Set(['deck1-7H','missing']),hand);
-  groups[0].ids.push('deck2-7H');
-  assert.deepEqual(snapshot.groups,[{ids:['deck1-7H'],title:'Group'}]);
-  assert.deepEqual(snapshot.selected,['deck1-7H']);
-  assert.equal(snapshot.handKey,handIdentity([...hand].reverse()));
-  assert.notEqual(snapshot.handKey,handIdentity([hand[0]]));
+test('hand identity is tied to physical card IDs, not their order', async () => {
+  const { handIdentity } = await import('../public/board-state.js');
+  const hand=[{id:'deck1-7H'},{id:'deck2-7H'}];
+  assert.equal(handIdentity(hand),handIdentity([...hand].reverse()));
+  assert.notEqual(handIdentity(hand),handIdentity([hand[0]]));
 });
 
 test('recent chat attention tracks message IDs, sender identity and retained history only',async()=>{
@@ -70,4 +66,16 @@ test('round outcome requires server settlement and separates winner, penalties a
   state.result.winner='me';state.result.pointsAward.winner='me';assert.equal(roundOutcome(state).reward,100);
   state.result.pointsAward.eligible=false;assert.equal(roundOutcome(state).reward,0);
   state.result.scores=[];assert.equal(roundOutcome(state).penalty,null);
+});
+
+test('moveCardToGroup moves, creates and ignores no-op targets', async () => {
+  const { moveCardToGroup } = await import('../public/board-state.js');
+  const groups = [{ ids: ['a', 'b'], title: 'Mine' }, { ids: ['c'] }];
+  assert.deepEqual(moveCardToGroup(groups, 'a', 1), [{ ids: ['b'], title: 'Mine' }, { ids: ['c', 'a'] }]);
+  assert.deepEqual(moveCardToGroup(groups, 'a', 'new'), [{ ids: ['b'], title: 'Mine' }, { ids: ['c'] }, { ids: ['a'] }]);
+  assert.deepEqual(moveCardToGroup(groups, 'c', 0), [{ ids: ['a', 'b', 'c'], title: 'Mine' }]);
+  assert.deepEqual(moveCardToGroup(groups, 'a', 'loose'), [{ ids: ['b'], title: 'Mine' }, { ids: ['c'] }]);
+  assert.deepEqual(moveCardToGroup(groups, 'z', 0), [{ ids: ['a', 'b', 'z'], title: 'Mine' }, { ids: ['c'] }]);
+  assert.deepEqual(groups, [{ ids: ['a', 'b'], title: 'Mine' }, { ids: ['c'] }]);
+  for (const [id, target] of [['a', 0], ['a', 99], ['a', -1], ['a', 1.5], ['a', 'x'], ['a', null], ['z', 'loose'], ['c', 'new']]) assert.equal(moveCardToGroup(groups, id, target), groups);
 });

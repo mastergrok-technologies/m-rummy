@@ -17,13 +17,13 @@ import { accountFormMarkup, accountValidation } from './ui/account.js';
 import { joinedTablesMarkup, tablePickerMarkup } from './ui/tables.js';
 import { tutorialTopicsMarkup, tutorialPracticeMarkup } from './ui/tutorial.js';
 import { tutorialSteps } from './tutorial.js';
-import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, handIdentity, arrangementSnapshot, gameplayGuidance, recentChatState } from './board-state.js';
+import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState } from './board-state.js';
 const app = document.querySelector('#app');
 const suits = { S: '♠', H: '♥', D: '♦', C: '♣', J: '✦' };
 const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 let session, state, busy = false, polling = false, failures = 0, mode = 'create', groups = [], selected = new Set(), chatDraft = '', clockOffset = 0;
 let confirmIntent = null, inviteEpoch = 0;
-let lastCode = '', confirmAction, arrangementUndo = null;
+let lastCode = '', confirmAction, cardDrag = null, cardDragEndedAt = -Infinity;
 let connection = 'connected';
 let tables = [], tableLimit = 3, tableEpoch = 0, homeTab = 'points', homeFilter = 'all', pendingHomeInvite = '';
 const tableUi = new Map(), turnWarnings = new Map(), chatAttention = new Map();
@@ -31,6 +31,8 @@ const presenceClient = [...crypto.getRandomValues(new Uint8Array(16))].map(n => 
 let presenceSequence = 0;
 let handFilter = 'all', handFilterKey = '';
 let openGamePanel = null, declarationError = '', chatComposerMode = 'replies';
+// The table and round of your last rejected declaration, for the "Wrong declare" bubble.
+let wrongDeclare = '';
 const chatReplies = ['Hello everyone!', 'Good luck!', 'Nice hand!', 'Well played!', 'Thanks!', 'One moment, please.'];
 const chatEmojis = [['😀', 'Grinning face'], ['😄', 'Smiling face'], ['😂', 'Laughing with tears'], ['🙂', 'Slight smile'], ['👍', 'Thumbs up'], ['👏', 'Applause'], ['🎉', 'Celebration'], ['❤️', 'Heart']];
 let tutorialIndex = 0, lastDealRound = null;
@@ -43,8 +45,32 @@ function applyPreferences() {
   document.documentElement.classList.toggle('quiet-motion', preferences.quietMotion === true);
 }
 applyPreferences();
+// Full screen during play is on unless this device opted out. fullscreenOffered limits the
+// table-tap fallback to one request per table entry, so an exit stays an exit. fullscreenWanted
+// is cleared on exit, so a request the browser grants after you left is undone, not locked.
+let fullScreenDuringPlay = true, fullscreenOffered = false, fullscreenWanted = false;
+try { fullScreenDuringPlay = localStorage.getItem('mr-fullscreen') !== 'off'; } catch { /* Optional preference. */ }
+// Call only from a tap handler, before any await: browsers require the user's gesture.
+function enterTableFullscreen() {
+  if (!fullScreenDuringPlay) return;
+  fullscreenOffered = true;
+  const root = document.documentElement;
+  if (document.fullscreenElement || !root.requestFullscreen) return;
+  fullscreenWanted = true;
+  try {
+    root.requestFullscreen().then(() => {
+      if (!fullscreenWanted) return document.exitFullscreen?.();
+      return screen.orientation?.lock?.('landscape');
+    }).catch(() => { /* Play continues in the page. */ });
+  } catch { /* Unsupported here. */ }
+}
+function exitTableFullscreen() {
+  fullscreenOffered = false; fullscreenWanted = false;
+  try { screen.orientation?.unlock?.(); } catch { /* Nothing was locked. */ }
+  if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => { /* The browser already left. */ });
+}
 const groupKey = room => `mr-groups-${room.code}-${room.round}`;
-const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="arrange"], [data-action="leave"], #chat-form button';
+const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="show"], [data-action="leave"], #chat-form button';
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
 let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null;
@@ -85,15 +111,12 @@ function accept(next) {
   if (state && next.code === state.code && next.version < state.version) return;
   if (state && (next.code !== state.code || next.round !== state.round)) stashTableUi();
   const changed = !state || next.version !== state.version || next.code !== state.code;
-  const sameHand = state && next.code === state.code && next.round === state.round && handIdentity(next.hand) === handIdentity(state.hand);
   if (!state || next.code !== state.code || next.round !== state.round) {
     try { groups = JSON.parse(sessionStorage.getItem(groupKey(next)) || '[]'); } catch { groups = []; }
     const saved = tableUi.get(next.code);
     selected = new Set(saved?.round === next.round ? saved.selected : []);
     chatDraft = saved?.chatDraft || ''; lastCode = next.code;
-    arrangementUndo = saved?.round === next.round && saved.handKey === handIdentity(next.hand) ? saved.undo : null;
   }
-  else if (!sameHand) arrangementUndo = null;
   chatAttention.set(next.code, recentChatState(chatAttention.get(next.code), next.messages, next.me, state?.code === next.code && chatIsRead()));
   state = next; rememberTable(next); clockOffset = next.serverTime - Date.now();
   setAccount(next.account || null);
@@ -129,7 +152,7 @@ function landing() {
 function showHome(tab = homeTab) {
   if (!account) return;
   const focusHeading = document.activeElement?.closest('[data-home], [data-results-home], .brand');
-  stashTableUi(); tableEpoch++;
+  stashTableUi(); tableEpoch++; exitTableFullscreen();
   state = null; selected.clear(); groups = []; chatDraft = ''; homeTab = tab;
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
@@ -290,9 +313,22 @@ function updateConnectionNotice() {
   retry.disabled = busy || polling;
   retry.textContent = polling ? 'Checking…' : 'Reconnect now';
 }
+// Small inline icons for the Figma table chrome (decorative; each button keeps its text label).
+const svgIcon = body => `<svg class="tool-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const toolIcon = {
+  home: svgIcon('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  refresh: svgIcon('<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/>'),
+  settings: svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  chat: svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="3"/>'),
+  view: svgIcon('<path d="M6 7l5 5-5 5M13 7l5 5-5 5"/>'),
+  standings: svgIcon('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>'),
+  info: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+  invite: svgIcon('<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>'),
+  learn: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
+};
 function roomChrome() {
-  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">Invite friends <span>↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
-  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>Home</button><button class="button secondary small" data-action="tutorial">Learn rummy</button><button class="button secondary small" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">Chat <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>View cards</button><button class="button secondary small" data-panel="standings">Standings</button><button class="button secondary small" data-panel="information">Table info</button><button class="button secondary small" data-panel="settings">Settings</button></nav>
+  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
+  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
 }
@@ -316,6 +352,8 @@ function chatIsRead() {
   const inChat = dialog.open && openGamePanel === 'chat';
   if (!inChat && document.querySelector('dialog[open]')) return false;
   const messages = document.querySelector(inChat ? '#dialog-messages' : '#messages');
+  // A sidebar hidden by the layout (phones, landscape play) has no boxes: nobody can be reading it.
+  if (!inChat && !messages?.getClientRects().length) return false;
   if (!messages || messages.scrollHeight - messages.clientHeight - messages.scrollTop > 24) return false;
   const box = messages.getBoundingClientRect();
   return inChat || (box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth);
@@ -365,7 +403,7 @@ function renderRoom() {
   const handFocused = focused?.classList.contains('hand-scroll');
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(), { esc, number, card, seatAvatar, turnText, ranks, canUndo: !!arrangementUndo });
+  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
   restoreSidebarChat(chatPosition);
   app.dataset.gameView = `${state.code}:${state.round}`;
   if (sameView && focusInApp) {
@@ -374,6 +412,7 @@ function renderRoom() {
     if (focus === 'chat-input') document.querySelector('#chat-input').setSelectionRange(selectionStart, selectionEnd ?? selectionStart);
   }
   const hand = document.querySelector('.hand-scroll'); if (hand) hand.scrollLeft = handScroll;
+  if (cardDrag?.mode === 'drag') { document.querySelector('#player-hand-panel')?.classList.add('dragging'); app.querySelector(`.hand-scroll [data-card="${CSS.escape(cardDrag.cardId)}"]`)?.classList.add('drag-source'); }
   renderTableSwitcher(); updateClock(); syncControls(true);
   // Restore the page position only after the table switcher has its height back.
   if (sameView && focusInApp) window.scrollTo(0, pageY);
@@ -382,8 +421,15 @@ function updateClock() {
   updateTableClocks();
   if (!state) return;
   for (const clock of document.querySelectorAll('[data-declaration-clock]')) clock.textContent = `${remainingSeconds(state.deadline, clockOffset)}s left on your turn`;
-  const el = document.querySelector('#turn-clock'); if (!el || !state) return;
   const seconds = remainingSeconds(state.deadline, clockOffset);
+  // Player pills: only the current player's ring counts down.
+  for (const ring of document.querySelectorAll('[data-timer]')) {
+    const current = state.status === 'playing' && ring.dataset.timer === state.turn, text = current ? `${seconds}s` : '';
+    if (ring.textContent !== text) ring.textContent = text;
+    ring.style.setProperty('--progress', current ? String(Math.min(1, seconds / 60)) : '0');
+    ring.classList.toggle('urgent', current && seconds <= 15);
+  }
+  const el = document.querySelector('#turn-clock'); if (!el) return;
   el.textContent = `${seconds}s`; el.classList.toggle('urgent', seconds <= 15);
   const timing = document.querySelector('#hand-turn-timing');
   if (timing && !timing.hidden) {
@@ -399,7 +445,7 @@ function updateClock() {
 }
 function stashTableUi() {
   if (!state) return;
-  saveGroups(); tableUi.set(state.code, { round: state.round, selected: [...selected], chatDraft, handKey: handIdentity(state.hand), undo: arrangementUndo });
+  saveGroups(); tableUi.set(state.code, { round: state.round, selected: [...selected], chatDraft });
 }
 function rememberTable(room) {
   const me = room.players.find(p => p.id === room.me);
@@ -443,6 +489,7 @@ function acceptTableList(result) {
 }
 function tablePicker() {
   if (account) { showHome('joined'); return; }
+  exitTableFullscreen();
   state = null; selected.clear(); groups = []; chatDraft = '';
   document.querySelector('#game-dialog').close();
   if (!tables.length) { history.replaceState({}, '', '/'); landing(); return; }
@@ -452,6 +499,8 @@ function tablePicker() {
 }
 async function switchTable(code) {
   if (busy || connection !== 'connected' || code === state?.code) return;
+  if (tables.find(t => t.code === code)?.status === 'playing') enterTableFullscreen();
+  else fullscreenOffered = false;
   stashTableUi(); tableEpoch++; busy = true; setConnection('syncing');
   document.querySelector('#game-dialog').close();
   try {
@@ -542,7 +591,7 @@ function renderGamePanel() {
   } else if (openGamePanel === 'information') {
     content.innerHTML = informationPanelMarkup(state, { esc, number });
   } else if (openGamePanel === 'settings') {
-    content.innerHTML = settingsPanelMarkup(state, hasLastDeal, preferences, preferenceSaveMessage, { esc });
+    content.innerHTML = settingsPanelMarkup(state, hasLastDeal, { ...preferences, fullScreen: fullScreenDuringPlay }, preferenceSaveMessage, { esc });
   } else if (openGamePanel === 'lastDeal') {
     const deals = state.history || [];
     const index = Math.max(0, deals.findIndex(deal => deal.round === lastDealRound));
@@ -592,6 +641,17 @@ function updatePresence() {
     const seat = badge.closest('[data-player-seat]');
     if (seat) seat.dataset.playerPresence = status;
   }
+  // Pill bubbles follow presence too; your own "Wrong declare" keeps priority.
+  const declaredWrong = wrongDeclare === `${state.code}:${state.round}`;
+  for (const pill of app.querySelectorAll('.player-pill[data-player-seat]')) {
+    const player = state.players.find(p => p.id === pill.dataset.playerSeat);
+    if (!player) continue;
+    const text = declaredWrong && player.id === state.me ? 'Wrong declare' : ['away', 'offline'].includes(player.presence) ? 'Player away' : '';
+    let bubble = pill.querySelector('.pill-bubble');
+    if (!text) { bubble?.remove(); continue; }
+    if (!bubble) { bubble = document.createElement('span'); bubble.className = 'pill-bubble'; pill.append(bubble); }
+    if (bubble.textContent !== text) bubble.textContent = text;
+  }
 }
 function syncControls(fresh = false) {
   for (const control of document.querySelectorAll('#table-entry-form input, #table-password-toggle, [data-table-mode]')) control.disabled = busy;
@@ -613,7 +673,7 @@ function syncControls(fresh = false) {
     if (fresh || !button.dataset.legal) button.dataset.legal = button.disabled ? 'no' : 'yes';
     button.disabled = blocked || button.dataset.legal === 'no';
   });
-  app.querySelectorAll('[data-card], [data-ungroup], [data-action="sort"], [data-action="group"], [data-action="undo-arrangement"], [data-action="clear-selection"]').forEach(button => {
+  app.querySelectorAll('[data-card], [data-ungroup], [data-action="sort"], [data-action="group"]').forEach(button => {
     if (fresh || !button.dataset.legal) button.dataset.legal = button.disabled ? 'no' : 'yes';
     button.disabled = busy || button.dataset.legal === 'no';
   });
@@ -651,12 +711,10 @@ function syncControls(fresh = false) {
 function setConnection(next) { connection = next; syncControls(); }
 async function action(actionName, extra = {}) {
   if (busy || !state || connection !== 'connected') return false;
-  const previousArrangement = actionName === 'arrange' ? arrangementSnapshot(groups, selected, state.hand) : null;
   tableEpoch++; busy = true; syncControls();
   try {
     const result = await request('/api/action', { code: state.code, version: state.version, action: actionName, ...extra });
     if (actionName === 'arrange') {
-      arrangementUndo = previousArrangement;
       groups = result.groups.map(g => {
         const highAce = g.ids.some(id => state.hand.find(c => c.id === id)?.rank === 13);
         const rank = c => c.rank === 1 && highAce ? 14 : c.rank || 99;
@@ -666,14 +724,14 @@ async function action(actionName, extra = {}) {
       saveGroups(); selected.clear(); renderRoom();
       toast(result.valid && state.hand.length === 13 ? 'Your 13 cards form a valid declaration.' : 'Grouped your hand. After drawing, select a final discard to declare.');
     } else if (result.left) {
-      const departed = state.code; state = null; arrangementUndo = null;
+      const departed = state.code; state = null;
       tableUi.delete(departed); chatAttention.delete(departed); tables = tables.filter(t => t.code !== departed); tablePicker();
     }
     else { if (['discard', 'declare'].includes(actionName)) selected.clear(); accept(result); if (actionName === 'chat') { markChatRead(); syncChatIndicators(); } saveGroups(); }
     return true;
   } catch (e) {
     if (!e.status || e.status >= 500) setConnection('reconnecting');
-    if (actionName === 'declare' && e.status === 400) { declarationError = e.message; showGamePanel('declaration'); }
+    if (actionName === 'declare' && e.status === 400) { declarationError = e.message; wrongDeclare = `${state.code}:${state.round}`; renderRoom(); showGamePanel('declaration'); }
     toast(e.message, true); return false;
   }
   finally { busy = false; syncControls(); }
@@ -697,6 +755,8 @@ async function poll() {
   } finally { polling = false; syncControls(); }
 }
 app.addEventListener('click', async event => {
+  // Guests never tap Deal (polling turns their table to play), so their first table tap asks instead.
+  if (!fullscreenOffered && app.classList.contains('gameplay-page') && !event.target.closest('[data-home], [data-results-home], [data-switch-table], [data-action="leave"]')) enterTableFullscreen();
   const target = event.target.closest('button'); if (!target || target.disabled) return;
   if (target.id === 'connection-retry') { if (!busy && !polling && connection !== 'connected') poll(); return; }
   if (target.dataset.panel) { showGamePanel(target.dataset.panel); return; }
@@ -711,7 +771,7 @@ app.addEventListener('click', async event => {
     const id = target.dataset.card; selected.has(id) ? selected.delete(id) : selected.add(id);
     renderRoom(); document.querySelector(`[data-card="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); return;
   }
-  if (target.dataset.ungroup !== undefined) { arrangementUndo = arrangementSnapshot(groups, selected, state.hand); groups.splice(Number(target.dataset.ungroup), 1); saveGroups(); renderRoom(); return; }
+  if (target.dataset.ungroup !== undefined) { groups.splice(Number(target.dataset.ungroup), 1); saveGroups(); renderRoom(); return; }
   if (target.dataset.remove) return action('removeBot', { playerId: target.dataset.remove });
   if (target.dataset.draw) return action('draw', { source: target.dataset.draw });
   switch (target.dataset.action) {
@@ -723,20 +783,12 @@ app.addEventListener('click', async event => {
     case 'tutorial': showTutorial(); break;
     case 'show-results': document.querySelector('.results')?.scrollIntoView({block:'start',behavior:'auto'}); document.querySelector('#round-results-title')?.focus({preventScroll:true}); break;
     case 'show-hand': document.querySelector('#player-hand-panel')?.scrollIntoView({ block: 'start', behavior: 'auto' }); document.querySelector('#player-hand-title')?.focus({ preventScroll: true }); break;
-    case 'clear-selection': selected.clear(); renderRoom(); break;
-    case 'undo-arrangement': {
-      if (!arrangementUndo || arrangementUndo.handKey !== handIdentity(state.hand)) break;
-      groups = reconcileGroups(arrangementUndo.groups, state.hand); selected = new Set(arrangementUndo.selected); arrangementUndo = null;
-      saveGroups(); renderRoom(); toast('Previous card arrangement restored.'); break;
-    }
     case 'sort': {
-      arrangementUndo = arrangementSnapshot(groups, selected, state.hand);
       const sorted = [...state.hand].sort((a, b) => ['S', 'H', 'C', 'D', 'J'].indexOf(a.suit) - ['S', 'H', 'C', 'D', 'J'].indexOf(b.suit) || a.rank - b.rank);
       groups = [{ ids: sorted.map(c => c.id), title: 'Sorted by suit' }]; selected.clear(); saveGroups(); renderRoom(); break;
     }
     case 'group': {
-      if (selected.size < 3) break;
-      arrangementUndo = arrangementSnapshot(groups, selected, state.hand);
+      if (selected.size < 2) break;
       groups = groups.map(g => ({ ...g, title: 'Group', ids: g.ids.filter(id => !selected.has(id)) })).filter(g => g.ids.length);
       groups.push({ title: 'Your group', ids: [...selected] }); selected.clear(); saveGroups(); renderRoom(); break;
     }
@@ -745,14 +797,115 @@ app.addEventListener('click', async event => {
       if (state.status === 'playing') toast('Leave after the round ends. You can drop to sit this round out.', true);
       else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
       break;
-    case 'declare': {
-      const cardId = [...selected][0];
-      confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId); break;
-    }
+    case 'refresh': if (!polling && !busy) poll(); break;
+    case 'show':
+      // SHOW HERE is inert until you can declare; tapping it then says why.
+      if (target.getAttribute('aria-disabled') === 'true') { toast(target.title, true); break; }
+      // falls through: the same declaration flow as the Declare button.
+    case 'declare': confirmDeclare(); break;
     case 'discard': await action('discard', { cardId: [...selected][0] }); break;
-    case 'start': case 'addBot': case 'arrange': await action(target.dataset.action); break;
+    case 'start': case 'addBot':
+      if (target.dataset.action === 'start') enterTableFullscreen();
+      await action(target.dataset.action); break;
   }
 });
+function confirmDeclare() {
+  const cardId = [...selected][0];
+  confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId);
+}
+// A card dropped on SHOW HERE becomes your one selected card, then the usual declaration confirm opens.
+function showFromDrop(cardId) {
+  selected = new Set([cardId]); renderRoom();
+  const zone = app.querySelector('.show-zone[data-action="show"]');
+  if (!zone || zone.disabled) return;
+  const me = state.players.find(p => p.id === state.me);
+  const ready = state.status === 'playing' && state.turn === state.me && !me?.dropped && state.phase === 'discard' && state.hand.length === 14 && gameplayGuidance(state, selected).canDiscard;
+  if (ready) confirmDeclare();
+  else toast(zone.title || 'Show is available on your turn.', true);
+}
+// Hand drag: hold a card for 250 ms, or pull it up or down, then drop it on a group or on SHOW HERE.
+// A quick tap still selects, and a sideways swipe scrolls the hand.
+const dropZoneAt = (x, y) => { const hit = document.elementFromPoint(x, y); return hit?.closest('#player-hand-panel [data-group], .show-zone[data-action="show"]') || null; };
+function moveDragGhost() {
+  const { ghost, x, y, offset } = cardDrag;
+  ghost.style.transform = `translate(${x - offset.x}px, ${y - offset.y}px) rotate(-4deg)`;
+  // Near either end of a wide hand, keep scrolling so every group can be reached.
+  const hand = app.querySelector('.hand-scroll'), edge = hand?.getBoundingClientRect();
+  if (edge && y >= edge.top && y <= edge.bottom) hand.scrollLeft += x < edge.left + 28 ? -12 : x > edge.right - 28 ? 12 : 0;
+  const zone = dropZoneAt(x, y);
+  if (zone !== cardDrag.zone) { cardDrag.zone?.classList.remove('drop-target'); zone?.classList.add('drop-target'); cardDrag.zone = zone; }
+}
+function startCardDrag() {
+  clearTimeout(cardDrag.timer);
+  const source = app.querySelector(`.hand-scroll [data-card="${CSS.escape(cardDrag.cardId)}"]`), panel = document.querySelector('#player-hand-panel');
+  if (!source || !panel) { cardDrag = null; return; }
+  const rect = source.getBoundingClientRect(), ghost = source.cloneNode(true);
+  ghost.removeAttribute('data-card'); ghost.setAttribute('aria-hidden', 'true'); ghost.tabIndex = -1; ghost.classList.add('drag-ghost');
+  ghost.style.width = `${rect.width}px`; ghost.style.height = `${rect.height}px`;
+  Object.assign(cardDrag, { mode: 'drag', ghost, offset: { x: cardDrag.x0 - rect.left, y: cardDrag.y0 - rect.top } });
+  document.body.append(ghost); source.classList.add('drag-source'); panel.classList.add('dragging');
+  try { panel.setPointerCapture(cardDrag.pointerId); } catch { /* The pointer may already be gone. */ }
+  moveDragGhost();
+}
+function endCardDrag(drop) {
+  if (!cardDrag) return;
+  const { cardId, mode, ghost, timer, pointerId, x, y, x0, y0 } = cardDrag; cardDrag = null;
+  // A long press lifted in place is a slow tap, not a drag.
+  const tapped = mode === 'drag' && drop && Math.hypot(x - x0, y - y0) < 8;
+  // Find the target while the new-group zone is still shown and the ghost is still out of the way.
+  const zone = mode === 'drag' && drop && !tapped ? dropZoneAt(x, y) : null, key = zone?.dataset.group;
+  clearTimeout(timer); ghost?.remove();
+  for (const el of document.querySelectorAll('.drop-target, .drag-source')) el.classList.remove('drop-target', 'drag-source');
+  const panel = document.querySelector('#player-hand-panel'); panel?.classList.remove('dragging');
+  try { if (panel?.hasPointerCapture(pointerId)) panel.releasePointerCapture(pointerId); } catch { /* Already released. */ }
+  if (mode === 'pending') return;
+  cardDragEndedAt = performance.now();
+  if (!state) return;
+  if (tapped) { selected.has(cardId) ? selected.delete(cardId) : selected.add(cardId); renderRoom(); return; }
+  if (zone?.dataset.action === 'show') { showFromDrop(cardId); return; }
+  if (!key) return;
+  const next = moveCardToGroup(groups, cardId, /^\d+$/.test(key) ? Number(key) : key);
+  if (next === groups) return;
+  groups = reconcileGroups(next, state.hand); saveGroups(); renderRoom();
+}
+app.addEventListener('pointerdown', event => {
+  // A drag whose pointer never ended (lost touch, app switch) must not linger or drop later.
+  if (cardDrag && cardDrag.pointerId !== event.pointerId) endCardDrag(false);
+  const source = event.target.closest?.('#player-hand-panel .hand-scroll [data-card]');
+  if (!source || source.disabled || cardDrag || !state || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  cardDrag = { cardId: source.dataset.card, pointerId: event.pointerId, touch: event.pointerType === 'touch', mode: 'pending',
+    x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, scroll0: source.closest('.hand-scroll').scrollLeft };
+  cardDrag.timer = setTimeout(() => { if (cardDrag?.mode === 'pending') startCardDrag(); }, 250);
+});
+window.addEventListener('pointermove', event => {
+  if (!cardDrag || event.pointerId !== cardDrag.pointerId) return;
+  cardDrag.x = event.clientX; cardDrag.y = event.clientY;
+  const dx = cardDrag.x - cardDrag.x0, dy = cardDrag.y - cardDrag.y0;
+  if (cardDrag.mode === 'pending' && Math.hypot(dx, dy) > 8) {
+    if (Math.abs(dy) > Math.abs(dx)) startCardDrag();
+    else { clearTimeout(cardDrag.timer); cardDrag.mode = 'scroll'; }
+  }
+  // Touch scrolls natively; a mouse or pen swipe scrolls the hand here.
+  if (cardDrag?.mode === 'scroll' && !cardDrag.touch) { const hand = app.querySelector('.hand-scroll'); if (hand) hand.scrollLeft = cardDrag.scroll0 - dx; }
+  if (cardDrag?.mode === 'drag') { event.preventDefault(); moveDragGhost(); }
+});
+window.addEventListener('pointerup', event => { if (cardDrag && event.pointerId === cardDrag.pointerId) endCardDrag(true); });
+window.addEventListener('pointercancel', event => { if (cardDrag && event.pointerId === cardDrag.pointerId) endCardDrag(false); });
+// Leaving the page may swallow the end of the gesture, so abort instead of waiting for it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) endCardDrag(false); });
+window.addEventListener('blur', () => endCardDrag(false));
+window.addEventListener('pagehide', () => endCardDrag(false));
+// Turning the phone moves every target, so a drag in progress is cancelled, not dropped.
+window.addEventListener('orientationchange', () => endCardDrag(false));
+window.addEventListener('resize', () => { if (cardDrag?.mode === 'drag') endCardDrag(false); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && cardDrag?.mode === 'drag') { event.preventDefault(); endCardDrag(false); } });
+// Once a drag has begun, the page must not scroll under the finger.
+app.addEventListener('touchmove', event => { if (cardDrag?.mode === 'drag') event.preventDefault(); }, { passive: false });
+app.addEventListener('contextmenu', event => { if (cardDrag && event.target.closest?.('.hand-scroll')) event.preventDefault(); });
+// The click that ends a drag or a swipe is not a tap.
+app.addEventListener('click', event => {
+  if (performance.now() - cardDragEndedAt < 350 && event.target.closest?.('.hand-scroll')) { event.stopImmediatePropagation(); event.preventDefault(); }
+}, true);
 document.addEventListener('input', event => {
   if (['chat-input', 'dialog-chat-input'].includes(event.target.id)) {
     chatDraft = event.target.value;
@@ -762,11 +915,13 @@ document.addEventListener('input', event => {
 });
 document.querySelector('#game-dialog').addEventListener('close', () => { openGamePanel = null; });
 document.querySelector('#game-dialog').addEventListener('change', event => {
-  const key = event.target.dataset.preference;
-  if (!['roomyCards', 'quietMotion'].includes(key)) return;
-  preferences[key] = event.target.checked; applyPreferences();
+  const key = event.target.dataset.preference, fullScreenToggle = event.target.id === 'fullscreen-setting';
+  if (!fullScreenToggle && !['roomyCards', 'quietMotion'].includes(key)) return;
+  if (fullScreenToggle) { fullScreenDuringPlay = event.target.checked; if (!fullScreenDuringPlay) exitTableFullscreen(); }
+  else { preferences[key] = event.target.checked; applyPreferences(); }
   try {
-    localStorage.setItem('mr-preferences', JSON.stringify(preferences));
+    if (fullScreenToggle) localStorage.setItem('mr-fullscreen', fullScreenDuringPlay ? 'on' : 'off');
+    else localStorage.setItem('mr-preferences', JSON.stringify(preferences));
     preferenceSaveMessage = 'Saved on this browser.';
   } catch {
     preferenceSaveMessage = 'Applied for this visit. Browser storage is unavailable.';
@@ -893,10 +1048,12 @@ app.addEventListener('submit', async event => {
   tableEpoch++; busy = true;
   const button = event.target.querySelector('[type="submit"]'); button.disabled = true; button.textContent = 'Setting your seat…';
   const data = Object.fromEntries(new FormData(event.target));
+  if (mode === 'join') enterTableFullscreen();
+  else fullscreenOffered = false;
   try {
     const result = await request(mode === 'create' ? '/api/create' : '/api/join', data);
     localStorage.setItem('mr-name', data.name); history.replaceState({}, '', `/?room=${result.code}`); accept(result); setConnection('connected');
-  } catch (e) { toast(e.message, true); button.disabled = false; button.textContent = mode === 'create' ? 'Create your table ↗' : 'Take your seat ↗'; }
+  } catch (e) { if (!state) exitTableFullscreen(); toast(e.message, true); button.disabled = false; button.textContent = mode === 'create' ? 'Create your table ↗' : 'Take your seat ↗'; }
   finally { busy = false; syncControls(); }
 });
 let tableEntryMode = 'create';
@@ -962,7 +1119,8 @@ document.querySelector('#table-entry-form').addEventListener('submit', async eve
     }
     data.code = code; document.querySelector('#new-table-code').value = code;
   } else { delete data.code; }
-  if (tableEntryMode === 'join') delete data.accessKey;
+  if (tableEntryMode === 'join') { delete data.accessKey; enterTableFullscreen(); }
+  else fullscreenOffered = false;
   stashTableUi(); tableEpoch++; busy = true; syncControls();
   document.querySelector('#table-entry-error').textContent = '';
   try {
@@ -971,6 +1129,7 @@ document.querySelector('#table-entry-form').addEventListener('submit', async eve
     accept(room); history.replaceState({}, '', `/?room=${room.code}`);
   } catch (e) {
     if (!e.status || e.status >= 500) setConnection('reconnecting');
+    if (!state) exitTableFullscreen();
     document.querySelector('#table-entry-error').textContent = e.message;
     document.querySelector('#table-entry-error').focus();
     toast(e.message, true);
@@ -1023,7 +1182,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
       document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';
       feedbackDraft = { category: 'idea', message: '', id: null }; accountPageEpoch++;
-      history.replaceState({}, '', '/'); setAccount(null); authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
+      history.replaceState({}, '', '/'); exitTableFullscreen(); setAccount(null); authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
     } catch (e) { toast(e.message, true); target.disabled = false; }
     finally { busy = false; }
   }

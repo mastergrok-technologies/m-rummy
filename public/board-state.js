@@ -29,11 +29,22 @@ export function presencePresentation(value) {
   return { status, label: labels[status] };
 }
 
-export const handIdentity = hand => JSON.stringify(hand.map(card => card.id).sort());
-export function arrangementSnapshot(groups, selected, hand) {
-  const available = new Set(hand.map(card => card.id));
-  return { handKey: handIdentity(hand), groups: reconcileGroups(groups, hand), selected: [...selected].filter(id => available.has(id)) };
+/** Move one card to group `target` (an index, 'new' or 'loose'). Returns the same array for a no-op. */
+export function moveCardToGroup(groups, cardId, target) {
+  const from = groups.findIndex(group => group.ids.includes(cardId));
+  const index = Number.isInteger(target) && target >= 0 && target < groups.length ? target : null;
+  if (index === null && target !== 'new' && target !== 'loose') return groups;
+  if (index !== null && index === from) return groups;
+  if (target === 'loose' && from < 0) return groups;
+  if (target === 'new' && from >= 0 && groups[from].ids.length === 1) return groups;
+  const next = groups.map((group, i) => {
+    const ids = group.ids.filter(id => id !== cardId);
+    return { ...group, ids: i === index ? [...ids, cardId] : ids };
+  });
+  if (target === 'new') next.push({ ids: [cardId] });
+  return next.filter(group => group.ids.length);
 }
+export const handIdentity = hand => JSON.stringify(hand.map(card => card.id).sort());
 export function cardDescription(card) {
   if (!card) return '';
   if (card.rank === 0) return 'Printed joker';
@@ -51,7 +62,7 @@ export function gameplayGuidance(room, selected) {
   if (room.turn !== room.me) return { ...base, step: 'waiting', title: `${room.players.find(player => player.id === room.turn)?.name || 'Another player'} is playing`, detail: 'You can select and arrange your cards while you wait.' };
   if (room.phase === 'draw') return { ...base, step: 'draw', title: 'Your turn · Draw one card', detail: 'Choose the closed deck or an eligible card from the open deck.' };
   if (room.phase !== 'discard') return { ...base, step: 'waiting', title: 'Waiting for your table', detail: 'Actions resume after the next table update.' };
-  if (!card) return { ...base, step: 'select', title: picked.length ? 'Choose just one discard' : 'Select your discard', detail: picked.length ? `${picked.length} cards selected. Clear the selection, then pick one card to discard.` : 'Tap one card in your hand. Discard it, or declare when the rest of your hand is valid.' };
+  if (!card) return { ...base, step: 'select', title: picked.length ? 'Choose just one discard' : 'Select your discard', detail: picked.length ? `${picked.length} cards selected. Tap cards again to unselect them, then pick one card to discard.` : 'Tap one card in your hand. Discard it, or declare when the rest of your hand is valid.' };
   if (card.id === room.drawnOpen) return { ...base, step: 'blocked', title: 'Choose a different discard', detail: 'You just picked this card from the open deck. It cannot be your discard on this turn.' };
   return { ...base, canDiscard: true, step: 'ready', title: `Selected: ${cardDescription(card)}`, detail: 'Discard this card to end your turn, or declare if the remaining 13 cards form a valid hand.' };
 }
