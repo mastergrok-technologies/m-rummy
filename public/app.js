@@ -786,7 +786,7 @@ function syncVoice() {
   const memberIds = live ? snap.members : roster.map(m => String(m.id));
   const mutedIds = live ? snap.mutedIds : roster.filter(m => m.muted).map(m => String(m.id));
   const talking = live ? snap.talking : [];
-  for (const seat of document.querySelectorAll('[data-player-seat]')) {
+  for (const seat of document.querySelectorAll('[data-player-seat]:not(.player-pill)')) {
     const value = seatVoiceState(memberIds, mutedIds, talking, seat.dataset.playerSeat);
     if (value) { if (seat.dataset.voice !== value) seat.dataset.voice = value; } else seat.removeAttribute('data-voice');
   }
