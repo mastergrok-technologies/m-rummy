@@ -42,6 +42,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
   let joinedAt = 0, rejoining = false, lastRejoin = 0;
   let members = new Set(), mutedIds = new Set(), talking = new Set(), failed = new Set();
   let chains = new Map();
+  let sessions = new Map(); // id -> roster joinedAt; a change means that member rejoined
   const peers = new Map(); // id -> {pc, offerer, restarted, timer, audio, meter}
 
   const snapshot = () => ({ code, inCall, joining, muted, members: new Set(members), mutedIds: new Set(mutedIds), talking: new Set(talking), failed: new Set(failed) });
@@ -135,7 +136,8 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     pc.onconnectionstatechange = () => guard(() => {
       if (peers.get(id) !== p) return;
       const state = pc.connectionState;
-      if (state === 'connected') { clearTimeout(p.timer); failed.delete(id); }
+      // One ICE restart per outage: a recovered connection earns a fresh retry for the next blip.
+      if (state === 'connected') { clearTimeout(p.timer); p.restarted = false; failed.delete(id); }
       else if (state === 'failed') { if (p.offerer) recover(id, p); else failed.add(id); }
       emit();
     });
@@ -188,7 +190,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     }
   }
 
-  function closePeers() { for (const id of [...peers.keys()]) closePeer(id); chains = new Map(); }
+  function closePeers() { for (const id of [...peers.keys()]) closePeer(id); chains = new Map(); sessions = new Map(); }
 
   /** Drops all call state locally. Invalidates in-flight async work through `gen`. */
   function teardown() {
@@ -232,6 +234,14 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
       if (rejoining) return;
       members = ids;
       mutedIds = new Set(list.filter(m => m.muted).map(m => String(m.id)));
+      // A new joinedAt is a new session for that player (leave+join, rejoin or reload landed
+      // between two polls): drop the old connection as if they left; the offer loop rebuilds it.
+      for (const m of list) {
+        const id = String(m.id), at = Number(m.joinedAt) || 0, before = sessions.get(id);
+        sessions.set(id, at);
+        if (id !== me() && before !== undefined && before !== at) { closePeer(id); failed.delete(id); }
+      }
+      for (const id of [...sessions.keys()]) if (!ids.has(id)) sessions.delete(id);
       const signals = (Array.isArray(voice.signals) ? voice.signals : [])
         .filter(s => Number(s.seq) > ack).sort((a, b) => Number(a.seq) - Number(b.seq));
       for (const s of signals) {

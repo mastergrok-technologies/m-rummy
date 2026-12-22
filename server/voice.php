@@ -45,6 +45,7 @@ function rummy_voice_prune(array &$room, int $now): void {
     }
     $room['voice']['signals'] = array_values(array_filter($room['voice']['signals'], fn($s) => $now - $s['time'] <= RUMMY_VOICE_SIGNAL_MS));
 }
+// Joining again (even while still a member) starts a new session: joinedAt changes, so peers rebuild.
 function rummy_voice_join(array &$room, string $id, int $now): void {
     $i = rummy_find($room, $id);
     rummy_require($i !== null && !$room['players'][$i]['bot'], 'Only seated players can join voice.');
@@ -77,7 +78,7 @@ function rummy_voice_signal(array &$room, string $from, string $to, string $kind
 function rummy_voice_roster(array $room, int $now): array {
     $roster = [];
     foreach ($room['voice']['members'] ?? [] as $id => $member) {
-        if ($now - $member['seenAt'] <= RUMMY_VOICE_STALE_MS) $roster[] = ['id' => (string)$id, 'muted' => $member['muted']];
+        if ($now - $member['seenAt'] <= RUMMY_VOICE_STALE_MS) $roster[] = ['id' => (string)$id, 'muted' => $member['muted'], 'joinedAt' => $member['joinedAt']];
     }
     return $roster;
 }

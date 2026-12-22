@@ -16,7 +16,7 @@ test('join adds a seated member and bots or strangers are rejected', function() 
     $r = voice_lobby(); rummy_bot($r, 'p0'); $bot = $r['players'][3]['id'];
     check(!isset($r['voice'])); same(rummy_voice_roster($r, 1000), []);
     rummy_voice_join($r, 'p0', 1000);
-    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => false]]);
+    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => false, 'joinedAt' => 1000]]);
     rejects(fn() => rummy_voice_join($r, 'nobody', 1000), 'seated');
     rejects(fn() => rummy_voice_join($r, $bot, 1000), 'seated');
     same(count($r['voice']['members']), 1);
@@ -77,9 +77,9 @@ test('stale members are pruned after 25 seconds', function() {
     rummy_voice_signal($r, 'p1', 'p0', 'answer', VOICE_SDP, 1000);
     rummy_voice_poll($r, 'p0', 0, 20000);
     same(count(rummy_voice_roster($r, 26000)), 3);
-    same(rummy_voice_roster($r, 26001), [['id' => 'p0', 'muted' => false]]);
+    same(rummy_voice_roster($r, 26001), [['id' => 'p0', 'muted' => false, 'joinedAt' => 1000]]);
     $view = rummy_voice_poll($r, 'p0', 0, 26001);
-    same($view['members'], [['id' => 'p0', 'muted' => false]]); same($view['signals'], []);
+    same($view['members'], [['id' => 'p0', 'muted' => false, 'joinedAt' => 1000]]); same($view['signals'], []);
     same($r['voice']['signals'], []); same(array_keys($r['voice']['members']), ['p0']);
 });
 test('leaving the table removes voice membership and their signals', function() {
@@ -97,9 +97,16 @@ test('leaving the table removes voice membership and their signals', function() 
 test('mute is reflected in the roster', function() {
     $r = table(3); rummy_voice_join($r, 'p0', 1000);
     rummy_voice_mute($r, 'p0', true);
-    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => true]]);
+    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => true, 'joinedAt' => 1000]]);
     rummy_voice_mute($r, 'p0', false);
-    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => false]]);
+    same(rummy_voice_roster($r, 1000), [['id' => 'p0', 'muted' => false, 'joinedAt' => 1000]]);
+});
+test('joining again starts a new voice session with a new joinedAt', function() {
+    $r = table(3); rummy_voice_join($r, 'p0', 1000);
+    rummy_voice_leave($r, 'p0'); rummy_voice_join($r, 'p0', 5000);
+    same(rummy_voice_roster($r, 5000), [['id' => 'p0', 'muted' => false, 'joinedAt' => 5000]]);
+    rummy_voice_join($r, 'p0', 7000);
+    same(rummy_voice_poll($r, 'p0', 0, 7000)['members'], [['id' => 'p0', 'muted' => false, 'joinedAt' => 7000]]);
 });
 test('voice config is enabled only with a TURN url', function() {
     $stun = ['urls' => ['stun:stun.example.com:3478']];
