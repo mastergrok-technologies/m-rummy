@@ -336,9 +336,10 @@ const toolIcon = {
   invite: svgIcon('<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>'),
   learn: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
 };
-function roomChrome() {
+/** Table chrome. The call bar's slot lives here, except during play, when the hand panel holds it (gameplay.js). */
+function roomChrome(voiceSlot = true) {
   return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
-  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav><div id="voice-slot" class="voice-slot"></div>
+  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>${voiceSlot ? '<div id="voice-slot" class="voice-slot"></div>' : ''}
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
 }
@@ -413,7 +414,7 @@ function renderRoom() {
   const handFocused = focused?.classList.contains('hand-scroll');
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
+  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status !== 'playing'), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
   restoreSidebarChat(chatPosition);
   app.dataset.gameView = `${state.code}:${state.round}`;
   if (sameView && focusInApp) {
@@ -772,13 +773,12 @@ function syncVoice() {
       if (focused) (slot.querySelector(`[data-voice="${CSS.escape(focused)}"]`) || slot.querySelector('[data-voice]'))?.focus({ preventScroll: true });
     } else if (markup) {
       const next = document.createElement('template'); next.innerHTML = markup;
-      for (const selector of ['.voice-count', '.voice-warning', '[data-voice="mute"]']) {
+      for (const selector of ['.voice-count', '.voice-badge', '.voice-warning', '[data-voice="mute"] .voice-label']) {
         const from = next.content.querySelector(selector), to = slot.querySelector(selector);
-        if (!from || !to) continue;
-        if (to.textContent !== from.textContent) to.textContent = from.textContent;
-        const pressed = from.getAttribute('aria-pressed');
-        if (pressed !== null && to.getAttribute('aria-pressed') !== pressed) to.setAttribute('aria-pressed', pressed);
+        if (from && to && to.textContent !== from.textContent) to.textContent = from.textContent;
       }
+      const pressed = next.content.querySelector('[data-voice="mute"]')?.getAttribute('aria-pressed'), mute = slot.querySelector('[data-voice="mute"]');
+      if (pressed && mute && mute.getAttribute('aria-pressed') !== pressed) mute.setAttribute('aria-pressed', pressed);
     }
   }
   // My own call has the freshest roster; otherwise the room view shows who is talking already.

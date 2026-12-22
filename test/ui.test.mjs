@@ -2496,30 +2496,55 @@ test('denied microphone shows a toast and sends no voice join', async t => {
   assert.deepEqual(a.errors, []);
 });
 
-for (const viewport of [{ width: 360, height: 740 }, { width: 844, height: 390 }]) {
+// Everything the call controls must stay clear of on the Figma table, upright and sideways.
+const voiceObstacles = ['.table-header-info', '#table-switcher .table-tab', '#table-switcher .add-table', '.board-toolbar .button', '.room-heading .button',
+  '.room-heading .leave-button', '.site-header .profile-button', '#rules-button', '.seat', '.deck-area .card-back', '.open-pile', '.show-zone', '.hand-scroll',
+  '.hand-tools .text-button', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.player-pills'];
+/** Problems with the call controls' placement: off screen, under 44px, or overlapping another control or the table. */
+const voiceFit = page => page.evaluate(obstacles => {
+  const problems = [], box = el => el.getBoundingClientRect();
+  const shown = el => { const r = box(el); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const controls = [...document.querySelectorAll('[data-voice]:not([data-player-seat])')].filter(shown);
+  if (!controls.length) problems.push('no voice controls are shown');
+  for (const control of controls) {
+    const r = box(control), name = control.dataset.voice;
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} is off screen: ${JSON.stringify(r)}`);
+    if (r.width < 44 || r.height < 44) problems.push(`${name} is a ${r.width}x${r.height} target`);
+    for (const selector of obstacles) for (const other of document.querySelectorAll(selector)) {
+      if (!shown(other) || other.contains(control)) continue;
+      const o = box(other);
+      if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) problems.push(`${name} ${JSON.stringify([r.left, r.top, r.right, r.bottom].map(Math.round))} overlaps ${selector} ${JSON.stringify([o.left, o.top, o.right, o.bottom].map(Math.round))}`);
+    }
+  }
+  const root = document.documentElement;
+  if (root.scrollWidth > innerWidth) problems.push(`page is ${root.scrollWidth}px wide`);
+  if (root.scrollHeight > innerHeight) problems.push(`page is ${root.scrollHeight}px tall`);
+  return problems;
+}, voiceObstacles);
+
+for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 667, height: 375 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
   test(`voice bar fits phones at ${viewport.width}x${viewport.height}`, async t => {
     const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob', muted: true }, { id: 'carol' }] });
     const a = await table.seat('alice'), { page } = a;
     // Others' call state shows from the room roster before you join.
     await page.locator('[data-player-seat="bob"][data-voice="muted"]').waitFor();
     await page.locator('[data-player-seat="carol"][data-voice="in"]').waitFor();
-    await page.getByRole('button', { name: /Join voice/ }).click();
+    const join = page.getByRole('button', { name: 'Join voice' });
+    await join.waitFor();
+    assert.deepEqual(await voiceFit(page), [], 'Join voice');
+    await voiceShot(page, `voice-join-${viewport.width}x${viewport.height}`);
+    await join.click();
     await page.locator('.voice-bar').waitFor();
-    await page.locator('.voice-count', { hasText: '3 in call' }).waitFor();
-    const bar = await page.locator('.voice-bar').boundingBox();
-    assert.ok(bar.height <= 44, `voice bar is ${bar.height}px high`);
-    for (const name of ['mute', 'leave']) {
-      const button = await page.locator(`[data-voice="${name}"]`).boundingBox();
-      assert.ok(button.height >= 44, `${name} is a ${button.height}px touch target`);
-    }
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    // The one-screen table absorbs the call row: no vertical scroll either.
-    const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    assert.ok(height <= viewport.height, `page is ${height}px tall`);
-    for (const name of ['discard', 'declare']) {
-      const box = await page.locator(`[data-action="${name}"]`).evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, bottom: r.bottom, right: r.right }; });
-      assert.ok(box.top >= 0 && box.left >= 0 && box.bottom <= viewport.height && box.right <= viewport.width, `${name} is outside the viewport: ${JSON.stringify(box)}`);
-    }
+    // The call's state stays available: visible text or a badge plus the same text for assistive tech.
+    await page.locator('.voice-count', { hasText: '3 in call' }).waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'Mute', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Leave voice' }).waitFor();
+    assert.deepEqual(await voiceFit(page), [], 'in a call');
+    await page.getByRole('button', { name: 'Mute', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Unmute' }).getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await voiceFit(page), [], 'muted');
+    // Muted reads at a glance: the pressed Mute is filled with the accent colour, even under the pointer.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-voice="mute"]')).backgroundColor === 'rgb(242, 163, 27)', null, { timeout: 2000 });
     await voiceShot(page, `voice-${viewport.width}x${viewport.height}`);
     assert.deepEqual(a.errors, []);
   });
