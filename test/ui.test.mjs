@@ -70,6 +70,12 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
   return { page, room, rooms, requests, errors, rejectNextChat: () => { rejectChat = true; }, holdNextPoll: () => { holdPoll = true; return new Promise(r => { pollStarted = r; }); }, releasePoll: () => releasePoll?.(), setOffline: value => { offline = value; }, hold: () => { hold = true; }, release: () => { hold = false; held?.(); } };
 }
 const open = (page, name) => page.getByRole('button', { name, exact: true }).click();
+// Phone hands fan cards so only each card's left edge is exposed; tap there like a player would.
+const cardTap = { position: { x: 8, y: 24 } };
+// Phones keep the hand on screen during play, so the shortcut is hidden there.
+// Phones hide the sidebar during play (chat opens from the toolbar); its draft state must still be kept.
+const typeSidebarDraft = async (page, text) => { const input = page.locator('#chat-input'); if (await input.isVisible()) await input.fill(text); else await input.evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); }, text); };
+const showHand = async page => { const button = page.locator('[data-action="show-hand"]'); if (await button.isVisible()) await button.click(); };
 const close = page => page.getByRole('button', { name: 'Close table panel' }).click();
 
 test('table panels show private hand, real standings, settings and safe chat', async t => {
@@ -99,7 +105,7 @@ test('pending moves cannot be repeated and rejected declaration preserves hand',
   await page.waitForFunction(() => document.querySelector('[data-draw="stock"]').disabled);
   assert.equal(await page.locator('[data-draw="discard"]').isDisabled(), true);
   assert.equal(requests.length, 1); f.release();
-  await page.locator('[data-card="drawn"]').waitFor(); await page.locator('[data-card="drawn"]').click();
+  await page.locator('[data-card="drawn"]').waitFor(); await page.locator('[data-card="drawn"]').click(cardTap);
   await page.locator('[data-action="declare"]').click(); await page.locator('#confirm-yes').click();
   await page.locator('#game-dialog[data-panel="declaration"] .invalid-declaration-state').waitFor();
   assert.match(await page.locator('#game-dialog .declaration-feedback').innerText(), /pure sequence/i);
@@ -192,7 +198,7 @@ test('six-step tutorial supports back, finish, revisit and keyboard close', asyn
 
 test('round changes reset local groups and older snapshots cannot roll back the hand', async t => {
   const { page, room } = await fixture(t);
-  await page.locator('[data-card="card-0"]').click(); await page.locator('[data-card="card-1"]').click(); await page.locator('[data-card="card-2"]').click();
+  await page.locator('[data-card="card-0"]').click(cardTap); await page.locator('[data-card="card-1"]').click(cardTap); await page.locator('[data-card="card-2"]').click(cardTap);
   await page.locator('[data-action="group"]').click(); assert.equal(await page.locator('.ungroup').count(), 1);
   room.version++; room.round++;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -205,17 +211,17 @@ test('round changes reset local groups and older snapshots cannot roll back the 
 
 test('switching tables preserves per-table selection, groups and chat drafts with colliding card IDs', async t => {
   const { page, room, errors } = await fixture(t, { width: 390, height: 844 }, true);
-  for (let i = 0; i < 3; i++) await page.locator(`[data-card="card-${i}"]`).click();
+  for (let i = 0; i < 3; i++) await page.locator(`[data-card="card-${i}"]`).click(cardTap);
   await page.locator('[data-action="group"]').click();
-  await page.locator('[data-card="card-4"]').click();
-  await page.locator('#chat-input').fill('Draft at first table');
+  await page.locator('[data-card="card-4"]').click(cardTap);
+  await typeSidebarDraft(page, 'Draft at first table');
   await page.locator('[data-switch-table="BBBBBB123456"]').click();
   await page.waitForURL('**/?room=BBBBBB123456');
   assert.equal(await page.locator('.hand-scroll .selected').count(), 0);
   assert.equal(await page.locator('.ungroup').count(), 0);
   assert.equal(await page.locator('#chat-input').inputValue(), '');
-  await page.locator('[data-card="card-5"]').click();
-  await page.locator('#chat-input').fill('Draft at second table');
+  await page.locator('[data-card="card-5"]').click(cardTap);
+  await typeSidebarDraft(page, 'Draft at second table');
   await page.locator(`[data-switch-table="${room.code}"]`).click();
   await page.waitForURL(`**/?room=${room.code}`);
   assert.equal(await page.locator('[data-card="card-4"]').getAttribute('aria-pressed'), 'true');
@@ -281,7 +287,7 @@ test('an older in-flight aggregate poll cannot roll back turn indicators after a
   const f = await fixture(t, undefined, true); const { page, room } = f;
   await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
   await f.holdNextPoll();
-  await page.locator('[data-card="drawn"]').click(); await page.locator('[data-action="discard"]').click();
+  await page.locator('[data-card="drawn"]').click(cardTap); await page.locator('[data-action="discard"]').click();
   await page.waitForFunction(code => document.querySelector(`[data-table-clock="${code}"]`).textContent.startsWith('Playing'), room.code);
   const response = page.waitForResponse(r => r.url().includes('/api/tables'));
   f.releasePoll(); await (await response).finished(); await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -292,7 +298,7 @@ test('an older in-flight aggregate poll cannot roll back turn indicators after a
 
 test('presence-only snapshots update seat badges without replacing cards or chat input', async t => {
   const { page, room, requests, errors } = await fixture(t);
-  await page.locator('[data-card="card-4"]').click();
+  await page.locator('[data-card="card-4"]').click(cardTap);
   await page.locator('#chat-input').fill('Draft remains'); await page.locator('#chat-input').focus();
   await page.evaluate(() => { window.cardBeforePresence = document.querySelector('[data-card="card-4"]'); window.chatBeforePresence = document.querySelector('#chat-input'); });
   const version = room.version, deadline = room.deadline;
@@ -484,7 +490,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     assert.equal(await page.locator('.seat.active').count(), 0);
     await page.locator('[data-draw="stock"]').click();
     await page.locator('[data-card="drawn"]').waitFor();
-    await page.locator('[data-card="drawn"]').click();
+    await page.locator('[data-card="drawn"]').click(cardTap);
     assert.equal(await page.locator('[data-action="discard"]').isDisabled(), false);
     await page.locator('[data-action="discard"]').click();
     await page.waitForFunction(() => !!document.querySelector('[data-player-seat="other"].active'));
@@ -497,8 +503,8 @@ for (const [width, height] of [[390, 844], [1920, 1080]]) {
   test(`connection notice preserves the hand and retries one snapshot at ${width}px`, async t => {
     const f = await fixture(t, { width, height }); const { page, room } = f;
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.locator('[data-card="card-0"]').click();
-    await page.locator('#chat-input').fill('Unsent message');
+    await page.locator('[data-card="card-0"]').click(cardTap);
+    await typeSidebarDraft(page, 'Unsent message');
     f.setOffline(true); await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.locator('#connection-banner').waitFor();
     await page.waitForFunction(() => !document.querySelector('#connection-retry').disabled);
@@ -546,7 +552,7 @@ for (const [width, height] of [[390, 844], [1920, 1080]]) {
 test('declaration feedback uses source styling and settings remain independent', async t => {
   const { page, room, errors } = await fixture(t, { width: 390, height: 844 });
   await page.locator('[data-draw="stock"]').click();
-  await page.locator('[data-card="drawn"]').click();
+  await page.locator('[data-card="drawn"]').click(cardTap);
   await page.locator('[data-action="declare"]').click();
   await page.locator('#confirm-yes').click();
   await page.locator('#game-dialog.declaration-notice').waitFor();
@@ -569,7 +575,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
       { id: 'long', name: 'FriendWithALongUnbrokenDisplayName', text: '<img src=x onerror=alert(1)> ' + 'LongMessage'.repeat(15), time: 1793901660000 },
     ];
     const f = await fixture(t, { width, height }, false, { messages }); const { page } = f;
-    await page.locator('[data-card="card-0"]').click();
+    await page.locator('[data-card="card-0"]').click(cardTap);
     await open(page, 'Chat');
     await page.locator('#game-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('.chat-quick-replies button').count(), 6);
@@ -940,9 +946,9 @@ for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1920, 1080]
 
 test('View Cards preserves real groups and selection while live snapshots remove stale cards', async t => {
   const f = await fixture(t); const { page, room } = f;
-  for (const id of ['card-0', 'card-1', 'card-2']) await page.locator(`[data-card="${id}"]`).click();
+  for (const id of ['card-0', 'card-1', 'card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
   await page.locator('[data-action="group"]').click();
-  await page.locator('[data-card="card-3"]').click();
+  await page.locator('[data-card="card-3"]').click(cardTap);
   await open(page, 'View cards');
   assert.deepEqual(await page.locator('.hand-view-group-heading h3').allTextContents(), ['Your group', 'Ungrouped']);
   assert.deepEqual(await page.locator('.hand-view-group-heading>span').allTextContents(), ['3 cards', '10 cards']);
@@ -1038,7 +1044,7 @@ test('account and table navigation expose accessible names on mobile', async t =
 
 test('home navigation preserves private card selection and local groups when rejoining', async t => {
   const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 }, true);
-  await page.locator('[data-card="card-0"]').click();
+  await page.locator('[data-card="card-0"]').click(cardTap);
   await page.locator('[data-home]').click();
   await page.locator('.home-table').first().waitFor();
   assert.equal(await page.locator('[data-card]').count(), 0);
@@ -1259,7 +1265,7 @@ test('uncertain suggestion save retains the draft and recovers the same receipt 
 
 test('local arrangement undo and clear selection stay scoped to a table and expire after drawing', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
-  for(const id of ['card-0','card-1','card-2']) await page.locator(`[data-card="${id}"]`).click();
+  for(const id of ['card-0','card-1','card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
   await page.locator('[data-action="group"]').click();
   assert.equal(await page.locator('.ungroup').count(),1);
   await page.locator('[data-switch-table="BBBBBB123456"]').click();
@@ -1284,13 +1290,13 @@ test('local arrangement undo and clear selection stay scoped to a table and expi
 test('picked open card explains the restriction before an invalid discard or declaration is sent',async t=>{
   const {page,requests}=await fixture(t,undefined,false,{topDiscard:{id:'drawn',rank:6,suit:'S'}});
   await page.locator('[data-draw="discard"]').click(); await page.locator('[data-card="drawn"]').waitFor();
-  await page.locator('[data-card="drawn"]').click();
+  await page.locator('[data-card="drawn"]').click(cardTap);
   await page.getByRole('heading',{name:'Choose a different discard',exact:true}).waitFor();
   assert.equal(await page.locator('[data-action="discard"]').isDisabled(),true);
   assert.equal(await page.locator('[data-action="declare"]').isDisabled(),true);
   assert.match(await page.locator('#hand-action-hint').innerText(),/open deck/);
   await page.locator('[data-action="clear-selection"]').click();
-  await page.locator('[data-card="card-0"]').click();
+  await page.locator('[data-card="card-0"]').click(cardTap);
   assert.equal(await page.locator('[data-action="discard"]').isEnabled(),true);
   await page.locator('[data-action="discard"]').click();
   await page.waitForFunction(()=>document.querySelector('#turn-guide-title').textContent.includes('Friend'));
@@ -1300,17 +1306,17 @@ test('picked open card explains the restriction before an invalid discard or dec
 test('mobile hand position and keyboard focus survive selection and incoming snapshots',async t=>{
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844});
   await open(page,'Settings');await page.getByLabel('Spread out hand cards').check();await close(page);
-  await page.locator('[data-action="show-hand"]').click();
+  await showHand(page);
   const position=await page.locator('.hand-scroll').evaluate(el=>{el.scrollLeft=120;return el.scrollLeft;});
   assert.ok(position>0);
   const visible=await page.locator('.hand-scroll').evaluate(el=>{
     const box=el.getBoundingClientRect();return [...el.querySelectorAll('[data-card]')].find(card=>{const r=card.getBoundingClientRect();return r.left>=box.left+8&&r.right<=box.right-8;}).dataset.card;
   });
-  await page.locator(`[data-card="${visible}"]`).click();
+  await page.locator(`[data-card="${visible}"]`).click(cardTap);
   assert.ok(Math.abs(await page.locator('.hand-scroll').evaluate(el=>el.scrollLeft)-position)<=1);
   const pageY=await page.evaluate(()=>scrollY);
   room.messages.push({name:'Friend',text:'Still here.',time:Date.now()});room.version++;
-  await page.getByText('Still here.',{exact:true}).waitFor();
+  await page.getByText('Still here.',{exact:true}).first().waitFor({state:'attached'});
   assert.ok(Math.abs(await page.locator('.hand-scroll').evaluate(el=>el.scrollLeft)-position)<=1);
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),visible);
   assert.ok(Math.abs(await page.evaluate(()=>scrollY)-pageY)<=2);
@@ -1328,8 +1334,8 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     await page.waitForFunction(()=>document.querySelector('#turn-guide-title').textContent.includes('Sending your action'));
     assert.equal(await page.locator('[data-action="sort"]').isDisabled(),true);
     f.release();await page.locator('[data-card="drawn"]').waitFor();
-    await page.locator('[data-action="show-hand"]').click();
-    await page.locator('[data-card="card-0"]').click();
+    await showHand(page);
+    await page.locator('[data-card="card-0"]').click(cardTap);
     assert.match(await page.locator('.selection-summary strong').innerText(),/Ace of hearts/);
     await waitingScreenshot(page,`playing-experience-${viewport.width}`);
     f.setOffline(true);await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
@@ -1422,7 +1428,7 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
 for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1920,height:1080}]){
   test(`Learn Rummy topics and practice preserve the live hand at ${viewport.width}px`,async t=>{
     const {page,requests,errors}=await fixture(t,viewport);
-    await page.locator('[data-card="card-0"]').click();
+    await page.locator('[data-card="card-0"]').click(cardTap);
     await open(page,'Learn rummy');
     await page.locator('[data-tutorial-topic="3"]').click();
     assert.equal(await page.locator('#tutorial-progress').textContent(),'Step 4 of 6');
@@ -1469,7 +1475,7 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
 
 test('declaration recovery updates turn context and returns focus to the real hand',async t=>{
   const f=await fixture(t,{width:390,height:844});const {page,room,requests,errors}=f;
-  await page.locator('[data-draw="stock"]').click();await page.locator('[data-card="drawn"]').click();
+  await page.locator('[data-draw="stock"]').click();await page.locator('[data-card="drawn"]').click(cardTap);
   await page.locator('[data-action="declare"]').click();await page.locator('#confirm-yes').click();
   await page.locator('#declaration-turn-status').waitFor();
   assert.match(await page.locator('#declaration-turn-status').textContent(),/Selected:/);
@@ -1651,7 +1657,7 @@ test('Drop and leave confirmations stop when the round conditions change',async 
 
 test('Declaration confirmation cannot submit a changed hand',async t=>{
   const {page,room,requests,errors}=await fixture(t);
-  await page.locator('[data-draw="stock"]').click();await page.locator('[data-card="drawn"]').click();
+  await page.locator('[data-draw="stock"]').click();await page.locator('[data-card="drawn"]').click(cardTap);
   await page.locator('[data-action="declare"]').click();
   room.hand=room.hand.filter(card=>card.id!=='drawn');room.phase='draw';room.turn='other';room.version++;
   await page.waitForFunction(()=>document.querySelector('#confirm-yes').disabled);
@@ -1664,8 +1670,8 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     const {page,room,requests,errors}=await fixture(t,viewport);
     room.hand.push({id:'printed',rank:0,suit:'J'});room.version++;
     await page.locator('[data-card="printed"]').waitFor();
-    for(const id of ['card-0','card-1','card-2'])await page.locator(`[data-card="${id}"]`).click();
-    await page.locator('[data-action="group"]').click();await page.locator('[data-card="card-0"]').click();
+    for(const id of ['card-0','card-1','card-2'])await page.locator(`[data-card="${id}"]`).click(cardTap);
+    await page.locator('[data-action="group"]').click();await page.locator('[data-card="card-0"]').click(cardTap);
     await open(page,'View cards');await page.locator('#hand-filter-jokers').click();
     assert.equal(await page.locator('#game-dialog .card').count(),2);
     await page.locator('#hand-filter-S').click();await page.getByText('No cards match this filter. Choose All to see your hand.',{exact:true}).waitFor();
