@@ -2248,6 +2248,10 @@ html #app.gameplay-page .voice-slot [data-voice="mute"][aria-pressed="false"]:ho
 html #app.gameplay-page .voice-slot [data-voice="mute"][aria-pressed="true"] { background-color: var(--ui-accent); color: var(--ui-on-accent); }
 html #app.gameplay-page .voice-slot [data-voice="leave"] { background-color: #c8423f; }
 html #app.gameplay-page .voice-slot [data-voice="leave"]:hover { background-color: #db5552; }
+/* Upright tablets keep the earlier table layout: full-size call buttons there too. */
+@media (orientation: portrait) and (min-width: 701px) {
+  html #app.gameplay-page .voice-slot .button { min-height: 44px; padding-inline: 14px; }
+}
 html #app.gameplay-page .voice-slot [data-voice="join"] { background-color: #1c7a4c; }
 html #app.gameplay-page .voice-slot [data-voice="join"]:hover:not(:disabled) { background-color: #23905a; }
 html #app.gameplay-page .voice-slot [data-voice="join"]:disabled { opacity: .75; animation: voice-connecting 1s ease-in-out infinite alternate; }

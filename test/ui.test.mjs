@@ -2526,6 +2526,22 @@ const voiceFit = page => page.evaluate(obstacles => {
   return problems;
 }, voiceObstacles);
 
+test('voice buttons keep 44px touch targets on upright tablets', async t => {
+  const viewport = { width: 820, height: 1180 };
+  const table = await voiceTable(t, { ids: ['alice', 'bob'], viewport, roster: [] });
+  const { page, errors } = await table.seat('alice');
+  const join = page.getByRole('button', { name: 'Join voice' });
+  await join.waitFor();
+  assert.ok((await join.boundingBox()).height >= 44, 'Join voice is under 44px');
+  await join.click();
+  await page.getByRole('button', { name: 'Mute', exact: true }).waitFor();
+  for (const name of ['Mute', 'Leave voice']) {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    assert.ok(box.height >= 44, `${name} is ${box.height}px high`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 667, height: 375 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
   test(`voice bar fits phones at ${viewport.width}x${viewport.height}`, async t => {
     const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob', muted: true }, { id: 'carol' }] });
