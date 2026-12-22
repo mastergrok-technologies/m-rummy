@@ -89,7 +89,7 @@ Add **one** `'voice'` entry inside the existing `return [ ... ];`, keeping your 
 ```
 
 - Use the exact URLs your relay gives you. The `stun:` line helps direct calls connect; use your provider's STUN address (or your coturn server's), or delete that entry (in Mode 2, delete `'ice_servers'`).
-- At least one address must start with `turn:` or `turns:`. In Mode 2, `turn_secret` must not be empty.
+- At least one address must start with `turn:` or `turns:`. In Mode 1, that entry also needs both `username` and `credential`, or it is ignored. In Mode 2, `turn_secret` must not be empty.
 - `credential_ttl` is how long a temporary login lasts, in seconds (14400 = four hours, the default). A player gets a new one each time they join voice, so raise it if your calls run longer.
 
 ## 5. Deploy
@@ -116,6 +116,8 @@ Use phone A on Wi-Fi and phone B on **mobile data with Wi-Fi turned off**, signe
 
 A successful test does not always prove the relay was used, because some networks connect directly. Trying both phones on mobile data is a stronger check.
 
+To test a Mode 1 relay directly, open the WebRTC [Trickle ICE page](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/), enter your `turn:` URL, username and credential, and gather candidates. A line of type `relay` means the relay works.
+
 ## 7. Microphone permission
 
 If someone tapped "Don't allow", they can change it, then reload the page and join again.
@@ -139,7 +141,7 @@ If someone tapped "Don't allow", they can change it, then reload the page and jo
 | Problem | What to check |
 | --- | --- |
 | The whole site shows an error after editing `config.php` | The app loads this file on every request, so a missing comma or bracket breaks everything. Check the PHP error log, or undo the edit. |
-| No **Join voice** button | `'enabled' => true`; at least one `turn:`/`turns:` URL; Mode 2 also needs a non-empty `turn_secret`. Check you edited the live `server/config.php` and deployed this release. |
+| No **Join voice** button | `'enabled' => true`; at least one `turn:`/`turns:` URL; Mode 1 also needs `username` and `credential` in the same entry; Mode 2 needs a non-empty `turn_secret`. Check you edited the live `server/config.php` and deployed this release. |
 | "Voice chat is not set up on this server." | The configuration was turned off or became incomplete after the page showed the button. Check the same settings. |
 | "Microphone access is off. Allow it in your browser settings to talk." | See section 7. |
 | "No microphone found on this device." | Plug in or enable a microphone and close other apps using it. This message also appears if the page is not on `https://`. |
