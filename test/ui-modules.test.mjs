@@ -451,3 +451,54 @@ test('hand groups carry drop targets and a trailing new-group zone', () => {
   const empty = gameplayState(); empty.hand = [];
   assert.doesNotMatch(gameplayMarkup(empty, [], new Set(), '', '', gameplayHelpers), /data-group=/);
 });
+
+test('table header shows table, round and points without currency', () => {
+  const state = gameplayState(); state.code = 'ABC123'; state.round = 3; state.account = { points: 12100 };
+  const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
+  const header = html.match(/<div class="table-header-info"[\s\S]*?<\/div>/)?.[0] || '';
+  assert.match(header, /Table ABC/);
+  assert.match(header, /Round 3/);
+  assert.match(header, /12100 pts/);
+  assert.doesNotMatch(html, /₹/);
+  delete state.account;
+  assert.doesNotMatch(gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers).match(/<div class="table-header-info"[\s\S]*?<\/div>/)[0], /pts/);
+});
+
+test('show zone is enabled only on your turn after drawing with one card selected', () => {
+  const zone = html => html.match(/<button[^>]*class="show-zone"[^>]*>/)?.[0] || '';
+  const drawn = () => { const s = gameplayState(); s.phase = 'discard'; s.hand = [...s.hand, { id: 'c13', rank: 2, suit: 'S' }]; return s; };
+  const ready = zone(gameplayMarkup(drawn(), [], new Set(['c13']), '', '', gameplayHelpers));
+  assert.match(ready, /data-action="show"/);
+  assert.doesNotMatch(ready, /aria-disabled/);
+  const before = zone(gameplayMarkup(gameplayState(), [], new Set(['c1']), '', '', gameplayHelpers));
+  const many = zone(gameplayMarkup(drawn(), [], new Set(['c1', 'c2']), '', '', gameplayHelpers));
+  const other = drawn(); other.turn = 'friend';
+  const waiting = zone(gameplayMarkup(other, [], new Set(['c1']), '', '', gameplayHelpers));
+  for (const html of [before, many, waiting]) {
+    assert.match(html, /data-action="show"/);
+    assert.match(html, /aria-disabled="true"/);
+    assert.match(html, /title="[^"]+"/);
+  }
+});
+
+test('player pills render current, total and away bubbles', () => {
+  const state = gameplayState();
+  state.players[0].penalty = 0; state.players[1].presence = 'away'; state.players[1].total = 98;
+  state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
+  const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
+  const strip = html.match(/<section class="player-pills"[\s\S]*?<\/section>/)?.[0] || '';
+  assert.equal((strip.match(/data-player-seat="/g) || []).length, state.players.length);
+  assert.match(strip, /Current : 20/);
+  assert.match(strip, /Total : 98/);
+  assert.match(strip, /Player away/);
+  assert.match(strip, /<span class="timer-ring" data-timer="me"/);
+  assert.doesNotMatch(strip, /₹/);
+  const wrong = gameplayMarkup(state, [], new Set(), '', '', { ...gameplayHelpers, wrongDeclare: 'me' });
+  assert.match(wrong.match(/<section class="player-pills"[\s\S]*?<\/section>/)[0], /Wrong declare/);
+});
+
+test('opponent seats carry name plates and no invented dealer badge', () => {
+  const html = gameplayMarkup(gameplayState(), [], new Set(), '', '', gameplayHelpers);
+  assert.match(html, /<div data-player-seat="friend"[^>]*>[\s\S]*?<div class="seat-plate"><strong>&lt;Friend><\/strong><span class="seat-score" aria-label="[^"]*">5 Pts/);
+  assert.doesNotMatch(html, /dealer-badge/);
+});

@@ -31,6 +31,8 @@ const presenceClient = [...crypto.getRandomValues(new Uint8Array(16))].map(n => 
 let presenceSequence = 0;
 let handFilter = 'all', handFilterKey = '';
 let openGamePanel = null, declarationError = '', chatComposerMode = 'replies';
+// The table and round of your last rejected declaration, for the "Wrong declare" bubble.
+let wrongDeclare = '';
 const chatReplies = ['Hello everyone!', 'Good luck!', 'Nice hand!', 'Well played!', 'Thanks!', 'One moment, please.'];
 const chatEmojis = [['😀', 'Grinning face'], ['😄', 'Smiling face'], ['😂', 'Laughing with tears'], ['🙂', 'Slight smile'], ['👍', 'Thumbs up'], ['👏', 'Applause'], ['🎉', 'Celebration'], ['❤️', 'Heart']];
 let tutorialIndex = 0, lastDealRound = null;
@@ -287,9 +289,22 @@ function updateConnectionNotice() {
   retry.disabled = busy || polling;
   retry.textContent = polling ? 'Checking…' : 'Reconnect now';
 }
+// Small inline icons for the Figma table chrome (decorative; each button keeps its text label).
+const svgIcon = body => `<svg class="tool-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const toolIcon = {
+  home: svgIcon('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  refresh: svgIcon('<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/>'),
+  settings: svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  chat: svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="3"/>'),
+  view: svgIcon('<path d="M6 7l5 5-5 5M13 7l5 5-5 5"/>'),
+  standings: svgIcon('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>'),
+  info: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+  invite: svgIcon('<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>'),
+  learn: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
+};
 function roomChrome() {
-  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">Invite friends <span>↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
-  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>Home</button><button class="button secondary small" data-action="tutorial">Learn rummy</button><button class="button secondary small" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">Chat <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>View cards</button><button class="button secondary small" data-panel="standings">Standings</button><button class="button secondary small" data-panel="information">Table info</button><button class="button secondary small" data-panel="settings">Settings</button></nav>
+  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
+  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
 }
@@ -362,7 +377,7 @@ function renderRoom() {
   const handFocused = focused?.classList.contains('hand-scroll');
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(), { esc, number, card, seatAvatar, turnText, ranks });
+  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
   restoreSidebarChat(chatPosition);
   app.dataset.gameView = `${state.code}:${state.round}`;
   if (sameView && focusInApp) {
@@ -380,8 +395,15 @@ function updateClock() {
   updateTableClocks();
   if (!state) return;
   for (const clock of document.querySelectorAll('[data-declaration-clock]')) clock.textContent = `${remainingSeconds(state.deadline, clockOffset)}s left on your turn`;
-  const el = document.querySelector('#turn-clock'); if (!el || !state) return;
   const seconds = remainingSeconds(state.deadline, clockOffset);
+  // Player pills: only the current player's ring counts down.
+  for (const ring of document.querySelectorAll('[data-timer]')) {
+    const current = state.status === 'playing' && ring.dataset.timer === state.turn, text = current ? `${seconds}s` : '';
+    if (ring.textContent !== text) ring.textContent = text;
+    ring.style.setProperty('--progress', current ? String(Math.min(1, seconds / 60)) : '0');
+    ring.classList.toggle('urgent', current && seconds <= 15);
+  }
+  const el = document.querySelector('#turn-clock'); if (!el) return;
   el.textContent = `${seconds}s`; el.classList.toggle('urgent', seconds <= 15);
   const timing = document.querySelector('#hand-turn-timing');
   if (timing && !timing.hidden) {
@@ -669,7 +691,7 @@ async function action(actionName, extra = {}) {
     return true;
   } catch (e) {
     if (!e.status || e.status >= 500) setConnection('reconnecting');
-    if (actionName === 'declare' && e.status === 400) { declarationError = e.message; showGamePanel('declaration'); }
+    if (actionName === 'declare' && e.status === 400) { declarationError = e.message; wrongDeclare = `${state.code}:${state.round}`; renderRoom(); showGamePanel('declaration'); }
     toast(e.message, true); return false;
   }
   finally { busy = false; syncControls(); }
@@ -733,6 +755,11 @@ app.addEventListener('click', async event => {
       if (state.status === 'playing') toast('Leave after the round ends. You can drop to sit this round out.', true);
       else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
       break;
+    case 'refresh': if (!polling && !busy) poll(); break;
+    case 'show':
+      // SHOW HERE is inert until you can declare; tapping it then says why.
+      if (target.getAttribute('aria-disabled') === 'true') { toast(target.title, true); break; }
+      // falls through: the same declaration flow as the Declare button.
     case 'declare': {
       const cardId = [...selected][0];
       confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId); break;

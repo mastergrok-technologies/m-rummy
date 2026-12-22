@@ -467,7 +467,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     await page.locator('.gameplay-page img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('.seats .seat').count(), 5);
     assert.equal(await page.locator('.seat.active .seat-turn').innerText(), 'Playing now');
-    assert.match(await page.locator('[data-player-seat="other"] .seat-score').innerText(), /40 pts/);
+    assert.match(await page.locator('[data-player-seat="other"] .seat-score').innerText(), /40 Pts/);
     assert.match(await page.locator('.self-score').innerText(), /20 total penalty pts/);
     assert.equal(await page.locator('.hand-scroll [data-card]').count(), 13);
     assert.equal(await page.locator('.seats [data-card]').count(), 0);
@@ -1533,7 +1533,8 @@ test('new chat messages respect reading position and count peers with the same n
 
 test('sidebar chat keeps its draft selection and older history through an update',async t=>{
   const messages=Array.from({length:30},(_,i)=>({id:`sidebar-${i}`,playerId:'other',name:'Friend',text:`Sidebar history ${i}`,time:Date.now()+i}));
-  const {page,room,errors}=await fixture(t,undefined,false,{messages});
+  // The sidebar is visible on upright tablets; the landscape Figma table opens chat from its side button instead.
+  const {page,room,errors}=await fixture(t,{width:768,height:1024},false,{messages});
   await page.locator('#chat-input').fill('Keep selected words');
   await page.locator('#chat-input').evaluate(el=>el.setSelectionRange(5,13));
   await page.locator('#messages').evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'));});
@@ -1880,5 +1881,80 @@ for(const viewport of [{width:320,height:760},{width:390,height:844},{width:844,
     await page.locator('[data-home]').click();assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H1');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(requests.length,0);assert.deepEqual(errors,[]);
+  });
+}
+
+// Figma landscape table (frame 11:75402): SHOW HERE, player pills, header and side buttons.
+const figmaPlayers = () => [waitingPlayer('me', 'Me', { count: 13, total: 98 }), waitingPlayer('other', 'Friend', { count: 13, total: 50 }),
+  waitingPlayer('third', 'Away friend', { count: 13, total: 58, presence: 'away' }), waitingPlayer('fourth', 'Dropped friend', { count: 0, dropped: true, total: 66, penalty: 20 }),
+  waitingPlayer('fifth', 'Practice bot', { count: 13, bot: true, total: 74 }), waitingPlayer('sixth', 'LongPlayerNameWithNoSpaces', { count: 13, total: 82 })];
+
+test('show zone is inert until you can declare', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 1280, height: 720 });
+  const zone = page.locator('.show-zone[data-action="show"]');
+  assert.equal(await zone.getAttribute('aria-disabled'), 'true');
+  assert.match(await zone.getAttribute('title'), /Draw a card/);
+  // aria-disabled keeps it focusable and tappable (Playwright treats it as disabled, so force the tap); it explains instead of acting.
+  await zone.click({ force: true });
+  assert.match(await page.locator('#toast').innerText(), /Draw a card before you show/);
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  assert.match(await zone.getAttribute('title'), /Select one card/);
+  await zone.click({ force: true });
+  assert.equal(await page.locator('#confirm-dialog').evaluate(d => d.open), false);
+  assert.deepEqual(requests.map(r => r.action), ['draw']); assert.deepEqual(errors, []);
+});
+
+test('tapping SHOW HERE with a selected card after drawing sends declare', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 1280, height: 720 });
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  await page.locator('[data-card="drawn"]').click(cardTap);
+  const zone = page.locator('.show-zone[data-action="show"]');
+  assert.equal(await zone.getAttribute('aria-disabled'), null);
+  await zone.click(); await page.locator('#confirm-yes').click();
+  await page.locator('#game-dialog[open]').waitFor();
+  const declare = requests.find(r => r.action === 'declare');
+  assert.equal(declare.action, 'declare'); assert.equal(declare.cardId, 'drawn');
+  // The fixture rejects every declaration: your pill shows the bubble.
+  await page.locator('.player-pill[data-player-seat="me"] .pill-bubble').waitFor({ state: 'attached' });
+  assert.match(await page.locator('.player-pill[data-player-seat="me"] .pill-bubble').textContent(), /Wrong declare/);
+  assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
+  test(`Figma landscape table fits your turn with six players at ${width}x${height}`, async t => {
+    const { page, room, requests, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.hand-scroll', '.show-zone', '[data-action="discard"]', '[data-action="declare"]', '.player-pills', '.table-header-info', '[data-home]', '[data-action="refresh"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '[data-panel="hand"]']) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box && box.width > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1, `${selector} in view: ${JSON.stringify(box)}`);
+    }
+    // Every hand card's exposed edge is on screen and inside the hand row.
+    const hand = await page.locator('.hand-scroll').boundingBox();
+    for (const box of await page.locator('.hand-scroll [data-card]').evaluateAll(cards => cards.map(c => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y }; })))
+      assert.ok(box.x >= hand.x - 1 && box.x + 8 <= hand.x + hand.width + 1 && box.y >= 0, `card in hand row: ${JSON.stringify(box)}`);
+    // Play buttons never sit under the SHOW HERE zone or the decks.
+    const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const zone = await page.locator('.show-zone').boundingBox();
+    for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
+    assert.equal(await page.locator('.player-pills [data-player-seat]').count(), room.players.length);
+    assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3[\s\S]*10,000 pts/);
+    assert.doesNotMatch(await page.locator('#app').innerText(), /₹/);
+    assert.match(await page.locator('.player-pill[data-player-seat="third"] .pill-bubble').innerText(), /Player away/i);
+    assert.match(await page.locator('.player-pill[data-player-seat="fourth"]').innerText(), /Current : 20[\s\S]*Total : 66/);
+    assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
+    assert.equal(await page.locator('.timer-ring[data-timer="other"]').innerText(), '');
+    assert.match(await page.locator('[data-player-seat="other"] .seat-plate').innerText(), /Friend\s*50 Pts/);
+    assert.equal(await page.locator('.sidebar').evaluate(el => el.getBoundingClientRect().width <= 1), true);
+    // Side buttons reuse the existing chat and settings sheets; Refresh asks for a fresh snapshot.
+    await page.locator('.side-button[data-panel="chat"]').click();
+    assert.equal(await page.locator('#game-panel-title').innerText(), 'Table talk'); await close(page);
+    await page.locator('.side-button[data-panel="settings"]').click();
+    assert.equal(await page.locator('#game-panel-title').innerText(), 'Your display settings'); await close(page);
+    const polls = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/tables')).length);
+    await page.locator('[data-action="refresh"]').click();
+    await page.waitForFunction(count => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/tables')).length > count, polls);
+    assert.equal(requests.filter(r => r.action !== 'draw').length, 0); assert.deepEqual(errors, []);
   });
 }
