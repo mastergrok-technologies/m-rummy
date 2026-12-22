@@ -56,7 +56,7 @@ Friends seated at a table want to talk while they play instead of only typing, m
 
 - **Non-trickle ICE.** A peer waits for ICE gathering to complete (or 4s, whichever is first), then sends one complete SDP. Each pair costs one offer and one answer, with no per-candidate messages, which keeps within rate limits.
 - **Glare-free roles.** For each pair, the player with the lexicographically smaller id sends the offer. The other answers.
-- **Recovery.** If a connection is `failed` or not connected 15s after starting, the offerer retries once with a fresh offer (ICE restart). After that the seat shows "can't connect" and the player can rejoin.
+- **Recovery.** If a connection is `failed`, stays `disconnected` for 5s, or is not connected 15s after starting, the offerer retries once with a fresh offer (ICE restart). After that the seat shows "can't connect" and the player can rejoin.
 
 ### Server state (per room, outside the game `version`)
 
@@ -98,7 +98,7 @@ Friends seated at a table want to talk while they play instead of only typing, m
     // of username/credential; the server mints per-player credentials valid for credential_ttl seconds.
     'turn_urls' => [],
     'turn_secret' => '',
-    'credential_ttl' => 3600,
+    'credential_ttl' => 14400,
 ],
 ```
 
@@ -113,7 +113,7 @@ Friends seated at a table want to talk while they play instead of only typing, m
 - **`app.js`.**
   - Wires the controller in: it passes `voice`/`voiceAck` on every poll while in a call and feeds results back.
   - It renders controls through the pure renderer, and applies seat indicators by updating `data-voice` attributes in place, as presence badges do. This preserves hand and chat focus.
-  - It ends the call when you leave that table or sign out.
+  - It ends the call when you leave that table, sign out, or go Home / switch tables.
 - **`public/ui/voice.js` (new, pure).** Markup for the call bar, from explicit inputs: enabled, inCall, muted, connecting/failed counts, number of people talking and permission state. Escapes all values.
 - **UI.**
   - A **Join voice** button sits in the table heading row.
@@ -125,7 +125,7 @@ Friends seated at a table want to talk while they play instead of only typing, m
 ### Phone specifics
 
 - iOS needs `getUserMedia` and the first `audio.play()` inside the tap. Remote `<audio>` elements created later play because capture is active.
-- If the browser suspends audio when backgrounded, a `visibilitychange` back to visible resumes playback and the `AudioContext`. If the server meanwhile removed the member for missing polls, the controller rejoins automatically.
+- If the browser suspends audio when backgrounded, a `visibilitychange` back to visible resumes playback and the `AudioContext`. If the server meanwhile removed the member for missing polls, the controller rejoins automatically, first reopening the microphone if the phone ended its track (if that fails the call ends with "Tap Join voice to reconnect"). If it vanishes from the roster within 20s of being listed, or its own session changes, the same account joined voice on another device: the call ends here with "Voice moved to another device" and no automatic rejoin.
 - Bluetooth and headset routing is left to the OS.
 
 ## Testing

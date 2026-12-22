@@ -17,7 +17,7 @@ Limits:
 - One call at a time. Joining another table's call leaves the first.
 - Up to 6 people (one table). Only seated players can join; bots never do.
 - Audio may pause when an iPhone locks or the app goes to the background.
-- Going to **Home** or switching tables does **not** end the call. To hang up, return to that table and tap **Leave voice** (leaving the table, signing out or closing the page also ends it).
+- Going to **Home**, switching to another table, or opening or joining another table ends the call, as do leaving the table, signing out and closing the page.
 
 ## 2. Why you need a relay
 
@@ -39,10 +39,10 @@ Note: with this kind of login, the username and password are sent to each seated
 
 1. Install coturn on the VPS and enable it.
 2. In its configuration (usually `/etc/turnserver.conf`), set `use-auth-secret`, `static-auth-secret=` followed by a long random string, and `realm=` your domain.
-3. For `turns:` on port 443, also set `tls-listening-port=443` with a TLS certificate (`cert=` and `pkey=`). Nothing else on that server may be using port 443.
-4. Open the VPS firewall for UDP and TCP 3478, TCP 443, and coturn's relay ports (UDP 49152–65535 by default). Follow coturn's documentation to secure the server.
+3. Give your server a hostname: add a DNS A record pointing to the VPS's public IP, and use that hostname in `turn_urls`. Do this first: the TLS certificate in the next step is issued for this hostname.
+4. For `turns:` on port 443, also set `tls-listening-port=443` with a TLS certificate (`cert=` and `pkey=`) for that hostname. Nothing else on that server may be using port 443.
+5. Open the VPS firewall for UDP and TCP 3478, TCP 443, and coturn's relay ports (UDP 49152–65535 by default). Follow coturn's documentation to secure the server.
    If your VPS shows a private IP on its network interface (common on AWS, Google Cloud, Azure, Oracle and similar), set `external-ip=PUBLIC_IP/PRIVATE_IP` in the same configuration file. Without it, coturn advertises the private address and relaying fails.
-5. Give your server a hostname: add a DNS A record pointing to the VPS's public IP, and use that hostname in `turn_urls`.
 6. Restart coturn so the changes take effect (`sudo systemctl restart coturn`), then check `systemctl status coturn`. On some distributions you must also set `TURNSERVER_ENABLED=1` in `/etc/default/coturn`. If coturn can't bind port 443 or read the certificate files, check its log for permission errors.
 7. Use the **Mode 2** block below with the same secret.
 
@@ -84,13 +84,13 @@ Add **one** `'voice'` entry inside the existing `return [ ... ];`, keeping your 
     'ice_servers' => [['urls' => ['stun:stun.example.com:3478']]],
     'turn_urls' => ['turn:turn.example.com:3478', 'turns:turn.example.com:443?transport=tcp'],
     'turn_secret' => 'long-random-shared-secret',
-    'credential_ttl' => 3600,
+    'credential_ttl' => 14400,
 ],
 ```
 
 - Use the exact URLs your relay gives you. The `stun:` line helps direct calls connect; use your provider's STUN address (or your coturn server's), or delete that entry (in Mode 2, delete `'ice_servers'`).
 - At least one address must start with `turn:` or `turns:`. In Mode 2, `turn_secret` must not be empty.
-- `credential_ttl` is how long a temporary login lasts, in seconds (3600 = one hour). A player gets a new one each time they join voice, so raise it if your calls run longer.
+- `credential_ttl` is how long a temporary login lasts, in seconds (14400 = four hours, the default). A player gets a new one each time they join voice, so raise it if your calls run longer.
 
 ## 5. Deploy
 
@@ -110,6 +110,7 @@ Use phone A on Wi-Fi and phone B on **mobile data with Wi-Fi turned off**, signe
 - [ ] Mute on one phone: the other shows the 🔇 icon on that seat and hears nothing. Unmute again.
 - [ ] While one person talks, a ring appears around their avatar.
 - [ ] Lock one phone for a minute, then unlock and return to the game: audio comes back. If not, tap **Leave voice**, then **Join voice**.
+- [ ] Tap **Home**: the call ends for you and the other phone's count drops.
 - [ ] One player leaves the table (between rounds): their voice stops and the call count drops.
 - [ ] Repeat joining and talking with one desktop browser.
 
@@ -146,8 +147,9 @@ If someone tapped "Don't allow", they can change it, then reload the page and jo
 | Call shows "1 can't connect", or nobody can be heard | Check the relay URLs, username/password or secret, and that the provider account is active with data allowance left. Some networks block UDP: include a `turns:` URL on port 443 with `?transport=tcp`. Then both players tap **Leave voice** and **Join voice**. |
 | Works on Wi-Fi but not on mobile data | The relay is not working: check the line above. |
 | One-way audio | Check the silent player isn't muted, has the right microphone selected and that the listener's volume and headset/Bluetooth output are correct. Then both leave and rejoin. |
-| iPhone audio stops in the background or when locked | Expected on some phones. Return to the game; if audio doesn't resume, leave and rejoin. |
-| Mode 2 calls fail after about an hour | The temporary login expired. Leave and rejoin, or raise `credential_ttl`. Also check the VPS clock is correct. |
+| iPhone audio stops in the background or when locked | Expected on some phones. Return to the game; the app reopens the microphone and rejoins by itself. If it can't, it shows "Tap Join voice to reconnect". |
+| "Voice moved to another device" | The same account joined voice on another phone or browser. Only one device per account can be in a call. |
+| Mode 2 calls fail after about four hours | The temporary login expired. Leave and rejoin, or raise `credential_ttl`. Also check the VPS clock is correct. |
 
 ## 10. How it works (for developers)
 
