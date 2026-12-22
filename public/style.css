@@ -323,6 +323,23 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
 .board-toolbar .button { flex: none; min-height: 40px; padding: 6px 14px; font-size: 14px; }
 .chat-unread-count { min-width: 20px; padding: 1px 6px; border-radius: 99px; font-size: 11px; font-weight: 800; background: var(--ui-accent); color: var(--ui-on-accent); }
 
+/* Table voice chat: one slim row under the toolbar, and a small mic glyph on each seat in the call. */
+.voice-slot { display: flex; align-items: center; min-width: 0; min-height: 0; }
+.voice-slot[hidden] { display: none; }
+.voice-bar { display: flex; align-items: center; gap: 8px; min-width: 0; max-height: 40px; }
+.voice-slot .button.small { flex: none; min-height: 32px; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
+.voice-bar [data-voice="mute"][aria-pressed="true"] { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
+.voice-count, .voice-warning { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--night-muted); }
+.voice-warning { color: var(--ui-accent); font-weight: 700; }
+.waiting-seat[data-voice] { position: relative; }
+[data-player-seat][data-voice]::after {
+  content: "🎙" / ""; position: absolute; top: 2px; left: 2px; display: grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--night-raised); box-shadow: 0 0 0 1px var(--night-line); font-size: 10px; line-height: 1; pointer-events: none;
+}
+.waiting-seat[data-voice]::after { left: auto; top: 8px; right: 8px; }
+[data-player-seat][data-voice="muted"]::after { content: "🔇" / ""; }
+[data-player-seat][data-voice="talking"] :is(.avatar, .waiting-avatar) { box-shadow: 0 0 0 2px var(--night-bg), 0 0 0 5px var(--ui-accent); }
+
 /* Connection problems: a calm, full-width notice that never moves the hand. */
 .connection-notice {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 24px;
@@ -2198,3 +2215,10 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 /* SHOW HERE: a drop target while a card is dragged over it, and quiet while an action is pending. */
 html #app.gameplay-page .show-zone.drop-target { border-color: #ffd54a; background: #ffd54a3d; box-shadow: 0 0 0 3px #ffd54a80; outline: 2px dashed #ffd54a; outline-offset: 2px; }
 html #app.gameplay-page .show-zone:disabled { opacity: .6; cursor: default; animation: none; }
+/* Phone voice bar: the call row stays one slim line. Upright phones keep it under the toolbar;
+   sideways phones fold it into the top row beside the heading so the hand keeps its height. */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .voice-bar { gap: 6px; }
+  .voice-slot .button.small { min-height: 30px; padding: 3px 10px; }
+  #app.room-page > .voice-slot { margin-block: -4px; }
+}

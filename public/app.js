@@ -17,10 +17,13 @@ import { accountFormMarkup, accountValidation } from './ui/account.js';
 import { joinedTablesMarkup, tablePickerMarkup } from './ui/tables.js';
 import { tutorialTopicsMarkup, tutorialPracticeMarkup } from './ui/tutorial.js';
 import { tutorialSteps } from './tutorial.js';
+import { voiceBarMarkup, seatVoiceState } from './ui/voice.js';
+import { createVoice } from './voice.js';
 import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState } from './board-state.js';
 const app = document.querySelector('#app');
 const suits = { S: '♠', H: '♥', D: '♦', C: '♣', J: '✦' };
 const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+let voice = null, voiceMe = '';
 let session, state, busy = false, polling = false, failures = 0, mode = 'create', groups = [], selected = new Set(), chatDraft = '', clockOffset = 0;
 let confirmIntent = null, inviteEpoch = 0;
 let lastCode = '', confirmAction, cardDrag = null, cardDragEndedAt = -Infinity;
@@ -122,8 +125,10 @@ function accept(next) {
   setAccount(next.account || null);
   selected = new Set([...selected].filter(id => next.hand.some(c => c.id === id)));
   groups = reconcileGroups(groups, next.hand);
+  voiceMe = String(next.me ?? '');
   if (changed) renderRoom();
   updateClock(); renderTableSwitcher(); syncControls(); if (changed) renderGamePanel();
+  syncVoice();
 }
 function landing() {
   if (account) {
@@ -328,7 +333,7 @@ const toolIcon = {
 };
 function roomChrome() {
   return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div><div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
-  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>
+  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav><div id="voice-slot" class="voice-slot"></div>
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
 }
@@ -390,7 +395,7 @@ function renderWaitingRoom() {
   else if (focused?.id === 'messages') document.querySelector('#messages').focus({preventScroll:true});
   else if (focusKey) [...app.querySelectorAll('[data-remove], [data-action]')].find(el => (el.dataset.remove || el.dataset.action) === focusKey && !el.disabled)?.focus();
   if (chatPosition?.code === state.code && ['messages','chat-input'].includes(focused?.id)) window.scrollTo(0,pageY);
-  renderTableSwitcher(); syncControls(true);
+  renderTableSwitcher(); syncControls(true); syncVoice();
 }
 function renderRoom() {
   if (state.status === 'lobby') { renderWaitingRoom(); return; }
@@ -413,7 +418,7 @@ function renderRoom() {
   }
   const hand = document.querySelector('.hand-scroll'); if (hand) hand.scrollLeft = handScroll;
   if (cardDrag?.mode === 'drag') { document.querySelector('#player-hand-panel')?.classList.add('dragging'); app.querySelector(`.hand-scroll [data-card="${CSS.escape(cardDrag.cardId)}"]`)?.classList.add('drag-source'); }
-  renderTableSwitcher(); updateClock(); syncControls(true);
+  renderTableSwitcher(); updateClock(); syncControls(true); syncVoice();
   // Restore the page position only after the table switcher has its height back.
   if (sameView && focusInApp) window.scrollTo(0, pageY);
 }
@@ -725,6 +730,7 @@ async function action(actionName, extra = {}) {
       toast(result.valid && state.hand.length === 13 ? 'Your 13 cards form a valid declaration.' : 'Grouped your hand. After drawing, select a final discard to declare.');
     } else if (result.left) {
       const departed = state.code; state = null;
+      if (voice?.snapshot().code === departed) voice.leave();
       tableUi.delete(departed); chatAttention.delete(departed); tables = tables.filter(t => t.code !== departed); tablePicker();
     }
     else { if (['discard', 'declare'].includes(actionName)) selected.clear(); accept(result); if (actionName === 'chat') { markChatRead(); syncChatIndicators(); } saveGroups(); }
@@ -736,12 +742,51 @@ async function action(actionName, extra = {}) {
   }
   finally { busy = false; syncControls(); }
 }
+const voiceErrors = { 'mic-denied': 'Microphone access is off. Allow it in your browser settings to talk.', 'mic-unavailable': 'No microphone found on this device.' };
+/** Call bar for the shown table, plus in-place seat indicators. Safe to call at any time. */
+function syncVoice() {
+  if (!voice || !state) return;
+  const snap = voice.snapshot(), here = snap.code === state.code, live = here && snap.inCall;
+  const slot = document.querySelector('#voice-slot');
+  if (slot) {
+    const markup = voiceBarMarkup({ enabled: state.voiceEnabled === true, inCall: live, joining: here && snap.joining, muted: snap.muted,
+      members: snap.members.size, talking: snap.talking.size, failed: snap.failed.size }, esc);
+    if (slot.dataset.markup !== markup) {
+      const focused = slot.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
+      slot.innerHTML = markup; slot.dataset.markup = markup; slot.hidden = !markup;
+      if (focused) (slot.querySelector(`[data-voice="${CSS.escape(focused)}"]`) || slot.querySelector('[data-voice]'))?.focus({ preventScroll: true });
+    }
+  }
+  // My own call has the freshest roster; otherwise the room view shows who is talking already.
+  const roster = Array.isArray(state.voice) ? state.voice : [];
+  const memberIds = live ? snap.members : roster.map(m => String(m.id));
+  const mutedIds = live ? snap.mutedIds : roster.filter(m => m.muted).map(m => String(m.id));
+  const talking = live ? snap.talking : [];
+  for (const seat of document.querySelectorAll('[data-player-seat]')) {
+    const value = seatVoiceState(memberIds, mutedIds, talking, seat.dataset.playerSeat);
+    if (value) { if (seat.dataset.voice !== value) seat.dataset.voice = value; } else seat.removeAttribute('data-voice');
+  }
+}
+function voiceCommand(kind) {
+  if (!voice || !state) return;
+  // join() must start inside the tap so phones allow the microphone and audio playback.
+  if (kind === 'join') voice.join(state.code).catch(e => {
+    if (e?.message === 'voice-busy') return;
+    toast(voiceErrors[e?.message] || (e?.status && e.message) || "Couldn't join voice. Try again.", true);
+  });
+  else if (kind === 'mute') voice.setMuted(!voice.snapshot().muted);
+  else if (kind === 'leave') voice.leave();
+}
 async function poll() {
   if ((!account && !state && !tables.length) || polling || busy) return;
   polling = true; const code = state?.code, epoch = tableEpoch;
   if (connection !== 'connected') setConnection('syncing');
+  // Voice signalling rides this poll only; the payload is fed back only when this URL asked for it.
+  const voiceParams = voice?.pollParams() || '';
   try {
-    const result = await request(`/api/tables${code ? `?code=${encodeURIComponent(code)}` : ''}`);
+    const query = `${code ? `&code=${encodeURIComponent(code)}` : ''}${voiceParams}`;
+    const result = await request(`/api/tables${query ? `?${query.slice(1)}` : ''}`);
+    if (voiceParams) voice.accept(result.voice ?? null);
     if (busy || epoch !== tableEpoch || code !== state?.code) return;
     failures = 0; acceptTableList(result);
     if (result.active) accept(result.active);
@@ -760,6 +805,7 @@ app.addEventListener('click', async event => {
   const target = event.target.closest('button'); if (!target || target.disabled) return;
   if (target.id === 'connection-retry') { if (!busy && !polling && connection !== 'connected') poll(); return; }
   if (target.dataset.panel) { showGamePanel(target.dataset.panel); return; }
+  if (target.dataset.voice) { voiceCommand(target.dataset.voice); return; }
   if (target.dataset.authMode) { changeAuthMode(target.dataset.authMode); return; }
   if (target.dataset.passwordToggle) {
     const input = document.getElementById(target.dataset.passwordToggle), visible = input.type === 'password';
@@ -1178,6 +1224,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
     if (busy || authBusy) return;
     tableEpoch++; busy = true; target.disabled = true;
     try {
+      await voice?.leave();
       session = await request('/api/logout', { logout: true });
       document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';
@@ -1355,6 +1402,7 @@ async function boot() {
   app.setAttribute('aria-busy', 'true');
   try {
     session = await request('/api/session');
+    voice ||= createVoice({ request, csrf: () => session?.csrf || '', onChange: syncVoice, myId: () => voiceMe });
     setAccount(session.account || null);
     await restoreTables();
     setConnection('connected');

@@ -2383,3 +2383,120 @@ test('unchecking Full screen during play leaves full screen', async t => {
   assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
   assert.deepEqual(errors, []);
 });
+// Voice chat: one Chrome with fake media; each page is a seated player. The route mocks share an
+// in-memory relay that mirrors server/voice.php (roster, queued signals acknowledged by voiceAck).
+const voiceShot = async (page, name) => {
+  if (!process.env.UI_SCREENSHOT_DIR) return;
+  await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
+  await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
+};
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [] } = {}) {
+  const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
+  t.after(() => browser.close());
+  const code = 'ABCDEF123456';
+  const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
+  const players = ids.map(id => ({ id, name: id[0].toUpperCase() + id.slice(1), total: 0, turns: 0, count: 13 }));
+  const base = { code, version: 1, round: 1, status: 'playing', phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
+    indicator: { id: 'wild', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 70, topDiscard: { id: 'discard', rank: 6, suit: 'S' }, messages: [], activity: [], history: [],
+    account: { name: 'Me', points: 10000 }, voiceEnabled: true };
+  const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0 };
+  const members = () => [...relay.members.values()].map(m => ({ id: m.id, muted: m.muted, joinedAt: m.joinedAt }));
+  const view = me => ({ ...structuredClone(base), me, voice: members(), serverTime: Date.now() });
+  const requests = [];
+  async function seat(me, init) {
+    const context = await browser.newContext({ viewport });
+    await context.addInitScript(() => localStorage.setItem('voiceDebug', '1'));
+    if (init) await context.addInitScript(init);
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.route('http://rummy.test/**', async route => {
+      const url = new URL(route.request().url()), path = url.pathname;
+      if (path === '/api/session') return route.fulfill({ json: { csrf: 'test', room: code, rooms: [code], tableLimit: 3, account: base.account } });
+      if (path === '/api/tables') {
+        const payload = { tables: [{ code, version: 1, round: 1, status: 'playing', phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length }],
+          active: view(me), tableLimit: 3, serverTime: Date.now() };
+        if (url.searchParams.has('voice')) {
+          const ack = Number(url.searchParams.get('voiceAck')) || 0;
+          relay.signals = relay.signals.filter(s => s.to !== me || s.seq > ack);
+          payload.voice = { code: url.searchParams.get('voice').toUpperCase(), members: members(), signals: relay.signals.filter(s => s.to === me).map(({ seq, from, kind, sdp }) => ({ seq, from, kind, sdp })) };
+        }
+        return route.fulfill({ json: payload });
+      }
+      if (path === '/api/action') {
+        const input = route.request().postDataJSON(); requests.push({ from: me, ...input });
+        if (input.action !== 'voice') return route.fulfill({ json: view(me) });
+        if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: { iceServers: [] } }); }
+        if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
+        if (input.op === 'mute' && relay.members.has(me)) relay.members.get(me).muted = !!input.muted;
+        if (input.op === 'signal') relay.signals.push({ seq: ++relay.seq, from: me, to: input.to, kind: input.kind, sdp: input.sdp });
+        return route.fulfill({ json: { ok: true } });
+      }
+      try {
+        const file = path === '/' ? 'index.html' : path.slice(1);
+        const contentType = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.png') ? 'image/png' : file.endsWith('.woff2') ? 'font/woff2' : 'text/html';
+        return route.fulfill({ body: await readFile(resolve('public', file)), contentType });
+      } catch { return route.fulfill({ status: 404 }); }
+    });
+    await page.goto('http://rummy.test/');
+    await page.locator('#connection').waitFor();
+    return { page, errors };
+  }
+  return { seat, relay, requests };
+}
+
+test('two players join voice, connect and see each other\'s mute state', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await a.page.getByRole('button', { name: /Join voice/ }).click();
+  await b.page.getByRole('button', { name: /Join voice/ }).click();
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await b.page.locator('[data-player-seat="alice"][data-voice]').waitFor();
+  await a.page.locator('[data-voice="mute"]').click();
+  assert.equal(await a.page.locator('[data-voice="mute"]').getAttribute('aria-pressed'), 'true');
+  await b.page.locator('[data-player-seat="alice"][data-voice="muted"]').waitFor();
+  await a.page.locator('[data-voice="leave"]').click();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  await b.page.waitForFunction(() => !document.querySelector('[data-player-seat="alice"]').hasAttribute('data-voice'));
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('denied microphone shows a toast and sends no voice join', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice', () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) } });
+  });
+  await a.page.getByRole('button', { name: /Join voice/ }).click();
+  await a.page.locator('#toast.error', { hasText: 'Microphone access is off' }).waitFor();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  assert.equal(table.requests.filter(r => r.action === 'voice' && r.op === 'join').length, 0);
+  assert.deepEqual(a.errors, []);
+});
+
+for (const viewport of [{ width: 360, height: 740 }, { width: 844, height: 390 }]) {
+  test(`voice bar fits phones at ${viewport.width}x${viewport.height}`, async t => {
+    const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob', muted: true }, { id: 'carol' }] });
+    const a = await table.seat('alice'), { page } = a;
+    // Others' call state shows from the room roster before you join.
+    await page.locator('[data-player-seat="bob"][data-voice="muted"]').waitFor();
+    await page.locator('[data-player-seat="carol"][data-voice="in"]').waitFor();
+    await page.getByRole('button', { name: /Join voice/ }).click();
+    await page.locator('.voice-bar').waitFor();
+    await page.locator('.voice-count', { hasText: '3 in call' }).waitFor();
+    const bar = await page.locator('.voice-bar').boundingBox();
+    assert.ok(bar.height <= 40, `voice bar is ${bar.height}px high`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // The one-screen table absorbs the call row: no vertical scroll either.
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    assert.ok(height <= viewport.height, `page is ${height}px tall`);
+    for (const name of ['discard', 'declare']) {
+      const box = await page.locator(`[data-action="${name}"]`).evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, bottom: r.bottom, right: r.right }; });
+      assert.ok(box.top >= 0 && box.left >= 0 && box.bottom <= viewport.height && box.right <= viewport.width, `${name} is outside the viewport: ${JSON.stringify(box)}`);
+    }
+    await voiceShot(page, `voice-${viewport.width}x${viewport.height}`);
+    assert.deepEqual(a.errors, []);
+  });
+}
