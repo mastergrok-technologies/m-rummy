@@ -1,0 +1,342 @@
+/**
+ * Table voice chat: an audio-only WebRTC full mesh (at most 5 peers) signalled over the
+ * app's existing /api/tables poll. This is the only stateful voice module; app.js feeds it
+ * poll payloads and renders its snapshot() through the pure ui/voice.js renderers.
+ */
+import { shouldOffer } from './ui/voice.js';
+
+const ICE_WAIT_MS = 4000; // non-trickle: send the SDP once gathering completes or this elapses
+const CONNECT_TIMEOUT_MS = 15000; // offerer restarts once if not connected by then
+const SPEAK_INTERVAL_MS = 200;
+const SPEAK_THRESHOLD = 0.02; // RMS of the float time-domain signal
+const SPEAK_HOLD_MS = 600; // keeps the ring steady between syllables
+const JOIN_GRACE_MS = 4000; // ignore stale poll payloads that were in flight while joining
+const REJOIN_GAP_MS = 5000;
+
+const warn = (...args) => { try { console.warn('[voice]', ...args); } catch { /* no console */ } };
+const guard = fn => { try { fn(); } catch (e) { warn(e); } };
+const upper = value => String(value ?? '').toUpperCase();
+const fingerprint = sdp => ((/^a=fingerprint:(.+)$/m.exec(sdp || '') || [])[1] || '').trim();
+const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+/** Waits for ICE gathering to finish (or ICE_WAIT_MS) so one complete SDP can be sent. */
+function gathered(pc) {
+  return new Promise(resolve => {
+    let timer = 0;
+    const done = () => { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+    function check() { if (pc.iceGatheringState === 'complete' && /a=candidate/.test(pc.localDescription?.sdp || '')) done(); }
+    pc.addEventListener('icegatheringstatechange', check);
+    timer = setTimeout(done, ICE_WAIT_MS);
+    check();
+  });
+}
+
+/**
+ * @param {{request: (path: string, body?: object) => Promise<any>, csrf?: () => string,
+ *   onChange?: (snapshot: object) => void, myId: string | (() => string)}} options
+ */
+export function createVoice({ request, csrf = () => '', onChange = () => {}, myId }) {
+  const me = () => String(typeof myId === 'function' ? myId() : myId);
+  let code = null, inCall = false, joining = false, muted = false, ack = 0, gen = 0;
+  let iceServers = [], stream = null, ctx = null, localMeter = null, speakTimer = 0;
+  let joinedAt = 0, rejoining = false, lastRejoin = 0;
+  let members = new Set(), mutedIds = new Set(), talking = new Set(), failed = new Set();
+  let chains = new Map();
+  const peers = new Map(); // id -> {pc, offerer, restarted, timer, audio, meter}
+
+  const snapshot = () => ({ code, inCall, joining, muted, members: new Set(members), mutedIds: new Set(mutedIds), talking: new Set(talking), failed: new Set(failed) });
+  const emit = () => { try { onChange(snapshot()); } catch (e) { warn('onChange', e); } };
+  const post = body => request('/api/action', { code, action: 'voice', ...body });
+
+  /** Serializes work per peer so offers/answers for one peer never interleave. */
+  function run(id, fn) {
+    const g = gen;
+    const next = (chains.get(id) || Promise.resolve()).then(() => (g === gen ? fn() : undefined)).catch(e => warn('peer', id, e));
+    chains.set(id, next);
+    return next;
+  }
+
+  function audioRoot() {
+    let root = document.getElementById('voice-audio');
+    if (!root) { root = document.createElement('div'); root.id = 'voice-audio'; root.hidden = true; document.body.appendChild(root); }
+    return root;
+  }
+
+  function meter(source) {
+    if (!ctx) return null;
+    try {
+      const node = ctx.createMediaStreamSource(source), analyser = ctx.createAnalyser();
+      analyser.fftSize = 512; node.connect(analyser);
+      return { node, analyser, buf: new Float32Array(analyser.fftSize), loudAt: 0 };
+    } catch (e) { warn('meter', e); return null; }
+  }
+  const unmeter = m => { try { m?.node.disconnect(); } catch { /* already gone */ } };
+
+  function speakTick() {
+    guard(() => {
+      const now = Date.now(), next = new Set();
+      const check = (id, m, silent) => {
+        if (!m || silent) return;
+        m.analyser.getFloatTimeDomainData(m.buf);
+        let sum = 0; for (const v of m.buf) sum += v * v;
+        if (Math.sqrt(sum / m.buf.length) > SPEAK_THRESHOLD) m.loudAt = now;
+        if (now - m.loudAt < SPEAK_HOLD_MS) next.add(id);
+      };
+      check(me(), localMeter, muted);
+      for (const [id, p] of peers) check(id, p.meter, mutedIds.has(id));
+      if (!sameSet(next, talking)) { talking = next; emit(); }
+    });
+  }
+
+  function closePeer(id) {
+    const p = peers.get(id);
+    if (!p) return;
+    peers.delete(id); clearTimeout(p.timer); unmeter(p.meter); talking.delete(id);
+    try { p.pc.ontrack = null; p.pc.onconnectionstatechange = null; p.pc.close(); } catch { /* closed */ }
+    if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+  }
+
+  function markFailed(id) { if (!failed.has(id)) { failed.add(id); emit(); } }
+
+  function recover(id, p) {
+    if (peers.get(id) !== p) return;
+    clearTimeout(p.timer);
+    if (p.restarted) { markFailed(id); return; }
+    p.restarted = true;
+    run(id, () => sendOffer(id, p, true));
+  }
+
+  function armTimer(id, p) {
+    clearTimeout(p.timer);
+    p.timer = setTimeout(() => guard(() => {
+      if (peers.get(id) === p && p.pc.connectionState !== 'connected') recover(id, p);
+    }), CONNECT_TIMEOUT_MS);
+  }
+
+  function newPeer(id, offerer) {
+    closePeer(id);
+    const pc = new RTCPeerConnection({ iceServers });
+    const p = { pc, offerer, restarted: false, timer: 0, audio: null, meter: null };
+    peers.set(id, p);
+    for (const track of stream?.getAudioTracks() ?? []) pc.addTrack(track, stream);
+    pc.ontrack = event => guard(() => {
+      if (peers.get(id) !== p) return;
+      const remote = event.streams[0] || new MediaStream([event.track]);
+      if (p.audio?.srcObject === remote) return;
+      if (!p.audio) {
+        p.audio = document.createElement('audio');
+        p.audio.autoplay = true; p.audio.playsInline = true; p.audio.setAttribute('playsinline', '');
+        p.audio.dataset.peer = id; audioRoot().appendChild(p.audio);
+      }
+      p.audio.srcObject = remote;
+      p.audio.play?.()?.catch?.(() => {});
+      unmeter(p.meter); p.meter = meter(remote);
+    });
+    pc.onconnectionstatechange = () => guard(() => {
+      if (peers.get(id) !== p) return;
+      const state = pc.connectionState;
+      if (state === 'connected') { clearTimeout(p.timer); failed.delete(id); }
+      else if (state === 'failed') { if (p.offerer) recover(id, p); else failed.add(id); }
+      emit();
+    });
+    if (offerer) armTimer(id, p);
+    return p;
+  }
+
+  async function sendOffer(id, p, restart) {
+    const g = gen;
+    if (restart) {
+      if (p.pc.signalingState === 'stable' && p.pc.remoteDescription) { p.pc.restartIce(); armTimer(id, p); }
+      else { p = newPeer(id, true); p.restarted = true; } // never answered: start over
+    }
+    await p.pc.setLocalDescription(await p.pc.createOffer());
+    await gathered(p.pc);
+    if (g !== gen || peers.get(id) !== p) return;
+    await post({ op: 'signal', to: id, kind: 'offer', sdp: p.pc.localDescription.sdp });
+  }
+
+  async function handleSignal(s) {
+    const id = String(s.from), g = gen;
+    if (s.kind === 'offer') {
+      let p = peers.get(id);
+      // Same certificate means an ICE restart of the live connection; anything else is a fresh peer.
+      const inPlace = p && p.pc.signalingState === 'stable' && p.pc.remoteDescription
+        && fingerprint(p.pc.remoteDescription.sdp) === fingerprint(s.sdp);
+      if (!inPlace) p = newPeer(id, false);
+      try { await p.pc.setRemoteDescription({ type: 'offer', sdp: s.sdp }); }
+      catch (e) {
+        if (!inPlace || g !== gen) throw e;
+        p = newPeer(id, false); await p.pc.setRemoteDescription({ type: 'offer', sdp: s.sdp });
+      }
+      await p.pc.setLocalDescription(await p.pc.createAnswer());
+      await gathered(p.pc);
+      if (g !== gen || peers.get(id) !== p) return;
+      if (failed.delete(id)) emit();
+      await post({ op: 'signal', to: id, kind: 'answer', sdp: p.pc.localDescription.sdp });
+    } else if (s.kind === 'answer') {
+      const p = peers.get(id);
+      if (!p || p.pc.signalingState !== 'have-local-offer') return;
+      try { await p.pc.setRemoteDescription({ type: 'answer', sdp: s.sdp }); }
+      catch (e) {
+        // The answerer rebuilt its connection (e.g. reloaded): offer afresh on a new one.
+        warn('answer rejected, re-offering', id, e);
+        if (g !== gen || peers.get(id) !== p) return;
+        const fresh = newPeer(id, true); fresh.restarted = p.restarted;
+        return sendOffer(id, fresh, false);
+      }
+      if (failed.delete(id)) emit();
+    }
+  }
+
+  function closePeers() { for (const id of [...peers.keys()]) closePeer(id); chains = new Map(); }
+
+  /** Drops all call state locally. Invalidates in-flight async work through `gen`. */
+  function teardown() {
+    gen++;
+    closePeers();
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream = null; unmeter(localMeter); localMeter = null;
+    clearInterval(speakTimer); speakTimer = 0;
+    code = null; inCall = false; joining = false; rejoining = false; muted = false;
+    members = new Set(); mutedIds = new Set(); talking = new Set(); failed = new Set();
+  }
+
+  /** The server pruned us (e.g. the phone slept past 25s): join again once, keeping the mic. */
+  function rejoin() {
+    if (rejoining || Date.now() - lastRejoin < REJOIN_GAP_MS) return;
+    rejoining = true; lastRejoin = Date.now();
+    const g = gen;
+    post({ op: 'join' }).then(result => {
+      if (g !== gen) return;
+      if (Array.isArray(result?.iceServers)) iceServers = result.iceServers;
+      closePeers(); members = new Set([me()]); mutedIds = new Set(muted ? [me()] : []); failed = new Set();
+      joinedAt = Date.now();
+      if (muted) post({ op: 'mute', muted: true }).catch(e => warn('mute after rejoin', e));
+      emit();
+    }, e => {
+      if (g !== gen) return;
+      warn('rejoin', e);
+      if (e?.status >= 400 && e.status < 500 && e.status !== 429) { teardown(); emit(); }
+    }).finally(() => { if (g === gen) rejoining = false; });
+  }
+
+  function accept(voice) {
+    guard(() => {
+      if (!inCall || !code) return;
+      const list = Array.isArray(voice?.members) ? voice.members : [];
+      const ids = new Set(list.map(m => String(m.id)));
+      if (Date.now() - joinedAt < JOIN_GRACE_MS && !ids.has(me())) return; // stale, sent before join
+      if (!voice) { teardown(); emit(); return; } // no longer seated: the server dropped us
+      if (upper(voice.code) !== code) return;
+      if (!ids.has(me())) { rejoin(); return; }
+      if (rejoining) return;
+      members = ids;
+      mutedIds = new Set(list.filter(m => m.muted).map(m => String(m.id)));
+      const signals = (Array.isArray(voice.signals) ? voice.signals : [])
+        .filter(s => Number(s.seq) > ack).sort((a, b) => Number(a.seq) - Number(b.seq));
+      for (const s of signals) {
+        ack = Math.max(ack, Number(s.seq));
+        if (ids.has(String(s.from))) run(String(s.from), () => handleSignal(s));
+      }
+      for (const id of [...peers.keys()]) if (!ids.has(id)) closePeer(id);
+      for (const id of [...failed]) if (!ids.has(id)) failed.delete(id);
+      for (const id of ids) {
+        if (id === me() || peers.has(id) || !shouldOffer(me(), id)) continue;
+        run(id, () => (peers.has(id) || !members.has(id) ? undefined : sendOffer(id, newPeer(id, true), false)));
+      }
+      emit();
+    });
+  }
+
+  async function leave() {
+    const left = code, active = inCall || joining;
+    teardown(); emit();
+    if (!left || !active) return;
+    try { await request('/api/action', { code: left, action: 'voice', op: 'leave' }); } catch (e) { warn('leave', e); }
+  }
+
+  async function join(next) {
+    next = upper(next);
+    if (joining) { if (code === next) return; throw new Error('voice-busy'); }
+    if (inCall && code === next) return;
+    if (inCall) leave(); // the server also drops us from the old call on join
+    const g = ++gen;
+    joining = true; code = next; muted = false; ack = 0;
+    // Everything audio-related must start inside the tap for iOS.
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!ctx && Context) { try { ctx = new Context(); } catch (e) { warn('AudioContext', e); } }
+    ctx?.resume?.()?.catch?.(() => {});
+    audioRoot();
+    emit();
+    const fail = () => { if (g === gen) { joining = false; code = null; emit(); } };
+    let media;
+    try {
+      media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch (e) {
+      fail();
+      throw new Error(['NotAllowedError', 'SecurityError'].includes(e?.name) ? 'mic-denied' : 'mic-unavailable');
+    }
+    const drop = () => { for (const track of media.getTracks()) track.stop(); };
+    if (g !== gen) { drop(); return; } // left while the prompt was open
+    let result;
+    try { result = await request('/api/action', { code: next, action: 'voice', op: 'join' }); }
+    catch (e) { drop(); fail(); throw e; }
+    if (g !== gen) { // left while the join was in flight
+      drop();
+      request('/api/action', { code: next, action: 'voice', op: 'leave' }).catch(e => warn('leave', e));
+      return;
+    }
+    stream = media;
+    iceServers = Array.isArray(result?.iceServers) ? result.iceServers : [];
+    inCall = true; joining = false; joinedAt = Date.now();
+    members = new Set([me()]); mutedIds = new Set(); failed = new Set(); talking = new Set();
+    localMeter = meter(stream);
+    if (ctx) speakTimer = setInterval(speakTick, SPEAK_INTERVAL_MS);
+    emit();
+  }
+
+  async function setMuted(value) {
+    muted = Boolean(value);
+    for (const track of stream?.getAudioTracks() ?? []) track.enabled = !muted;
+    if (muted) { mutedIds.add(me()); talking.delete(me()); } else mutedIds.delete(me());
+    emit();
+    if (!inCall) return;
+    try { await post({ op: 'mute', muted }); } catch (e) { warn('mute', e); }
+  }
+
+  const pollParams = () => (inCall && code ? `&voice=${encodeURIComponent(code)}&voiceAck=${ack}` : '');
+
+  const onPageHide = () => guard(() => {
+    if (!inCall && !joining) return;
+    const left = code;
+    teardown(); emit();
+    fetch('/api/action', {
+      method: 'POST', keepalive: true, credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() || '' },
+      body: JSON.stringify({ code: left, action: 'voice', op: 'leave' }),
+    }).catch(() => {});
+  });
+  const onVisibility = () => guard(() => {
+    if (document.visibilityState !== 'visible' || !inCall) return;
+    ctx?.resume?.()?.catch?.(() => {});
+    for (const p of peers.values()) if (p.audio?.paused) p.audio.play?.()?.catch?.(() => {});
+  });
+  addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibility);
+
+  let debug = false;
+  try { debug = localStorage.getItem('voiceDebug') === '1'; } catch { /* storage disabled */ }
+  if (debug) globalThis.__voicePeers = () => Object.fromEntries([...peers].map(([id, p]) => [id, p.pc.connectionState]));
+
+  function destroy() {
+    removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVisibility);
+    const done = leave();
+    try { ctx?.close?.(); } catch { /* closed */ }
+    ctx = null;
+    if (debug) delete globalThis.__voicePeers;
+    return done;
+  }
+
+  return { join, leave, setMuted, pollParams, accept, snapshot, destroy };
+}
