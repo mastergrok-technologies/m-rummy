@@ -94,6 +94,8 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   const created = await request(a, 'create', { name: 'Sunil', password: 'friends' }); assert.equal(created.status, 200);
   const code = created.body.code;
   assert.equal(created.body.players.find(p => p.id === a.id).avatar, 2);
+  const voiceOff = await request(a, 'action', { code, action: 'voice', op: 'join' });
+  assert.equal(voiceOff.status, 400); assert.equal(voiceOff.body.error, 'Voice chat is not set up on this server.');
   const joinedTables = await request(a, `tables?code=${code}`);
   assert.equal(joinedTables.status, 200); assert.equal(joinedTables.body.active.code, code);
   assert.equal(joinedTables.body.tables[0].code, code); assert.equal(joinedTables.body.tableLimit, 3);
@@ -246,4 +248,110 @@ test('Account settings routes preserve identity and store private idempotent fee
   assert.equal((await call('login',{username:'original_name',password:'test-password-long'})).status,400);
   assert.equal((await call('login',{username:'updated_name',password:'test-password-long'})).status,200);
   assert.deepEqual((await call(`feedback?id=${input.id}`)).body,saved.body);
+});
+
+// A server with relay settings forced on, plus three registered players seated at one table.
+async function voiceTable(t) {
+  const data = await mkdtemp(join(tmpdir(), 'mr-voice-http-'));
+  const port = await availablePort(), base = `http://127.0.0.1:${port}`;
+  const php = spawn(process.env.PHP_BIN || 'php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'public/router.php'], { env: { ...process.env, RUMMY_DEV: '1', RUMMY_TEST_DATA_DIR: data, RUMMY_TEST_VOICE: '1' }, stdio: ['ignore', 'ignore', 'ignore'] });
+  t.after(async () => { if (php.exitCode === null) { php.kill(); await new Promise(r => php.once('exit', r)); } await rm(data, { recursive: true, force: true }); });
+  for (let i = 0; i < 80; i++) { try { const ready = await fetch(base); await ready.text(); break; } catch { await delay(50); } }
+  async function request(user, route, input) {
+    const response = await fetch(`${base}/api/${route}`, { method: input === undefined ? 'GET' : 'POST', headers: { Cookie: user.cookie || '', ...(input === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': user.csrf, Origin: base }) }, body: input === undefined ? undefined : JSON.stringify(input) });
+    if (response.headers.get('set-cookie')) user.cookie = response.headers.get('set-cookie').split(';')[0];
+    const body = await response.json(); if (body.csrf) user.csrf = body.csrf;
+    return { status: response.status, body };
+  }
+  const players = [];
+  for (const username of ['voice_a', 'voice_b', 'voice_c']) {
+    const user = {}; await request(user, 'session');
+    const registered = await request(user, 'register', { username, name: username, password: 'password-for-test-only' });
+    assert.equal(registered.status, 200, registered.body.error); user.id = registered.body.id; players.push(user);
+  }
+  const [a, b, c] = players;
+  const created = await request(a, 'create', { password: '' }); assert.equal(created.status, 200, created.body.error);
+  const code = created.body.code;
+  for (const user of [b, c]) assert.equal((await request(user, 'join', { code, password: '' })).status, 200);
+  const voice = (user, op, extra = {}, table = code) => request(user, 'action', { code: table, action: 'voice', op, ...extra });
+  const poll = (user, ack = 0) => request(user, `tables?code=${code}&voice=${code}&voiceAck=${ack}`);
+  return { request, voice, poll, a, b, c, code };
+}
+
+test('voice signaling delivers offers only to the addressee and survives until acked', async t => {
+  const { request, voice, poll, a, b, c, code } = await voiceTable(t);
+  const before = (await request(a, `room?code=${code}`)).body;
+  assert.equal(before.voiceEnabled, true); assert.deepEqual(before.voice, []);
+  for (const user of [a, b, c]) {
+    const joined = await voice(user, 'join'); assert.equal(joined.status, 200, joined.body.error);
+    assert.ok(joined.body.iceServers.some(server => [server.urls].flat().some(url => url.startsWith('turn:'))));
+  }
+  const sdp = 'v=0\r\n' + 'a'.repeat(8995);
+  const sent = await voice(a, 'signal', { to: b.id, kind: 'offer', sdp });
+  assert.equal(sent.status, 200, sent.body.error); assert.deepEqual(sent.body, { ok: true });
+
+  const other = await poll(c);
+  assert.equal(other.body.voice.code, code); assert.deepEqual(other.body.voice.signals, []);
+  const first = await poll(b), second = await poll(b);
+  assert.equal(first.body.voice.signals.length, 1); assert.deepEqual(second.body.voice.signals, first.body.voice.signals);
+  const [signal] = first.body.voice.signals;
+  assert.deepEqual(signal, { seq: signal.seq, from: a.id, kind: 'offer', sdp });
+  assert.deepEqual((await poll(b, signal.seq)).body.voice.signals, []);
+  assert.deepEqual((await poll(b)).body.voice.signals, []);
+  assert.deepEqual(first.body.voice.members.map(m => m.id).sort(), [a.id, b.id, c.id].sort());
+  assert.equal(first.body.active.voice.length, 3);
+
+  assert.deepEqual((await voice(c, 'mute', { muted: true })).body, { ok: true });
+  assert.equal((await poll(a)).body.voice.members.find(m => m.id === c.id).muted, true);
+  assert.deepEqual((await voice(c, 'leave')).body, { ok: true });
+  assert.equal((await voice(a, 'signal', { to: c.id, kind: 'offer', sdp })).status, 400);
+  const after = (await request(a, `room?code=${code}`)).body;
+  assert.equal(after.version, before.version);
+  assert.deepEqual(after.voice.map(m => m.id).sort(), [a.id, b.id].sort());
+
+  // Wrong-typed values are rejected cleanly, and only actions get the larger body.
+  for (const [op, extra] of [['mute', { muted: 'yes' }], ['signal', { to: 5, kind: 'offer', sdp }], ['signal', { to: b.id, kind: 1, sdp }], ['signal', { to: b.id, kind: 'offer', sdp: ['v=0'] }], ['shout', {}]]) {
+    assert.equal((await voice(a, op, extra)).status, 400, `${op} ${Object.keys(extra)}`);
+  }
+  for (const query of ['voice=bad', 'voice=', `voice=${code}&voiceAck=-1`, `voice=${code}&voiceAck=abc`]) {
+    assert.equal((await request(a, `tables?${query}`)).status, 400, query);
+  }
+  assert.equal((await request(a, 'join', { code, password: '', padding: 'a'.repeat(9000) })).status, 413);
+  assert.equal((await voice(a, 'signal', { to: b.id, kind: 'offer', sdp: 'v=0' + 'a'.repeat(17000) })).status, 413);
+  const outsider = {}; await request(outsider, 'session');
+  assert.equal((await poll(outsider)).body.voice, null);
+
+  // Joining voice at another table leaves the first one.
+  const next = (await request(a, 'create', { password: '' })).body.code;
+  assert.equal((await voice(a, 'join', {}, next)).status, 200);
+  assert.deepEqual((await request(b, `room?code=${code}`)).body.voice.map(m => m.id), [b.id]);
+});
+
+test('voice ice refresh returns relay settings to call members only', async t => {
+  const { request, voice, a, c, code } = await voiceTable(t);
+  const before = (await request(a, `room?code=${code}`)).body;
+  const joined = await voice(a, 'join'); assert.equal(joined.status, 200, joined.body.error);
+  const fresh = await voice(a, 'ice');
+  assert.equal(fresh.status, 200, fresh.body.error);
+  // Static relay settings (the test server's mode) have no expiry to report.
+  assert.deepEqual(fresh.body, { iceServers: joined.body.iceServers });
+  const outsider = await voice(c, 'ice');
+  assert.equal(outsider.status, 400); assert.equal(outsider.body.error, 'That player is not in voice.');
+  const after = (await request(a, `room?code=${code}`)).body;
+  assert.equal(after.version, before.version);
+  assert.deepEqual(after.voice.map(m => m.id), [a.id]);
+});
+
+test('voice actions keep the table version so a pending discard still succeeds', async t => {
+  const { request, voice, a, b, code } = await voiceTable(t);
+  const lobby = (await request(a, `room?code=${code}`)).body;
+  const started = await request(a, 'action', { code, action: 'start', version: lobby.version });
+  assert.equal(started.status, 200, started.body.error);
+  for (const user of [a, b]) assert.equal((await voice(user, 'join')).status, 200);
+  assert.equal((await voice(a, 'mute', { muted: true })).status, 200);
+  const drawn = await request(a, 'action', { code, action: 'draw', source: 'stock', version: started.body.version });
+  assert.equal(drawn.status, 200, drawn.body.error);
+  assert.equal((await voice(b, 'mute', { muted: true })).status, 200);
+  const discarded = await request(a, 'action', { code, action: 'discard', cardId: drawn.body.hand.at(-1).id, version: drawn.body.version });
+  assert.equal(discarded.status, 200, discarded.body.error);
 });

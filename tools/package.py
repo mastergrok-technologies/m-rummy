@@ -15,4 +15,5 @@ with ZipFile(target, 'w', ZIP_DEFLATED) as archive:
     archive.write(root / 'docs' / 'HOSTINGER.md', 'HOSTINGER.md')
     archive.write(root / 'docs' / 'PROFILES.md', 'PROFILES.md')
     archive.write(root / 'docs' / 'GITHUB_ACTIONS.md', 'GITHUB_ACTIONS.md')
+    archive.write(root / 'docs' / 'VOICE_CHAT.md', 'VOICE_CHAT.md')
 print(target)

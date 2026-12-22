@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/rules.php';
+require_once __DIR__ . '/voice.php';
 const RUMMY_TURN_MS = 60000;
 function rummy_now(): int { return (int) floor(microtime(true) * 1000); }
 function rummy_require(bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); }
@@ -139,6 +140,7 @@ function rummy_drop(array &$room, string $id): void {
 function rummy_leave(array &$room, string $id): void {
     rummy_require($room['status'] !== 'playing', 'You can leave after the round ends. Drop to sit this round out.');
     $i = rummy_find($room, $id); rummy_require($i !== null, 'You are not seated here.');
+    rummy_voice_remove($room, $id);
     $p = array_splice($room['players'], $i, 1)[0];
     if ($room['host'] === $id) {
         $humans = array_values(array_filter($room['players'], fn($p) => !$p['bot']));

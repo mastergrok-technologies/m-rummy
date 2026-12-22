@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountFormMarkup } from '../public/ui/account.js';
 import { joinedTablesMarkup, tablePickerMarkup } from '../public/ui/tables.js';
+import { shouldOffer, seatVoiceState, voiceBarMarkup } from '../public/ui/voice.js';
 
 const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
@@ -510,4 +511,41 @@ test('opponent seats carry name plates and no invented dealer badge', () => {
   const html = gameplayMarkup(gameplayState(), [], new Set(), '', '', gameplayHelpers);
   assert.match(html, /<div data-player-seat="friend"[^>]*>[\s\S]*?<div class="seat-plate"><strong>&lt;Friend><\/strong><span class="seat-score" aria-label="[^"]*">5 Pts/);
   assert.doesNotMatch(html, /dealer-badge/);
+});
+
+test('voice bar renders join, in-call and failure states without unescaped input', () => {
+  assert.equal(voiceBarMarkup({ enabled: false }, esc), '');
+  const join = voiceBarMarkup({ enabled: true, inCall: false, joining: false }, esc);
+  assert.match(join, /data-voice="join"/);
+  assert.match(join, /Join voice/);
+  const joining = voiceBarMarkup({ enabled: true, inCall: false, joining: true }, esc);
+  assert.match(joining, /disabled/);
+  assert.match(joining, /Connecting…/);
+  const inCall = voiceBarMarkup({ enabled: true, inCall: true, muted: true, members: 3, talking: 1, failed: 1 }, esc);
+  assert.match(inCall, /aria-pressed="true"/);
+  assert.match(inCall, /Unmute/);
+  assert.match(inCall, /3 in call · 1 talking/);
+  assert.match(inCall, /1 can't connect/);
+  assert.match(inCall, /data-voice="leave"/);
+  const hostile = voiceBarMarkup({ enabled: true, inCall: true, members: '<img src=x>', talking: 0, failed: 0 }, esc);
+  assert.doesNotMatch(hostile, /<img/);
+  assert.doesNotMatch(hostile, /voice-warning/);
+});
+
+test('voice bar keeps Mute and Leave when voice is switched off mid-call', () => {
+  const inCall = voiceBarMarkup({ enabled: false, inCall: true, muted: false, members: 2, talking: 0, failed: 0 }, esc);
+  assert.match(inCall, /data-voice="mute"/);
+  assert.match(inCall, /data-voice="leave"/);
+  assert.match(inCall, /2 in call/);
+  assert.equal(voiceBarMarkup({ enabled: false, inCall: false, joining: false }, esc), '');
+  assert.equal(voiceBarMarkup({ enabled: false, inCall: false, joining: true }, esc), '');
+});
+
+test('offer role and seat voice state are deterministic', () => {
+  assert.equal(shouldOffer('a', 'b'), true);
+  assert.equal(shouldOffer('b', 'a'), false);
+  assert.equal(seatVoiceState(['x'], ['x'], ['x'], 'x'), 'muted');
+  assert.equal(seatVoiceState(new Set(['x']), new Set(), new Set(['x']), 'x'), 'talking');
+  assert.equal(seatVoiceState(['x'], [], [], 'x'), 'in');
+  assert.equal(seatVoiceState(['x'], [], [], 'y'), '');
 });

@@ -18,6 +18,7 @@ jobs:
           php-version: '8.3'
           coverage: none
       - run: npm run check
+      - run: npm test
       - run: npm run package
       - run: python3 tools/build-release.py
       - uses: actions/upload-artifact@v4

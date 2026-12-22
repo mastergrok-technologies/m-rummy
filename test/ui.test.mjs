@@ -2383,3 +2383,407 @@ test('unchecking Full screen during play leaves full screen', async t => {
   assert.deepEqual(await screenCalls(page), [...requested, 'unlock', 'exit']);
   assert.deepEqual(errors, []);
 });
+// Voice chat: one Chrome with fake media; each page is a seated player. The route mocks share an
+// in-memory relay that mirrors server/voice.php (roster, queued signals acknowledged by voiceAck).
+const voiceShot = async (page, name) => {
+  if (!process.env.UI_SCREENSHOT_DIR) return;
+  await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
+  await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
+};
+async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0, iceTtl } = {}) {
+  const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
+  t.after(() => browser.close());
+  const code = 'ABCDEF123456', codes = second ? [code, 'BBBBBB123456'] : [code];
+  const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
+  const players = ids.map(id => ({ id, name: id[0].toUpperCase() + id.slice(1), total: 0, turns: 0, count: 13 }));
+  const base = { code, version: 1, round: 1, status, phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
+    indicator: { id: 'wild', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 70, topDiscard: { id: 'discard', rank: 6, suit: 'S' }, messages: [], activity: [], history: [],
+    account: { name: 'Me', points: 10000 }, voiceEnabled: true };
+  const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0, busy: busySignals };
+  const members = () => [...relay.members.values()].map(m => ({ id: m.id, muted: m.muted, joinedAt: m.joinedAt }));
+  // Only the first table has a call; a second table (when asked for) is the same game, call-free.
+  const view = (me, at = code) => ({ ...structuredClone(base), code: at, me, voice: at === code ? members() : [], serverTime: Date.now() });
+  const requests = [];
+  async function seat(me, init) {
+    const context = await browser.newContext({ viewport });
+    await context.addInitScript(() => localStorage.setItem('voiceDebug', '1'));
+    if (init) await context.addInitScript(init);
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.route('http://rummy.test/**', async route => {
+      const url = new URL(route.request().url()), path = url.pathname;
+      if (path === '/api/session') return route.fulfill({ json: { csrf: 'test', room: code, rooms: codes, tableLimit: 3, account: base.account } });
+      if (path === '/api/logout') { requests.push({ from: me, action: 'logout' }); return route.fulfill({ json: { csrf: 'signed-out', account: null } }); }
+      if (path === '/api/profile') return route.fulfill({ json: { ...base.account, id: me, username: me, avatar: null, wins: 0, roundsPlayed: 0, history: [], historyTotal: 0, historyAllTotal: 0, historyFilter: 'all', historyOffset: 0 } });
+      if (path === '/api/tables') {
+        const at = (url.searchParams.get('code') || code).toUpperCase();
+        const payload = { tables: codes.map(c => ({ code: c, version: 1, round: 1, status, phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length })),
+          active: codes.includes(at) ? view(me, at) : null, tableLimit: 3, serverTime: Date.now() };
+        if (url.searchParams.has('voice')) {
+          const ack = Number(url.searchParams.get('voiceAck')) || 0;
+          relay.signals = relay.signals.filter(s => s.to !== me || s.seq > ack);
+          payload.voice = { code: url.searchParams.get('voice').toUpperCase(), members: members(), signals: relay.signals.filter(s => s.to === me).map(({ seq, from, kind, sdp }) => ({ seq, from, kind, sdp })) };
+        }
+        return route.fulfill({ json: payload });
+      }
+      if (path === '/api/action') {
+        const input = route.request().postDataJSON();
+        // A slow relay answers a voice leave late, so a later request can be seen overtaking it.
+        if (input.action === 'voice' && input.op === 'leave' && slowLeave) await new Promise(done => setTimeout(done, 400));
+        requests.push({ from: me, ...input });
+        // Like the server, leaving the table also drops you from its call.
+        if (input.action === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); return route.fulfill({ json: { left: true } }); }
+        if (input.action !== 'voice') return route.fulfill({ json: view(me, input.code) });
+        // Shared-secret relays report how long their credentials last; static ones report nothing.
+        const ice = { iceServers: [], ...(iceTtl ? { iceTtl } : {}) };
+        if (input.op === 'join') { relay.members.set(me, { id: me, muted: false, joinedAt: Date.now() }); return route.fulfill({ json: ice }); }
+        if (input.op === 'ice') return route.fulfill({ json: ice });
+        if (input.op === 'leave') { relay.members.delete(me); relay.signals = relay.signals.filter(s => s.to !== me && s.from !== me); }
+        if (input.op === 'mute' && relay.members.has(me)) relay.members.get(me).muted = !!input.muted;
+        // Like the server's queue caps, a full relay refuses a signal instead of dropping old ones.
+        if (input.op === 'signal' && relay.busy > 0) { relay.busy--; return route.fulfill({ status: 400, json: { error: 'Voice is busy. Try again in a moment.' } }); }
+        if (input.op === 'signal') relay.signals.push({ seq: ++relay.seq, from: me, to: input.to, kind: input.kind, sdp: input.sdp });
+        return route.fulfill({ json: { ok: true } });
+      }
+      try {
+        const file = path === '/' ? 'index.html' : path.slice(1);
+        const contentType = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.png') ? 'image/png' : file.endsWith('.woff2') ? 'font/woff2' : 'text/html';
+        return route.fulfill({ body: await readFile(resolve('public', file)), contentType });
+      } catch { return route.fulfill({ status: 404 }); }
+    });
+    await page.goto('http://rummy.test/');
+    await page.locator('#connection').waitFor();
+    return { page, errors };
+  }
+  return { seat, relay, requests, base };
+}
+
+test('two players join voice, connect and see each other\'s mute state', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await a.page.getByRole('button', { name: /Join voice/ }).click();
+  await b.page.getByRole('button', { name: /Join voice/ }).click();
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await b.page.locator('[data-player-seat="alice"][data-voice]').waitFor();
+  assert.equal(table.requests.filter(r => r.op === 'ice').length, 0, 'static relay settings are never refreshed');
+  // The bar's buttons survive talking-count updates (fake audio beeps) and mute toggles.
+  const muteButton = await a.page.evaluateHandle(() => document.querySelector('[data-voice="mute"]'));
+  const leaveButton = await b.page.evaluateHandle(() => document.querySelector('[data-voice="leave"]'));
+  const counts = await b.page.evaluate(() => new Promise(done => {
+    const seen = new Set(), count = document.querySelector('.voice-count');
+    const watch = new MutationObserver(() => seen.add(count.textContent)); watch.observe(count, { childList: true, characterData: true, subtree: true });
+    setTimeout(() => { watch.disconnect(); done([...seen]); }, 1500);
+  }));
+  await a.page.locator('[data-voice="mute"]').click();
+  assert.equal(await a.page.locator('[data-voice="mute"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await a.page.locator('[data-voice="mute"]').textContent(), 'Unmute');
+  await b.page.locator('[data-player-seat="alice"][data-voice="muted"]').waitFor();
+  await a.page.locator('[data-voice="mute"]').click();
+  await b.page.waitForFunction(() => document.querySelector('[data-player-seat="alice"]').dataset.voice !== 'muted');
+  assert.equal(await muteButton.evaluate(el => el.isConnected), true);
+  assert.equal(await leaveButton.evaluate(el => el.isConnected), true, `bar rebuilt while counts went ${JSON.stringify(counts)}`);
+  await a.page.locator('[data-voice="mute"]').click();
+  await b.page.locator('[data-player-seat="alice"][data-voice="muted"]').waitFor();
+  await a.page.locator('[data-voice="leave"]').click();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  await b.page.waitForFunction(() => !document.querySelector('[data-player-seat="alice"]').hasAttribute('data-voice'));
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('denied microphone shows a toast and sends no voice join', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice', () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) } });
+  });
+  await a.page.getByRole('button', { name: /Join voice/ }).click();
+  await a.page.locator('#toast.error', { hasText: 'Microphone access is off' }).waitFor();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  assert.equal(table.requests.filter(r => r.action === 'voice' && r.op === 'join').length, 0);
+  assert.deepEqual(a.errors, []);
+});
+
+// Everything the call controls must stay clear of on the Figma table, upright and sideways.
+const voiceObstacles = ['.table-header-info', '#table-switcher .table-tab', '#table-switcher .add-table', '.board-toolbar .button', '.room-heading .button',
+  '.room-heading .leave-button', '.site-header .profile-button', '#rules-button', '.seat', '.deck-area .card-back', '.open-pile', '.show-zone', '.hand-scroll',
+  '.hand-tools .text-button', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.player-pills'];
+/** Problems with the call controls' placement: off screen, under 44px, or overlapping another control or the table. */
+const voiceFit = page => page.evaluate(obstacles => {
+  const problems = [], box = el => el.getBoundingClientRect();
+  const shown = el => { const r = box(el); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const controls = [...document.querySelectorAll('[data-voice]:not([data-player-seat])')].filter(shown);
+  if (!controls.length) problems.push('no voice controls are shown');
+  for (const control of controls) {
+    const r = box(control), name = control.dataset.voice;
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} is off screen: ${JSON.stringify(r)}`);
+    if (r.width < 44 || r.height < 44) problems.push(`${name} is a ${r.width}x${r.height} target`);
+    for (const selector of obstacles) for (const other of document.querySelectorAll(selector)) {
+      if (!shown(other) || other.contains(control)) continue;
+      const o = box(other);
+      if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) problems.push(`${name} ${JSON.stringify([r.left, r.top, r.right, r.bottom].map(Math.round))} overlaps ${selector} ${JSON.stringify([o.left, o.top, o.right, o.bottom].map(Math.round))}`);
+    }
+  }
+  const root = document.documentElement;
+  if (root.scrollWidth > innerWidth) problems.push(`page is ${root.scrollWidth}px wide`);
+  if (root.scrollHeight > innerHeight) problems.push(`page is ${root.scrollHeight}px tall`);
+  return problems;
+}, voiceObstacles);
+
+test('voice buttons keep 44px touch targets on upright tablets', async t => {
+  const viewport = { width: 820, height: 1180 };
+  const table = await voiceTable(t, { ids: ['alice', 'bob'], viewport, roster: [] });
+  const { page, errors } = await table.seat('alice');
+  const join = page.getByRole('button', { name: 'Join voice' });
+  await join.waitFor();
+  assert.ok((await join.boundingBox()).height >= 44, 'Join voice is under 44px');
+  await join.click();
+  await page.getByRole('button', { name: 'Mute', exact: true }).waitFor();
+  for (const name of ['Mute', 'Leave voice']) {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    assert.ok(box.height >= 44, `${name} is ${box.height}px high`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 667, height: 375 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
+  test(`voice bar fits phones at ${viewport.width}x${viewport.height}`, async t => {
+    const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob', muted: true }, { id: 'carol' }] });
+    const a = await table.seat('alice'), { page } = a;
+    // Others' call state shows from the room roster before you join.
+    await page.locator('[data-player-seat="bob"][data-voice="muted"]').waitFor();
+    await page.locator('[data-player-seat="carol"][data-voice="in"]').waitFor();
+    const join = page.getByRole('button', { name: 'Join voice' });
+    await join.waitFor();
+    assert.deepEqual(await voiceFit(page), [], 'Join voice');
+    await voiceShot(page, `voice-join-${viewport.width}x${viewport.height}`);
+    await join.click();
+    await page.locator('.voice-bar').waitFor();
+    // The call's state stays available: visible text or a badge plus the same text for assistive tech.
+    await page.locator('.voice-count', { hasText: '3 in call' }).waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'Mute', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Leave voice' }).waitFor();
+    assert.deepEqual(await voiceFit(page), [], 'in a call');
+    await page.getByRole('button', { name: 'Mute', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Unmute' }).getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await voiceFit(page), [], 'muted');
+    // Muted reads at a glance: the pressed Mute is filled with the accent colour, even under the pointer.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-voice="mute"]')).backgroundColor === 'rgb(242, 163, 27)', null, { timeout: 2000 });
+    await voiceShot(page, `voice-${viewport.width}x${viewport.height}`);
+    assert.deepEqual(a.errors, []);
+  });
+}
+
+test('Join voice is not the tap that takes the table full screen', async t => {
+  const table = await voiceTable(t, { viewport: { width: 390, height: 844 } });
+  const a = await table.seat('alice', screenStub), { page } = a;
+  await joinVoice(page);
+  assert.deepEqual(await screenCalls(page), [], 'the microphone prompt is not raced by full screen');
+  await page.locator('[data-action="sort"]').click();
+  await page.waitForFunction(() => window.screenCalls.includes('fullscreen'));
+  assert.deepEqual(a.errors, []);
+});
+
+for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+  test(`a talking seat shows its ring on the Figma table at ${viewport.width}x${viewport.height}`, async t => {
+    const table = await voiceTable(t, { ids: ['alice', 'bob', 'carol'], viewport, roster: [{ id: 'bob' }, { id: 'carol' }] });
+    const a = await table.seat('alice'), { page } = a;
+    await page.locator('[data-player-seat="carol"].seat[data-voice="in"]').waitFor();
+    // Set the states and read the styles in one task, so a poll cannot repaint in between.
+    const look = await page.evaluate(() => {
+      const seat = id => document.querySelector(`.seat[data-player-seat="${id}"]`);
+      const ring = el => { const s = getComputedStyle(el.querySelector('.avatar')); return { outline: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`, shadow: s.boxShadow }; };
+      const bob = seat('bob'), carol = seat('carol');
+      bob.dataset.voice = 'in'; carol.dataset.voice = 'talking';
+      const silent = ring(bob), talking = ring(carol);
+      bob.classList.add('active'); carol.classList.add('active');
+      const activeSilent = ring(bob), activeTalking = ring(carol);
+      return { silent, talking, activeSilent, activeTalking };
+    });
+    assert.notEqual(look.talking.outline, look.silent.outline, `talking ring: ${JSON.stringify(look)}`);
+    // Talking and the gold turn ring compose: the turn's box-shadow stays and the talking outline is added.
+    assert.equal(look.activeTalking.shadow, look.activeSilent.shadow);
+    assert.notEqual(look.activeTalking.outline, look.activeSilent.outline);
+    assert.deepEqual(a.errors, []);
+  });
+}
+
+const voiceLeaves = (table, who) => table.requests.filter(r => r.from === who && r.action === 'voice' && r.op === 'leave').length;
+async function until(check, message) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise(done => setTimeout(done, 50));
+  assert.ok(check(), message);
+}
+async function joinVoice(page) {
+  await page.getByRole('button', { name: /Join voice/ }).click();
+  await page.locator('.voice-bar').waitFor();
+}
+
+test('going Home or switching tables ends your voice call', async t => {
+  const table = await voiceTable(t, { second: true });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(b.page); await joinVoice(a.page);
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await a.page.locator('[data-home]').click();
+  await a.page.locator('.home-page').waitFor();
+  await until(() => voiceLeaves(table, 'alice') === 1, 'Home sends one voice leave');
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  await a.page.locator('[data-switch-table="ABCDEF123456"]').first().click();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await joinVoice(a.page);
+  await b.page.locator('.voice-count', { hasText: '2 in call' }).waitFor();
+  await a.page.locator('[data-switch-table="BBBBBB123456"]').click();
+  await a.page.waitForURL('**/?room=BBBBBB123456');
+  await until(() => voiceLeaves(table, 'alice') === 2, 'switching tables sends a voice leave');
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await b.page.locator('.voice-count', { hasText: '1 in call' }).waitFor();
+  assert.equal(table.relay.members.has('alice'), false);
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('leaving the table or signing out ends your voice call', async t => {
+  const table = await voiceTable(t, { status: 'lobby', slowLeave: true });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await a.page.locator('[data-action="leave"]').click(); await a.page.locator('#confirm-yes').click();
+  // The server drops you from the call as you leave the table; a voice leave after that would only fail.
+  await until(() => table.requests.some(r => r.from === 'alice' && r.action === 'leave'), 'Leave table is sent');
+  await a.page.waitForFunction(() => !document.querySelector('.voice-bar'));
+  await new Promise(done => setTimeout(done, 700)); // longer than the slow relay's 400ms
+  assert.equal(voiceLeaves(table, 'alice'), 0, 'no voice leave after the table leave');
+  await b.page.locator('#profile-button').click();
+  await b.page.locator('#sign-out').click();
+  await until(() => voiceLeaves(table, 'bob') === 1, 'Sign out sends a voice leave');
+  await b.page.locator('#toast', { hasText: 'Signed out' }).waitFor();
+  // The voice leave finishes before the logout request, so it is still sent with this session.
+  const order = table.requests.filter(r => r.from === 'bob' && (r.action === 'logout' || r.op === 'leave')).map(r => r.action === 'logout' ? 'logout' : 'voice leave');
+  assert.deepEqual(order, ['voice leave', 'logout']);
+  assert.equal(table.relay.members.size, 0);
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('voice ends quietly when this account joins the call on another device', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice');
+  await joinVoice(a.page);
+  await a.page.waitForTimeout(4500); // past the join grace, with polls listing alice
+  // Another device joined voice at another table: the server removed this one.
+  table.relay.members.delete('alice');
+  await a.page.locator('#toast', { hasText: 'Voice moved to another device' }).waitFor();
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  // Another device joined this same table's call: our session changed under us.
+  await joinVoice(a.page);
+  await a.page.waitForTimeout(4500);
+  table.relay.members.get('alice').joinedAt += 1;
+  await a.page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await a.page.waitForTimeout(2000);
+  assert.equal(table.requests.filter(r => r.op === 'join').length, 2, 'no automatic rejoin fights the other device');
+  assert.equal(voiceLeaves(table, 'alice'), 0, 'no leave that would drop the other device');
+  assert.deepEqual(a.errors, []);
+});
+
+test('voice reopens an ended microphone, or ends the call with a reconnect hint', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice', () => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__mic = { calls: 0, stream: null, deny: false };
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      window.__mic.calls++;
+      if (window.__mic.deny) throw new DOMException('Busy', 'NotReadableError');
+      return (window.__mic.stream = await original(constraints));
+    };
+  });
+  const { page } = a;
+  await joinVoice(page);
+  const endTrack = () => page.evaluate(() => window.__mic.stream.getAudioTracks()[0].dispatchEvent(new Event('ended')));
+  await endTrack();
+  await page.waitForFunction(() => window.__mic.calls === 2);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.voice-bar').count(), 1, 'the call continues on the reopened microphone');
+  await page.evaluate(() => { window.__mic.deny = true; });
+  await endTrack();
+  await page.locator('#toast', { hasText: 'Tap Join voice to reconnect' }).waitFor();
+  await page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await until(() => voiceLeaves(table, 'alice') === 1, 'a lost microphone also leaves the call on the server');
+  assert.deepEqual(a.errors, []);
+});
+
+test('voice rejoins after a phone-lock prune instead of reporting a move', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), { page } = a;
+  await joinVoice(page);
+  await page.waitForTimeout(4500); // past the join grace, with polls listing alice
+  const setHidden = hidden => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await setHidden(true);
+  await page.waitForTimeout(1500);
+  // The phone slept past the server's 25 s: it pruned alice. The page wakes to find itself gone.
+  table.relay.members.delete('alice');
+  await setHidden(false);
+  await until(() => table.requests.filter(r => r.from === 'alice' && r.op === 'join').length === 2, 'the controller rejoins by itself');
+  await until(() => table.relay.members.has('alice'), 'alice is back in the call');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('#toast', { hasText: 'Voice moved to another device' }).count(), 0);
+  assert.equal(await page.locator('.voice-bar').count(), 1);
+  assert.deepEqual(a.errors, []);
+});
+
+test('keyboard focus stays on the call controls when a move re-renders the table', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), { page } = a;
+  // A move bumps the table version; the next poll rebuilds the whole room, call bar included.
+  const move = async () => {
+    await page.evaluate(() => { document.querySelector('#voice-slot').dataset.stale = '1'; });
+    table.base.version++;
+    await page.waitForFunction(() => !document.querySelector('#voice-slot[data-stale]'), null, { timeout: 5000 });
+  };
+  const focused = () => page.evaluate(() => document.activeElement?.dataset.voice || document.activeElement?.id || document.activeElement?.tagName);
+  await page.locator('[data-voice="join"]').focus();
+  await move();
+  assert.equal(await focused(), 'join', 'Join voice keeps focus');
+  await joinVoice(page);
+  for (const control of ['mute', 'leave']) {
+    await page.locator(`[data-voice="${control}"]`).focus();
+    await move();
+    assert.equal(await focused(), control, `${control} keeps focus`);
+  }
+  assert.deepEqual(a.errors, []);
+});
+
+test('a signal refused by a full voice queue is retried quietly and the call still connects', async t => {
+  const table = await voiceTable(t, { busySignals: 1 });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await until(() => table.relay.busy === 0, 'the first signal is refused');
+  // Retried within seconds, well before the 15 s connect timeout would have noticed.
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 12000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 12000 });
+  const offers = table.requests.filter(r => r.op === 'signal' && r.kind === 'offer');
+  assert.ok(offers.length >= 2, 'the refused offer was sent again');
+  for (const { page } of [a, b]) {
+    assert.equal(await page.locator('#toast.show').count(), 0, 'no error toast');
+    assert.equal(await page.locator('.voice-warning').count(), 0, 'no can\'t-connect warning once connected');
+  }
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});
+
+test('an ICE restart fetches fresh relay credentials when the old ones are about to expire', async t => {
+  const table = await voiceTable(t, { iceTtl: 60 });
+  const a = await table.seat('alice'), b = await table.seat('bob');
+  await joinVoice(a.page); await joinVoice(b.page);
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
+  await b.page.waitForFunction(() => window.__voicePeers?.().alice === 'connected', null, { timeout: 30000 });
+  const restarted = (await a.page.evaluate(() => window.__voiceRestart('bob'))) ? 'alice' : (await b.page.evaluate(() => window.__voiceRestart('alice'))) ? 'bob' : null;
+  assert.ok(restarted, 'one side offers and can restart');
+  const from = table.requests.length;
+  await until(() => table.requests.slice(from).some(r => r.from === restarted && r.op === 'signal' && r.kind === 'offer'), 'the restart sends a new offer');
+  const after = table.requests.slice(from).filter(r => r.from === restarted && ['ice', 'signal'].includes(r.op)).map(r => r.op);
+  assert.equal(after[0], 'ice', 'credentials are refreshed before the restart offer');
+  assert.equal(after.filter(op => op === 'ice').length, 1, 'one refresh request');
+  await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+});

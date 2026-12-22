@@ -10,6 +10,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Create an invite-only table with a random 12-character code and optional password.
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
+- Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).
 - Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
 - Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
 - Play timed turns with server-side validation and automatic missed-turn handling.

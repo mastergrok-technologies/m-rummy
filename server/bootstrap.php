@@ -22,7 +22,7 @@ function rummy_joined_codes(array $store, string $id): array {
 function rummy_current(array $store, string $id): ?string {
     return rummy_joined_codes($store, $id)[0] ?? null;
 }
-function rummy_tables_view(array &$store, string $id, string $selected = ''): array {
+function rummy_tables_view(array &$store, string $id, string $selected = '', array $config = []): array {
     $tables = []; $active = null;
     foreach (rummy_joined_codes($store, $id) as $code) {
         $room = &$store['rooms'][$code];
@@ -36,7 +36,7 @@ function rummy_tables_view(array &$store, string $id, string $selected = ''): ar
         if ($code === $selected) $active = $code;
         unset($room);
     }
-    $active = $active !== null ? rummy_room_view($store, $store['rooms'][$active], $id) : null;
+    $active = $active !== null ? rummy_room_view($store, $store['rooms'][$active], $id, $config) : null;
     return ['tables' => $tables, 'active' => $active, 'tableLimit' => RUMMY_TABLE_LIMIT, 'serverTime' => rummy_now()];
 }
 function rummy_session_cookie(string $token, array $session, array $config): void {
@@ -54,7 +54,7 @@ function rummy_rotate_session(array &$store, string $oldToken, string $id, bool 
     $store['sessions'][$token] = $session; rummy_session_cookie($token, $session, $config);
     return rummy_session_view($store, $session);
 }
-function rummy_room_view(array $store, array $room, string $id): array {
+function rummy_room_view(array $store, array $room, string $id, array $config = []): array {
     $view = rummy_public($room, $id);
     $presence = rummy_player_presence($store, $view['players'], rummy_now());
     foreach ($view['players'] as &$player) {
@@ -63,7 +63,39 @@ function rummy_room_view(array $store, array $room, string $id): array {
         $player['avatar'] = is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null;
     }
     unset($player);
-    return array_merge($view, ['account' => rummy_profile($store, $id)]);
+    return array_merge($view, ['account' => rummy_profile($store, $id),
+        'voiceEnabled' => rummy_voice_config($config)['enabled'], 'voice' => rummy_voice_roster($room, rummy_now())]);
+}
+// Call setup only: it never changes the room version, so it cannot invalidate a pending move.
+function rummy_voice_action(array &$store, array $config, string $code, string $id, array $input, int $now): array {
+    rummy_limit($store, "voice:$id", 40);
+    $op = $input['op'] ?? null;
+    $room = &$store['rooms'][$code];
+    switch ($op) {
+        case 'join':
+            rummy_require(rummy_voice_config($config)['enabled'], 'Voice chat is not set up on this server.');
+            // One call at a time: leave voice everywhere else first.
+            foreach (array_keys($store['rooms']) as $other) {
+                if ((string)$other !== $code) rummy_voice_leave($store['rooms'][$other], $id);
+            }
+            rummy_voice_join($room, $id, $now);
+            return rummy_voice_ice_view($config, $id, $now);
+        case 'ice':
+            // Fresh relay credentials for a long call's ICE restart: read-only, like a poll.
+            rummy_require(rummy_voice_config($config)['enabled'], 'Voice chat is not set up on this server.');
+            rummy_voice_require_member($room, $id);
+            return rummy_voice_ice_view($config, $id, $now);
+        case 'leave': rummy_voice_leave($room, $id); break;
+        case 'mute':
+            rummy_require(is_bool($input['muted'] ?? null), 'Invalid mute setting.');
+            rummy_voice_mute($room, $id, $input['muted']); break;
+        case 'signal':
+            $to = $input['to'] ?? null; $kind = $input['kind'] ?? null; $sdp = $input['sdp'] ?? null;
+            rummy_require(is_string($to) && is_string($kind) && is_string($sdp), 'Invalid voice signal.');
+            rummy_voice_signal($room, $id, $to, $kind, $sdp, $now); break;
+        default: throw new RummyApiError('Unknown voice action.');
+    }
+    return ['ok' => true];
 }
 function rummy_handle(array &$store, array $config, string $route, string $method, array $input): array {
     $now = rummy_now(); $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
@@ -140,7 +172,17 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(is_string($selected) && ($selected === '' || preg_match('/^[A-Fa-f0-9]{12}$/D', $selected)), 'Invalid selected table.');
         $presence = rummy_presence_input($_GET);
         if ($presence !== null) rummy_record_presence($store['sessions'][$token], $presence, $now);
-        return rummy_tables_view($store, $id, strtoupper($selected));
+        if (!isset($_GET['voice'])) return rummy_tables_view($store, $id, strtoupper($selected), $config);
+        $call = $_GET['voice'];
+        rummy_require(is_string($call) && preg_match('/^[A-Fa-f0-9]{12}$/D', $call) === 1, 'Invalid voice table.');
+        $ack = filter_var($_GET['voiceAck'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        rummy_require($ack !== false, 'Invalid voice acknowledgement.');
+        $call = strtoupper($call); $voice = null;
+        // Poll before building the view, so its roster already counts this heartbeat.
+        if (isset($store['rooms'][$call]) && rummy_find($store['rooms'][$call], $id) !== null) {
+            $voice = ['code' => $call] + rummy_voice_poll($store['rooms'][$call], $id, $ack, $now);
+        }
+        return rummy_tables_view($store, $id, strtoupper($selected), $config) + ['voice' => $voice];
     }
     if (in_array($route, ['create', 'join'], true) && empty($session['accountId'])) throw new RummyApiError('Create an account or sign in to play.', 401);
     if ($route === 'create' && $method === 'POST') {
@@ -151,7 +193,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '');
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
-        return rummy_room_view($store, $room, $id);
+        return rummy_room_view($store, $room, $id, $config);
     }
     $code = $method === 'GET' ? ($_GET['code'] ?? '') : ($input['code'] ?? '');
     $code = is_string($code) ? strtoupper($code) : '';
@@ -161,21 +203,22 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_limit($store, "join:$id", 10);
         rummy_require(rummy_find($room, $id) !== null || count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
         rummy_join($room, $id, $store['users'][$id]['name'], $input['password'] ?? '');
-        return rummy_room_view($store, $room, $id);
+        return rummy_room_view($store, $room, $id, $config);
     }
     rummy_require(rummy_find($room, $id) !== null, 'Join this room first.');
     // Every connected player's poll advances an expired turn. Only one turn
     // advances per request; the exclusive storage lock prevents double moves.
     rummy_tick($room);
     rummy_settle($store, $room);
-    if ($route === 'room' && $method === 'GET') return rummy_room_view($store, $room, $id);
+    if ($route === 'room' && $method === 'GET') return rummy_room_view($store, $room, $id, $config);
     if ($route !== 'action' || $method !== 'POST') throw new RummyApiError('Not found.', 404);
     $action = $input['action'] ?? '';
     if ($action === 'arrange') {
         rummy_limit($store, "arrange:$id", 12);
         return rummy_analyze($room['players'][rummy_find($room, $id)]['hand'], $room['wildRank']);
     }
-    if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id));
+    if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
+    if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
         case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['win_points_per_opponent'] ?? 100)); break;
         case 'addBot': rummy_bot($room, $id); break;
@@ -203,16 +246,21 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         default: throw new RummyApiError('Unknown table action.');
     }
     rummy_settle($store, $room);
-    return rummy_room_view($store, $room, $id);
+    return rummy_room_view($store, $room, $id, $config);
 }
 
 function rummy_api(): void {
     ini_set('display_errors', '0');
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: no-referrer');
-    $config = ['app_origin' => '', 'secure_cookies' => true, 'data_dir' => dirname(__DIR__) . '/data', 'create_room_key' => '', 'max_rooms' => 100, 'win_points_per_opponent' => 100];
+    $config = ['app_origin' => '', 'secure_cookies' => true, 'data_dir' => dirname(__DIR__) . '/data', 'create_room_key' => '', 'max_rooms' => 100, 'win_points_per_opponent' => 100,
+        'voice' => ['enabled' => false, 'ice_servers' => [], 'turn_urls' => [], 'turn_secret' => '', 'credential_ttl' => 14400]];
     if (is_file(__DIR__ . '/config.php')) $config = array_replace($config, require __DIR__ . '/config.php');
     if (getenv('RUMMY_TEST_DATA_DIR')) $config['data_dir'] = getenv('RUMMY_TEST_DATA_DIR');
+    // HTTP tests only: both variables are required, so production never takes this path.
+    if (getenv('RUMMY_TEST_DATA_DIR') && getenv('RUMMY_TEST_VOICE') === '1') {
+        $config['voice'] = ['enabled' => true, 'ice_servers' => [['urls' => ['turn:127.0.0.1:3478'], 'username' => 'test', 'credential' => 'test']]];
+    }
     // Explicit dev flag is used only by the local CLI server, never hPanel.
     if (PHP_SAPI === 'cli-server' && getenv('RUMMY_DEV') === '1') $config['secure_cookies'] = false;
     $lock = null; $status = 200; $result = []; $store = null;
@@ -224,8 +272,10 @@ function rummy_api(): void {
         $input = [];
         if ($method === 'POST') {
             if (!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) throw new RummyApiError('Send JSON requests.', 415);
-            $raw = file_get_contents('php://input', false, null, 0, 8193);
-            if ($raw === false || strlen($raw) > 8192) throw new RummyApiError('Request is too large.', 413);
+            // Table actions carry WebRTC session descriptions, so they may be larger.
+            $limit = $route === 'action' ? 16384 : 8192;
+            $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+            if ($raw === false || strlen($raw) > $limit) throw new RummyApiError('Request is too large.', 413);
             try { $input = json_decode($raw, true, 32, JSON_THROW_ON_ERROR); } catch (JsonException) { throw new RummyApiError('Invalid JSON request.'); }
             rummy_require(is_array($input) && !array_is_list($input), 'Send a JSON object.');
         }

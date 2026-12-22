@@ -12,4 +12,26 @@ return [
     'max_rooms' => 100,
     // Play points credited per registered human opponent beaten in a round.
     'win_points_per_opponent' => 100,
+    // Optional table voice chat. It stays off unless 'enabled' is true and at
+    // least one turn:/turns: relay is usable. Uncomment ONE of the two blocks.
+    //
+    // Mode 1: fixed relay username and credential from your TURN provider.
+    // 'voice' => [
+    //     'enabled' => true,
+    //     'ice_servers' => [
+    //         ['urls' => ['stun:stun.example.com:3478']],
+    //         ['urls' => ['turn:turn.example.com:3478', 'turns:turn.example.com:443?transport=tcp'],
+    //             'username' => 'relay-user', 'credential' => 'relay-password'],
+    //     ],
+    // ],
+    //
+    // Mode 2: shared secret (TURN REST API). The server mints a short-lived
+    // credential for each player who joins; the secret never reaches browsers.
+    // 'voice' => [
+    //     'enabled' => true,
+    //     'ice_servers' => [['urls' => ['stun:stun.example.com:3478']]],
+    //     'turn_urls' => ['turn:turn.example.com:3478', 'turns:turn.example.com:443?transport=tcp'],
+    //     'turn_secret' => 'long-random-shared-secret',
+    //     'credential_ttl' => 14400,
+    // ],
 ];
