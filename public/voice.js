@@ -45,6 +45,9 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
   let code = null, inCall = false, joining = false, muted = false, ack = 0, gen = 0;
   let iceServers = [], stream = null, ctx = null, localMeter = null, speakTimer = 0;
   let joinedAt = 0, rejoining = false, lastRejoin = 0, listedAt = 0, notice = null, refreshing = null;
+  // Polls are serialized: `sent` tags the one in flight with when it left and which call it was for.
+  // `shownAt` is when the page last came back from hidden (a phone lock stops polling meanwhile).
+  let sent = null, shownAt = 0;
   let members = new Set(), mutedIds = new Set(), talking = new Set(), failed = new Set();
   let chains = new Map();
   let sessions = new Map(); // id -> roster joinedAt; a change means that member rejoined
@@ -241,7 +244,11 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
       try { media = await navigator.mediaDevices.getUserMedia(MIC); }
       catch (e) {
         warn('mic', e);
-        if (g === gen) { teardown(); notify('mic-lost'); }
+        if (g === gen) {
+          const left = code;
+          teardown(); notify('mic-lost');
+          if (left) request('/api/action', { code: left, action: 'voice', op: 'leave' }).catch(err => warn('leave', err));
+        }
         return false;
       }
       if (g !== gen) { for (const track of media.getTracks()) track.stop(); return false; }
@@ -290,14 +297,20 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
 
   function accept(voice) {
     guard(() => {
+      const poll = sent; sent = null;
       if (!inCall || !code) return;
+      // A response to a poll sent for an earlier call (before a leave + join) says nothing about this one.
+      if (!poll || poll.gen !== gen) return;
       const list = Array.isArray(voice?.members) ? voice.members : [];
       const ids = new Set(list.map(m => String(m.id)));
       if (Date.now() - joinedAt < JOIN_GRACE_MS && !ids.has(me())) return; // stale, sent before join
       if (!voice) { teardown(); emit(); return; } // no longer seated: the server dropped us
       if (upper(voice.code) !== code) return;
       if (!ids.has(me())) {
-        if (listedAt && !rejoining && Date.now() - listedAt < MOVED_WINDOW_MS) movedAway();
+        // listedAt is when the server last saw us (the poll's send time). A page hidden since then
+        // stopped polling and may simply have been pruned, so rejoin rather than give up.
+        const hiddenSince = document.visibilityState === 'hidden' || shownAt >= listedAt;
+        if (listedAt && !rejoining && !hiddenSince && Date.now() - listedAt < MOVED_WINDOW_MS) movedAway();
         else rejoin();
         return;
       }
@@ -305,7 +318,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
       // Our own session changed without us rejoining: another device of this account joined here.
       const mine = list.find(m => String(m.id) === me()), mySession = sessions.get(me());
       if (mySession !== undefined && mySession !== (Number(mine.joinedAt) || 0)) { movedAway(); return; }
-      listedAt = Date.now();
+      listedAt = poll.sentAt;
       members = ids;
       mutedIds = new Set(list.filter(m => m.muted).map(m => String(m.id)));
       // A new joinedAt is a new session for that player (leave+join, rejoin or reload landed
@@ -391,7 +404,11 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     try { await post({ op: 'mute', muted }); } catch (e) { warn('mute', e); }
   }
 
-  const pollParams = () => (inCall && code ? `&voice=${encodeURIComponent(code)}&voiceAck=${ack}` : '');
+  function pollParams() {
+    if (!inCall || !code) { sent = null; return ''; }
+    sent = { sentAt: Date.now(), gen };
+    return `&voice=${encodeURIComponent(code)}&voiceAck=${ack}`;
+  }
 
   const onPageHide = () => guard(() => {
     if (!inCall && !joining) return;
@@ -404,6 +421,7 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     }).catch(() => {});
   });
   const onVisibility = () => guard(() => {
+    if (document.visibilityState === 'visible') shownAt = Date.now();
     if (document.visibilityState !== 'visible' || !inCall) return;
     ctx?.resume?.()?.catch?.(() => {});
     if (micEnded()) refreshMic();

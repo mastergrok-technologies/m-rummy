@@ -2613,5 +2613,29 @@ test('voice reopens an ended microphone, or ends the call with a reconnect hint'
   await endTrack();
   await page.locator('#toast', { hasText: 'Tap Join voice to reconnect' }).waitFor();
   await page.getByRole('button', { name: /Join voice/ }).waitFor();
+  await until(() => voiceLeaves(table, 'alice') === 1, 'a lost microphone also leaves the call on the server');
+  assert.deepEqual(a.errors, []);
+});
+
+test('voice rejoins after a phone-lock prune instead of reporting a move', async t => {
+  const table = await voiceTable(t);
+  const a = await table.seat('alice'), { page } = a;
+  await joinVoice(page);
+  await page.waitForTimeout(4500); // past the join grace, with polls listing alice
+  const setHidden = hidden => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await setHidden(true);
+  await page.waitForTimeout(1500);
+  // The phone slept past the server's 25 s: it pruned alice. The page wakes to find itself gone.
+  table.relay.members.delete('alice');
+  await setHidden(false);
+  await until(() => table.requests.filter(r => r.from === 'alice' && r.op === 'join').length === 2, 'the controller rejoins by itself');
+  await until(() => table.relay.members.has('alice'), 'alice is back in the call');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('#toast', { hasText: 'Voice moved to another device' }).count(), 0);
+  assert.equal(await page.locator('.voice-bar').count(), 1);
   assert.deepEqual(a.errors, []);
 });
