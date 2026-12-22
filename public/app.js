@@ -782,6 +782,8 @@ function endCardDrag(drop) {
   groups = reconcileGroups(next, state.hand); saveGroups(); renderRoom();
 }
 app.addEventListener('pointerdown', event => {
+  // A drag whose pointer never ended (lost touch, app switch) must not linger or drop later.
+  if (cardDrag && cardDrag.pointerId !== event.pointerId) endCardDrag(false);
   const source = event.target.closest?.('#player-hand-panel .hand-scroll [data-card]');
   if (!source || source.disabled || cardDrag || !state || (event.pointerType === 'mouse' && event.button !== 0)) return;
   cardDrag = { cardId: source.dataset.card, pointerId: event.pointerId, touch: event.pointerType === 'touch', mode: 'pending',
@@ -802,6 +804,10 @@ window.addEventListener('pointermove', event => {
 });
 window.addEventListener('pointerup', event => { if (cardDrag && event.pointerId === cardDrag.pointerId) endCardDrag(true); });
 window.addEventListener('pointercancel', event => { if (cardDrag && event.pointerId === cardDrag.pointerId) endCardDrag(false); });
+// Leaving the page may swallow the end of the gesture, so abort instead of waiting for it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) endCardDrag(false); });
+window.addEventListener('blur', () => endCardDrag(false));
+window.addEventListener('pagehide', () => endCardDrag(false));
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && cardDrag?.mode === 'drag') { event.preventDefault(); endCardDrag(false); } });
 // Once a drag has begun, the page must not scroll under the finger.
 app.addEventListener('touchmove', event => { if (cardDrag?.mode === 'drag') event.preventDefault(); }, { passive: false });

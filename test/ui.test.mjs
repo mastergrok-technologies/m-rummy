@@ -1356,6 +1356,42 @@ test('a short tap selects and a horizontal swipe scrolls without dragging', asyn
   assert.equal(requests.length,0); assert.deepEqual(errors,[]);
 });
 
+test('a drag lost to a hidden page or a cancelled pointer is aborted and a new drag still works', async t => {
+  const {page,requests,errors}=await fixture(t,{width:390,height:844});
+  await makeGroup(page,['card-0','card-1','card-2']); await makeGroup(page,['card-3','card-4']);
+  const unchanged=async()=>{
+    assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']); assert.deepEqual(await groupIds(page,'1'),['card-3','card-4']);
+    assert.equal(await page.locator('.drag-ghost').count(),0); assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
+  };
+  // The page is hidden mid-drag; the release never arrives.
+  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  const target=await center(page.locator('[data-group="1"]'));
+  await page.mouse.move(target.x,target.y,{steps:6});
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  await page.evaluate(()=>{ Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange')); });
+  await unchanged();
+  await page.evaluate(()=>{ delete document.hidden; });
+  await page.mouse.up(); await unchanged();
+  // A cancelled pointer mid-drag also cleans up.
+  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,pointerType:'mouse',bubbles:true})));
+  await unchanged();
+  await page.mouse.up(); await unchanged();
+  // A drag left over from another pointer is dropped, not completed, when a new pointer starts.
+  await pressCard(page,'card-2'); await page.waitForTimeout(300);
+  await page.evaluate(()=>document.querySelector('[data-card="card-5"]').dispatchEvent(new PointerEvent('pointerdown',{pointerId:77,pointerType:'touch',bubbles:true,clientX:1,clientY:1})));
+  assert.equal(await page.locator('.drag-ghost').count(),0);
+  await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:77,pointerType:'touch',bubbles:true})));
+  await page.mouse.up(); await unchanged();
+  // A fresh drag still starts and completes.
+  await page.waitForTimeout(400);
+  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  await page.mouse.move(target.x,target.y,{steps:6}); await page.mouse.up();
+  assert.deepEqual(await groupIds(page,'1'),['card-3','card-4','card-0']);
+  assert.equal(requests.length,0); assert.deepEqual(errors,[]);
+});
+
 for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [844, 390]]) {
   test(`hand drag keeps the phone table in view at ${width}x${height}`, async t => {
     const {page,errors}=await fixture(t,{width,height});
