@@ -1960,6 +1960,56 @@ for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
   });
 }
 
+// Upright phones get the same Figma language; every size keeps your whole turn on one screen.
+for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [844, 390]]) {
+  test(`figma table fits phones at ${width}x${height}`, async t => {
+    const { page, room, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap);
+    assert.equal(await page.locator('.hand-scroll [data-card]').count(), 14);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no horizontal page overflow');
+    const inView = box => box && box.width > 0 && box.height > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1;
+    const portrait = height > width;
+    const always = ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '#player-hand-panel .hand-scroll', '[data-action="discard"]', '[data-action="declare"]'];
+    const upright = ['.table-header-info', '[data-home]', '[data-action="refresh"]', '.show-zone', '[data-action="sort"]', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '[data-panel="hand"]', '#rules-button', '[data-action="invite"]', '[data-action="leave"]', '.player-pill[data-player-seat="me"] .timer-ring'];
+    for (const selector of [...always, ...(portrait ? upright : [])])
+      assert.ok(inView(await page.locator(selector).boundingBox()), `${selector} in view: ${JSON.stringify(await page.locator(selector).boundingBox())}`);
+    // Every opponent is on screen, or inside a strip that scrolls sideways.
+    const seats = await page.locator('.seats [data-player-seat]').evaluateAll(els => els.map(el => {
+      const b = el.getBoundingClientRect();
+      let strip = el.parentElement; const style = getComputedStyle(strip);
+      const scrollable = /auto|scroll/.test(style.overflowX) && strip.scrollWidth > strip.clientWidth;
+      return { id: el.dataset.playerSeat, visible: b.width > 0 && b.height > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, scrollable };
+    }));
+    assert.equal(seats.length, room.players.length - 1);
+    for (const seat of seats) assert.ok(seat.visible || seat.scrollable, `seat ${seat.id} visible or in a scrollable strip`);
+    if (portrait) {
+      // Figma plates, wooden rim, centre row and a pill strip that shows the turn ring.
+      assert.equal(await page.locator('[data-player-seat="other"] .seat-plate').evaluate(el => getComputedStyle(el).display), 'grid');
+      assert.match(await page.locator('[data-player-seat="other"] .seat-plate').innerText(), /Friend\s*50 Pts/);
+      assert.match(await page.locator('.felt-table').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient\(rgb\(183, 122, 69\)/);
+      assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3/);
+      assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
+      const pills = await page.locator('.player-pills').evaluate(el => ({ overflow: getComputedStyle(el).overflowX, fits: el.scrollWidth <= el.clientWidth }));
+      assert.ok(pills.fits || /auto|scroll/.test(pills.overflow), `pills fit or scroll: ${JSON.stringify(pills)}`);
+      assert.equal(await page.locator('.player-pill .pill-bubble').first().evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+      // The decks, View cards and SHOW HERE share one centre row.
+      const stock = await page.locator('.deck-area [data-draw="stock"]').boundingBox(), zone = await page.locator('.show-zone').boundingBox();
+      assert.ok(Math.abs((stock.y + stock.height / 2) - (zone.y + zone.height / 2)) < 30, 'SHOW HERE beside the decks');
+      // Play buttons never sit under the SHOW HERE zone.
+      const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
+      // Small floating side buttons still open the existing sheets.
+      await page.locator('.side-button[data-panel="chat"]').click();
+      assert.equal(await page.locator('#game-panel-title').innerText(), 'Table talk'); await close(page);
+      await page.locator('.side-button[data-panel="settings"]').click();
+      assert.equal(await page.locator('#game-panel-title').innerText(), 'Your display settings'); await close(page);
+    }
+    if (process.env.UI_SCREENSHOT_DIR) { await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-phone-${width}x${height}.png`) }); }
+    assert.deepEqual(errors, []);
+  });
+}
+
 test('landscape keyboard focus never lands on the hidden sidebar', async t => {
   const { page, errors } = await fixture(t, { width: 1280, height: 720 }, false, { history: [{ round: 1, winner: 'Me', scores: [] }, { round: 0, winner: 'Friend', scores: [] }] });
   for (let i = 0; i < 40; i++) {
