@@ -41,9 +41,12 @@ Note: with this kind of login, the username and password are sent to each seated
 2. In its configuration (usually `/etc/turnserver.conf`), set `use-auth-secret`, `static-auth-secret=` followed by a long random string, and `realm=` your domain.
 3. For `turns:` on port 443, also set `tls-listening-port=443` with a TLS certificate (`cert=` and `pkey=`). Nothing else on that server may be using port 443.
 4. Open the VPS firewall for UDP and TCP 3478, TCP 443, and coturn's relay ports (UDP 49152–65535 by default). Follow coturn's documentation to secure the server.
-5. Use the **Mode 2** block below with the same secret.
+   If your VPS shows a private IP on its network interface (common on AWS, Google Cloud, Azure, Oracle and similar), set `external-ip=PUBLIC_IP/PRIVATE_IP` in the same configuration file. Without it, coturn advertises the private address and relaying fails.
+5. Give your server a hostname: add a DNS A record pointing to the VPS's public IP, and use that hostname in `turn_urls`.
+6. Restart coturn so the changes take effect (`sudo systemctl restart coturn`), then check `systemctl status coturn`. On some distributions you must also set `TURNSERVER_ENABLED=1` in `/etc/default/coturn`. If coturn can't bind port 443 or read the certificate files, check its log for permission errors.
+7. Use the **Mode 2** block below with the same secret.
 
-**Not supported in this version:** Cloudflare Calls TURN and Twilio Network Traversal. They create logins through a call to their API, which the app does not make.
+**Not supported in this version:** Cloudflare's TURN service (called "Calls TURN" or "Realtime TURN") and Twilio Network Traversal. They create logins through a call to their API, which the app does not make.
 
 ### Cost
 
@@ -134,6 +137,7 @@ If someone tapped "Don't allow", they can change it, then reload the page and jo
 
 | Problem | What to check |
 | --- | --- |
+| The whole site shows an error after editing `config.php` | The app loads this file on every request, so a missing comma or bracket breaks everything. Check the PHP error log, or undo the edit. |
 | No **Join voice** button | `'enabled' => true`; at least one `turn:`/`turns:` URL; Mode 2 also needs a non-empty `turn_secret`. Check you edited the live `server/config.php` and deployed this release. |
 | "Voice chat is not set up on this server." | The configuration was turned off or became incomplete after the page showed the button. Check the same settings. |
 | "Microphone access is off. Allow it in your browser settings to talk." | See section 7. |
