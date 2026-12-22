@@ -1982,3 +1982,18 @@ test('pill bubbles let taps through to the hand cards beneath', async t => {
   await page.locator(`[data-card="${hit}"][aria-pressed="true"]`).waitFor();
   assert.deepEqual(errors, []);
 });
+
+for (const [width, height] of [[1280, 720], [390, 844]]) {
+  test(`unread chat is counted while the sidebar is hidden at ${width}x${height}`, async t => {
+    const { page, room, errors } = await fixture(t, { width, height });
+    room.messages.push({ id: 'peer-hidden', playerId: 'other', name: 'Friend', text: 'Your move!', time: Date.now() }); room.version++;
+    await page.locator('#messages').getByText('Your move!', { exact: true }).waitFor({ state: 'attached' });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#chat-unread-count').isVisible(), true);
+    assert.equal(await page.locator('#chat-unread-count').textContent(), '1');
+    assert.equal(await page.locator('#chat-unread-description').textContent(), '1 new messages at this table.');
+    await page.locator('[data-panel="chat"]').click();
+    await page.waitForFunction(() => document.querySelector('#chat-unread-count').hidden);
+    assert.deepEqual(errors, []);
+  });
+}

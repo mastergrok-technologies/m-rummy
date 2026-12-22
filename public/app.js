@@ -328,6 +328,8 @@ function chatIsRead() {
   const inChat = dialog.open && openGamePanel === 'chat';
   if (!inChat && document.querySelector('dialog[open]')) return false;
   const messages = document.querySelector(inChat ? '#dialog-messages' : '#messages');
+  // A sidebar hidden by the layout (phones, landscape play) has no boxes: nobody can be reading it.
+  if (!inChat && !messages?.getClientRects().length) return false;
   if (!messages || messages.scrollHeight - messages.clientHeight - messages.scrollTop > 24) return false;
   const box = messages.getBoundingClientRect();
   return inChat || (box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth);
