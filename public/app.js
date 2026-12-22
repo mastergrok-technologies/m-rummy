@@ -46,8 +46,9 @@ function applyPreferences() {
 }
 applyPreferences();
 // Full screen during play is on unless this device opted out. fullscreenOffered limits the
-// table-tap fallback to one request per table entry, so an exit stays an exit.
-let fullScreenDuringPlay = true, fullscreenOffered = false;
+// table-tap fallback to one request per table entry, so an exit stays an exit. fullscreenWanted
+// is cleared on exit, so a request the browser grants after you left is undone, not locked.
+let fullScreenDuringPlay = true, fullscreenOffered = false, fullscreenWanted = false;
 try { fullScreenDuringPlay = localStorage.getItem('mr-fullscreen') !== 'off'; } catch { /* Optional preference. */ }
 // Call only from a tap handler, before any await: browsers require the user's gesture.
 function enterTableFullscreen() {
@@ -55,17 +56,21 @@ function enterTableFullscreen() {
   fullscreenOffered = true;
   const root = document.documentElement;
   if (document.fullscreenElement || !root.requestFullscreen) return;
+  fullscreenWanted = true;
   try {
-    root.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* Play continues in the page. */ });
+    root.requestFullscreen().then(() => {
+      if (!fullscreenWanted) return document.exitFullscreen?.();
+      return screen.orientation?.lock?.('landscape');
+    }).catch(() => { /* Play continues in the page. */ });
   } catch { /* Unsupported here. */ }
 }
 function exitTableFullscreen() {
-  fullscreenOffered = false;
+  fullscreenOffered = false; fullscreenWanted = false;
   try { screen.orientation?.unlock?.(); } catch { /* Nothing was locked. */ }
   if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => { /* The browser already left. */ });
 }
 const groupKey = room => `mr-groups-${room.code}-${room.round}`;
-const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="leave"], #chat-form button';
+const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="show"], [data-action="leave"], #chat-form button';
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
 let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null;
@@ -636,6 +641,17 @@ function updatePresence() {
     const seat = badge.closest('[data-player-seat]');
     if (seat) seat.dataset.playerPresence = status;
   }
+  // Pill bubbles follow presence too; your own "Wrong declare" keeps priority.
+  const declaredWrong = wrongDeclare === `${state.code}:${state.round}`;
+  for (const pill of app.querySelectorAll('.player-pill[data-player-seat]')) {
+    const player = state.players.find(p => p.id === pill.dataset.playerSeat);
+    if (!player) continue;
+    const text = declaredWrong && player.id === state.me ? 'Wrong declare' : ['away', 'offline'].includes(player.presence) ? 'Player away' : '';
+    let bubble = pill.querySelector('.pill-bubble');
+    if (!text) { bubble?.remove(); continue; }
+    if (!bubble) { bubble = document.createElement('span'); bubble.className = 'pill-bubble'; pill.append(bubble); }
+    if (bubble.textContent !== text) bubble.textContent = text;
+  }
 }
 function syncControls(fresh = false) {
   for (const control of document.querySelectorAll('#table-entry-form input, #table-password-toggle, [data-table-mode]')) control.disabled = busy;
@@ -786,19 +802,30 @@ app.addEventListener('click', async event => {
       // SHOW HERE is inert until you can declare; tapping it then says why.
       if (target.getAttribute('aria-disabled') === 'true') { toast(target.title, true); break; }
       // falls through: the same declaration flow as the Declare button.
-    case 'declare': {
-      const cardId = [...selected][0];
-      confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId); break;
-    }
+    case 'declare': confirmDeclare(); break;
     case 'discard': await action('discard', { cardId: [...selected][0] }); break;
     case 'start': case 'addBot':
       if (target.dataset.action === 'start') enterTableFullscreen();
       await action(target.dataset.action); break;
   }
 });
-// Hand drag: hold a card for 250 ms, or pull it up or down, then drop it on a group.
+function confirmDeclare() {
+  const cardId = [...selected][0];
+  confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId);
+}
+// A card dropped on SHOW HERE becomes your one selected card, then the usual declaration confirm opens.
+function showFromDrop(cardId) {
+  selected = new Set([cardId]); renderRoom();
+  const zone = app.querySelector('.show-zone[data-action="show"]');
+  if (!zone || zone.disabled) return;
+  const me = state.players.find(p => p.id === state.me);
+  const ready = state.status === 'playing' && state.turn === state.me && !me?.dropped && state.phase === 'discard' && state.hand.length === 14 && gameplayGuidance(state, selected).canDiscard;
+  if (ready) confirmDeclare();
+  else toast(zone.title || 'Show is available on your turn.', true);
+}
+// Hand drag: hold a card for 250 ms, or pull it up or down, then drop it on a group or on SHOW HERE.
 // A quick tap still selects, and a sideways swipe scrolls the hand.
-const dropZoneAt = (x, y) => document.elementFromPoint(x, y)?.closest('#player-hand-panel [data-group]') || null;
+const dropZoneAt = (x, y) => { const hit = document.elementFromPoint(x, y); return hit?.closest('#player-hand-panel [data-group], .show-zone[data-action="show"]') || null; };
 function moveDragGhost() {
   const { ghost, x, y, offset } = cardDrag;
   ghost.style.transform = `translate(${x - offset.x}px, ${y - offset.y}px) rotate(-4deg)`;
@@ -822,16 +849,21 @@ function startCardDrag() {
 }
 function endCardDrag(drop) {
   if (!cardDrag) return;
-  const { cardId, mode, ghost, timer, pointerId, x, y } = cardDrag; cardDrag = null;
+  const { cardId, mode, ghost, timer, pointerId, x, y, x0, y0 } = cardDrag; cardDrag = null;
+  // A long press lifted in place is a slow tap, not a drag.
+  const tapped = mode === 'drag' && drop && Math.hypot(x - x0, y - y0) < 8;
   // Find the target while the new-group zone is still shown and the ghost is still out of the way.
-  const key = mode === 'drag' && drop ? dropZoneAt(x, y)?.dataset.group : undefined;
+  const zone = mode === 'drag' && drop && !tapped ? dropZoneAt(x, y) : null, key = zone?.dataset.group;
   clearTimeout(timer); ghost?.remove();
   for (const el of document.querySelectorAll('.drop-target, .drag-source')) el.classList.remove('drop-target', 'drag-source');
   const panel = document.querySelector('#player-hand-panel'); panel?.classList.remove('dragging');
   try { if (panel?.hasPointerCapture(pointerId)) panel.releasePointerCapture(pointerId); } catch { /* Already released. */ }
   if (mode === 'pending') return;
   cardDragEndedAt = performance.now();
-  if (!key || !state) return;
+  if (!state) return;
+  if (tapped) { selected.has(cardId) ? selected.delete(cardId) : selected.add(cardId); renderRoom(); return; }
+  if (zone?.dataset.action === 'show') { showFromDrop(cardId); return; }
+  if (!key) return;
   const next = moveCardToGroup(groups, cardId, /^\d+$/.test(key) ? Number(key) : key);
   if (next === groups) return;
   groups = reconcileGroups(next, state.hand); saveGroups(); renderRoom();
@@ -863,6 +895,9 @@ window.addEventListener('pointercancel', event => { if (cardDrag && event.pointe
 document.addEventListener('visibilitychange', () => { if (document.hidden) endCardDrag(false); });
 window.addEventListener('blur', () => endCardDrag(false));
 window.addEventListener('pagehide', () => endCardDrag(false));
+// Turning the phone moves every target, so a drag in progress is cancelled, not dropped.
+window.addEventListener('orientationchange', () => endCardDrag(false));
+window.addEventListener('resize', () => { if (cardDrag?.mode === 'drag') endCardDrag(false); });
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && cardDrag?.mode === 'drag') { event.preventDefault(); endCardDrag(false); } });
 // Once a drag has begun, the page must not scroll under the finger.
 app.addEventListener('touchmove', event => { if (cardDrag?.mode === 'drag') event.preventDefault(); }, { passive: false });
@@ -882,7 +917,7 @@ document.querySelector('#game-dialog').addEventListener('close', () => { openGam
 document.querySelector('#game-dialog').addEventListener('change', event => {
   const key = event.target.dataset.preference, fullScreenToggle = event.target.id === 'fullscreen-setting';
   if (!fullScreenToggle && !['roomyCards', 'quietMotion'].includes(key)) return;
-  if (fullScreenToggle) fullScreenDuringPlay = event.target.checked;
+  if (fullScreenToggle) { fullScreenDuringPlay = event.target.checked; if (!fullScreenDuringPlay) exitTableFullscreen(); }
   else { preferences[key] = event.target.checked; applyPreferences(); }
   try {
     if (fullScreenToggle) localStorage.setItem('mr-fullscreen', fullScreenDuringPlay ? 'on' : 'off');

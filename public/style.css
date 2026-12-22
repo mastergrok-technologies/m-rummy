@@ -1864,17 +1864,43 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   body:has(#app.gameplay-page) .site-header { display: none; }
   html #app.gameplay-page .room-heading .button.secondary { display: none; }
   html #app.gameplay-page .board-toolbar :is([data-home], .tool-refresh) .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  html #app.gameplay-page > #table-switcher { display: none; }
-  /* Sort and Group join the slim left column, so the centre row has room for the decks and play buttons. */
-  html #app.gameplay-page .hand-header { position: fixed; left: var(--pad); top: calc(50% + 58px); margin: 0; }
+  /* Joined tables: a compact strip in the top bar, left of Refresh. Each tab shows its number (its full name
+     stays accessible), "Your turn" is a gold dot, and every tab and the + keep a 44px target.
+     The centred header narrows to leave the strip its room on both sides. */
+  body:has(#app.gameplay-page) { --tabs-w: 92px; }
+  body:has(#app.gameplay-page .table-switcher .table-tab + .table-tab) { --tabs-w: 140px; }
+  body:has(#app.gameplay-page .table-switcher .table-tab + .table-tab + .table-tab) { --tabs-w: 188px; }
+  html #app.gameplay-page .table-header-info { max-width: calc(100vw - 2 * (var(--pad) + var(--btn) + 8px + var(--tabs-w))); }
+  html #app.gameplay-page .table-header-info > span:not(:first-child) { flex: none; }
+  html #app.gameplay-page > #table-switcher {
+    display: block; position: fixed; z-index: 12; top: 2px; right: calc(var(--pad) + var(--btn) + 8px); bottom: auto; left: auto; max-width: none;
+  }
+  html #app.gameplay-page .table-switcher { flex-direction: row; gap: 4px; padding: 0; overflow: visible; }
+  html #app.gameplay-page .table-tab { position: relative; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
+  html #app.gameplay-page .table-tab.current { border-color: #ffd54a99; }
+  html #app.gameplay-page .table-tab-word { display: none; }
+  html #app.gameplay-page .table-tab-heading strong { font-size: 14px; }
+  html #app.gameplay-page .table-tab-alert { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; background: #ffd54a; }
+  html #app.gameplay-page .table-tab .table-turn-progress { left: 8px; right: 8px; bottom: 4px; width: auto; }
+  html #app.gameplay-page .table-switcher .add-table {
+    display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; overflow: hidden;
+    border-radius: 50%; font-size: 0; color: #fff;
+  }
+  html #app.gameplay-page .table-switcher .add-table::before { content: "+"; font-family: var(--ui-font); font-size: 22px; font-weight: 600; line-height: 1; }
+  /* Sort and Group join the slim left column under Standings, Information and Learn rummy, each a 44px target,
+     so the centre row has room for the decks and play buttons. */
+  html #app.gameplay-page .board-toolbar .tool-standings { top: calc(50% - 100px); }
+  html #app.gameplay-page .board-toolbar .tool-info { top: calc(50% - 63px); }
+  html #app.gameplay-page .board-toolbar .tool-learn { top: calc(50% - 26px); }
+  html #app.gameplay-page .hand-header { position: fixed; left: var(--pad); top: calc(50% + 14px); margin: 0; }
   html #app.gameplay-page .hand-tools { padding: 0; gap: 4px; background: none; }
-  html #app.gameplay-page .hand-tools .text-button { min-height: 34px; max-width: 44px; padding: 2px 4px; font-size: 11px; white-space: normal; line-height: 1.05; background: #ffffff1f; border-radius: 10px; }
+  html #app.gameplay-page .hand-tools .text-button { width: 44px; min-height: 44px; max-width: 44px; padding: 2px 4px; font-size: 11px; white-space: normal; line-height: 1.05; background: #ffffff1f; border-radius: 10px; }
   html #app.gameplay-page .deck-area { margin-left: 8px !important; gap: 10px; }
   html #app.gameplay-page .hand-footer { margin-right: 10px; }
   /* The current player's pill ring already counts the seconds down. */
   html #app.gameplay-page .hand-turn-timing { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   html #app.gameplay-page .hand-footer .button-row { gap: 6px; }
-  html #app.gameplay-page .hand-footer .button-row .button { min-height: 34px; padding: 4px 10px; font-size: 12px; gap: 4px; }
+  html #app.gameplay-page .hand-footer .button-row .button { min-height: 44px; padding: 4px 10px; font-size: 12px; gap: 4px; }
   html #app.gameplay-page .player-pills { gap: 4px; padding-inline: 6px; }
   html #app.gameplay-page .player-pill { gap: 4px; padding: 0 8px 0 3px; }
   html #app.gameplay-page .pill-scores { font-size: 10px; }
@@ -2098,15 +2124,17 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   /* --- Your hand: tools and your clock, the fanned cards (PR #61's --hand-cards formula above), then the play buttons --- */
   html #app.gameplay-page .hand-panel {
     position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tools timing" "scroll scroll" "buttons buttons";
-    align-items: center; gap: 2px 8px; margin: -30px calc(-8px - env(safe-area-inset-right)) 0 calc(-8px - env(safe-area-inset-left));
+    align-items: center; gap: 2px 8px; margin: -34px calc(-8px - env(safe-area-inset-right)) 0 calc(-8px - env(safe-area-inset-left));
     padding: 0 calc(8px + env(safe-area-inset-right)) 4px calc(8px + env(safe-area-inset-left));
     border: 0; border-radius: 0; background: none; box-shadow: none;
   }
   html #app.gameplay-page :is(.hand-footer, .hand-decision) { display: contents; }
-  html #app.gameplay-page .hand-header { grid-area: tools; min-width: 0; padding: 0 0 0 8px; }
+  html #app.gameplay-page .hand-header { grid-area: tools; min-width: 0; padding: 0 0 4px 8px; }
   html #app.gameplay-page .hand-identity, html #app.gameplay-page .selection-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  html #app.gameplay-page .hand-tools { width: auto; flex: none; padding: 2px; gap: 4px; background: #00000047; }
-  html #app.gameplay-page .hand-tools .text-button { min-height: 32px; padding: 4px 12px; font-size: 13px; color: #fff; }
+  html #app.gameplay-page .hand-tools { width: auto; flex: none; padding: 2px; gap: 4px; overflow: visible; background: #00000047; }
+  html #app.gameplay-page .hand-tools .text-button { position: relative; min-height: 32px; padding: 4px 12px; font-size: 13px; color: #fff; }
+  /* Sort and Group keep their 32px look but take taps across 44px; the hand cards paint above, so they keep theirs. */
+  html #app.gameplay-page .hand-tools .text-button::after { content: ""; position: absolute; inset: -6px 0; }
   html #app.gameplay-page .hand-turn-timing { grid-area: timing; width: 104px; min-width: 0; gap: 2px; padding-right: 8px; }
   html #app.gameplay-page #hand-turn-clock { font-size: 12px; color: #ffd54a; text-align: right; }
   html #app.gameplay-page .hand-scroll { grid-area: scroll; padding-top: 12px; }
@@ -2166,3 +2194,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .hand-scroll { flex-wrap: wrap; row-gap: 6px; overflow-x: hidden; }
   html.roomy-cards #app.gameplay-page .hand-scroll { flex-wrap: nowrap; overflow-x: auto; }
 }
+
+/* SHOW HERE: a drop target while a card is dragged over it, and quiet while an action is pending. */
+html #app.gameplay-page .show-zone.drop-target { border-color: #ffd54a; background: #ffd54a3d; box-shadow: 0 0 0 3px #ffd54a80; outline: 2px dashed #ffd54a; outline-offset: 2px; }
+html #app.gameplay-page .show-zone:disabled { opacity: .6; cursor: default; animation: none; }

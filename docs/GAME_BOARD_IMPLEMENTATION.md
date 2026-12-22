@@ -138,5 +138,10 @@ Deliberate differences:
 - The sidebar is hidden in landscape and on phones. Chat and settings open from
   side buttons.
 - SHOW HERE declares exactly like the Declare button, including the confirmation.
-  It is tapped, not a drop target.
+  Tap it with one card selected, or drop a card on it: the dropped card becomes your
+  one selected card and the same confirmation opens. Before you have drawn, the drop
+  only selects the card and says why you cannot show yet.
+- Sideways phones (landscape, 500px tall or less) keep the joined-table tabs as a
+  compact strip in the top bar, left of Refresh: numbered 44px tabs with a gold
+  "your turn" dot, and a round +. The header strip narrows to make room.
 - The best-declaration panel keeps its arrange action.
