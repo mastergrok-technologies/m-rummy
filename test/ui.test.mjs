@@ -1999,6 +1999,26 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
       // Play buttons never sit under the SHOW HERE zone.
       const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
       for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
+      // Controls that were 44px+ keep a 44px target: real height for play buttons and tabs, a hit area for round tools.
+      if (width <= 390) {
+        for (const selector of ['[data-action="drop"]', '[data-action="discard"]', '[data-action="declare"]', '.table-tab', '.table-switcher .add-table'])
+          assert.ok((await page.locator(selector).boundingBox()).height >= 44, `${selector} at least 44px tall`);
+        const round = ['[data-home]', '[data-action="refresh"]', '[data-action="invite"]', '[data-action="leave"]', '#rules-button', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '.table-switcher .add-table'];
+        if (await page.locator('#profile-button').isVisible()) round.push('#profile-button');
+        for (const selector of round) {
+          const misses = await page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+            return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].filter(([px, py]) => !el.contains(document.elementFromPoint(px, py))).map(p => p.map(Math.round).join(',')); });
+          assert.deepEqual(misses, [], `${selector} takes taps 21px from its centre`);
+        }
+      }
+      // "+ Add table" is a compact round + (its full name stays accessible), never text cut mid-word.
+      const add = page.locator('.table-switcher .add-table');
+      assert.match(await add.evaluate(el => el.textContent), /\+ Add table \(1\/3\)/);
+      assert.equal(await add.evaluate(el => getComputedStyle(el).fontSize), '0px');
+      const addBox = await add.boundingBox(); assert.ok(addBox.x + addBox.width <= (await page.locator('[data-action="tutorial"]').boundingBox()).x, '+ tool fully visible before the round tools');
+      // Away seats are never gold: gold marks only the seat whose turn it is.
+      const ring = await page.locator('[data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, style: c.borderTopStyle }; });
+      assert.notEqual(ring.color, 'rgb(255, 213, 74)'); assert.notEqual(ring.color, 'rgb(245, 165, 36)'); assert.equal(ring.style, 'dashed');
       // Small floating side buttons still open the existing sheets.
       await page.locator('.side-button[data-panel="chat"]').click();
       assert.equal(await page.locator('#game-panel-title').innerText(), 'Table talk'); await close(page);

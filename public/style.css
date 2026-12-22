@@ -1894,20 +1894,20 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 @media (orientation: portrait) and (max-width: 700px) {
   body:has(#app.gameplay-page) {
     --navy: #17162e; --plate: #1d1c3f; --pill: #29285a; --felt: #1c7a4c; --gold: #c8a400;
-    --top: calc(6px + env(safe-area-inset-top)); --btn: 36px; --tool: 32px; --edge: calc(8px + env(safe-area-inset-left));
+    --top: calc(6px + env(safe-area-inset-top)); --btn: 36px; --tool: 36px; --row: 44px; --step: 44px; --edge: calc(8px + env(safe-area-inset-left));
     background: var(--navy);
   }
   /* The site header keeps only profile and How to play, tucked into the top bar left of Refresh. */
   body:has(#app.gameplay-page) .site-header {
-    position: fixed; top: var(--top); right: calc(var(--edge) + var(--btn) + 6px); z-index: 12;
+    position: fixed; top: var(--top); right: calc(var(--edge) + var(--btn) + 8px); z-index: 12;
     min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   body:has(#app.gameplay-page) .site-header .brand, body:has(#app.gameplay-page) .site-header .free-pill { display: none; }
-  body:has(#app.gameplay-page) .site-header .header-right { gap: 6px; }
-  body:has(#app.gameplay-page) .site-header .profile-button { width: var(--btn); height: var(--btn); min-height: 0; padding: 3px; border-radius: 50%; border: 0; background: #ffffff1f; }
+  body:has(#app.gameplay-page) .site-header .header-right { gap: 8px; }
+  body:has(#app.gameplay-page) .site-header .profile-button { position: relative; width: var(--btn); height: var(--btn); min-height: 0; padding: 3px; border-radius: 50%; border: 0; background: #ffffff1f; }
   body:has(#app.gameplay-page) .site-header .profile-button > span:not(.profile-initial) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   body:has(#app.gameplay-page) #rules-button {
-    position: relative; display: grid; place-items: center; width: var(--btn); height: var(--btn); min-height: 0; padding: 0; overflow: hidden;
+    position: relative; display: flex; align-items: center; justify-content: center; width: var(--btn); height: var(--btn); min-height: 0; padding: 0;
     border-radius: 50%; background: #ffffff1f; color: transparent; font-size: 0;
   }
   body:has(#app.gameplay-page) #rules-button::before { content: "?"; color: #fff; font-family: var(--ui-font); font-size: 17px; font-weight: 700; }
@@ -1920,16 +1920,16 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 
   /* --- Top bar: ← Home, connection dot, Invite, Leave ... profile, How to play, ↻ Refresh --- */
   html #app.gameplay-page .room-heading {
-    position: fixed; top: var(--top); left: calc(var(--edge) + var(--btn) + 6px); z-index: 12; display: flex; align-items: center; gap: 6px;
+    position: fixed; top: var(--top); left: calc(var(--edge) + var(--btn) + 8px); z-index: 12; display: flex; align-items: center; gap: 8px;
   }
   html #app.gameplay-page .room-heading > div:first-child { display: flex; align-items: center; }
   html #app.gameplay-page .room-heading .eyebrow { margin: 0; font-size: 0; }
   html #app.gameplay-page .room-heading .connection { font-size: 12px; color: #b9b8e6; }
   html #app.gameplay-page .room-heading .connection:not(.offline) { display: inline-block; width: 1.05em; overflow: hidden; white-space: nowrap; vertical-align: middle; }
   html #app.gameplay-page .room-heading h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  html #app.gameplay-page .room-heading .button-row { gap: 6px; }
+  html #app.gameplay-page .room-heading .button-row { gap: 8px; }
   html #app.gameplay-page .room-heading :is(.button, .leave-button) {
-    display: grid; place-items: center; width: var(--btn); height: var(--btn); min-height: 0; padding: 0; border-radius: 50%; border: 0; color: #fff; background: #ffffff1f; font-size: 17px;
+    position: relative; display: grid; place-items: center; width: var(--btn); height: var(--btn); min-height: 0; padding: 0; border-radius: 50%; border: 0; color: #fff; background: #ffffff1f; font-size: 17px;
   }
   html #app.gameplay-page .room-heading .button .tool-icon { display: block; width: 55%; height: 55%; }
   html #app.gameplay-page .room-heading .button :is(.tool-label, .tool-arrow) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1939,7 +1939,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .board-toolbar .button {
     position: fixed; z-index: 12; display: grid; place-items: center; width: var(--tool); height: var(--tool); min-height: 0; padding: 0;
     border: 0; border-radius: 50%; color: #fff; background: #ffffff1f; box-shadow: none;
-    top: calc(var(--top) + var(--btn) + 6px + 28px + 6px);
+    top: calc(var(--top) + var(--btn) + 6px + 28px + (var(--row) - var(--tool)) / 2);
   }
   html #app.gameplay-page .board-toolbar .tool-icon { display: block; width: 58%; height: 58%; }
   html #app.gameplay-page .board-toolbar .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1947,14 +1947,19 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .board-toolbar [data-home] { left: var(--edge); }
   html #app.gameplay-page .board-toolbar .tool-refresh { right: calc(8px + env(safe-area-inset-right)); }
   html #app.gameplay-page .board-toolbar .side-button[data-panel="settings"] { right: calc(8px + env(safe-area-inset-right)); }
-  html #app.gameplay-page .board-toolbar .side-button[data-panel="chat"] { right: calc(8px + env(safe-area-inset-right) + 1 * (var(--tool) + 4px)); }
-  html #app.gameplay-page .board-toolbar .tool-info { right: calc(8px + env(safe-area-inset-right) + 2 * (var(--tool) + 4px)); }
-  html #app.gameplay-page .board-toolbar .tool-standings { right: calc(8px + env(safe-area-inset-right) + 3 * (var(--tool) + 4px)); }
-  html #app.gameplay-page .board-toolbar .tool-learn { right: calc(8px + env(safe-area-inset-right) + 4 * (var(--tool) + 4px)); }
+  html #app.gameplay-page .board-toolbar .side-button[data-panel="chat"] { right: calc(8px + env(safe-area-inset-right) + 1 * var(--step)); }
+  html #app.gameplay-page .board-toolbar .tool-info { right: calc(8px + env(safe-area-inset-right) + 2 * var(--step)); }
+  html #app.gameplay-page .board-toolbar .tool-standings { right: calc(8px + env(safe-area-inset-right) + 3 * var(--step)); }
+  html #app.gameplay-page .board-toolbar .tool-learn { right: calc(8px + env(safe-area-inset-right) + 4 * var(--step)); }
   /* Without anchor positioning, View cards is a sixth round tool. */
-  html #app.gameplay-page .board-toolbar .tool-view-cards { right: calc(8px + env(safe-area-inset-right) + 5 * (var(--tool) + 4px)); }
+  html #app.gameplay-page .board-toolbar .tool-view-cards { right: calc(8px + env(safe-area-inset-right) + 5 * var(--step)); }
   html #app.gameplay-page .board-toolbar .tool-view-cards:disabled { opacity: .45; }
   html #app.gameplay-page .board-toolbar .side-button[data-panel="chat"] { background: #3a3966; }
+  /* Round controls keep their 36px look but take taps across a 44px circle. */
+  html #app.gameplay-page :is(.board-toolbar .button, .room-heading .button, .room-heading .leave-button)::after,
+  body:has(#app.gameplay-page) :is(.site-header .profile-button, #rules-button)::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  }
   html #app.gameplay-page .board-toolbar .side-button .chat-unread-count { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 5px; font-size: 10px; line-height: 18px; }
 
   /* --- Table header strip, hanging under the top bar like Figma's trapezoid --- */
@@ -1969,14 +1974,20 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .table-header-info > span + span { border-left: 1px solid #ffffff2e; }
 
   /* --- Joined tables share a row with the round tools --- */
-  html #app.gameplay-page > #table-switcher { order: 2; flex: none; min-height: var(--tool); margin: 0 calc(5 * (var(--tool) + 4px) + 4px) 0 0; }
+  html #app.gameplay-page > #table-switcher { order: 2; flex: none; min-height: var(--row); margin: 0 calc(5 * var(--step) - 4px) 0 0; }
   html #app.gameplay-page .table-switcher { gap: 4px; padding: 0; }
-  html #app.gameplay-page .table-tab { min-height: var(--tool); padding: 2px 10px; border-radius: 10px; background: #1d1c3fe6; border-color: #ffffff1f; }
+  html #app.gameplay-page .table-tab { min-width: 0; min-height: var(--row); padding: 2px 8px; display: grid; align-content: center; border-radius: 10px; background: #1d1c3fe6; border-color: #ffffff1f; }
   html #app.gameplay-page :is(.table-tab-code, .table-tab-meta) { display: none; }
-  html #app.gameplay-page .table-tab-heading { flex-wrap: nowrap; gap: 6px; }
+  html #app.gameplay-page .table-tab-heading { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
   html #app.gameplay-page .table-tab-heading strong { font-size: 12px; white-space: nowrap; }
-  html #app.gameplay-page .table-tab-alert { font-size: 10px; white-space: nowrap; }
-  html #app.gameplay-page .table-switcher .add-table { min-height: var(--tool); padding: 2px 10px; border-radius: 10px; font-size: 11px; }
+  /* "Your turn" on a tab is a gold dot here; the tab's accessible name still says it. */
+  html #app.gameplay-page .table-tab-alert { width: 8px; height: 8px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; }
+  /* "+ Add table (n/3)" is a round + tool; its full text stays the accessible name. */
+  html #app.gameplay-page .table-switcher .add-table {
+    display: flex; align-items: center; justify-content: center; flex: none; width: var(--row); height: var(--row); min-height: 0; padding: 0; overflow: hidden;
+    border-radius: 50%; font-size: 0; color: #fff;
+  }
+  html #app.gameplay-page .table-switcher .add-table::before { content: "+"; font-family: var(--ui-font); font-size: 22px; font-weight: 600; line-height: 1; }
   html #app.gameplay-page > .connection-notice:not([hidden]) { position: fixed; z-index: 20; top: calc(var(--top) + var(--btn) + 40px); left: 50%; width: calc(100vw - 16px); transform: translateX(-50%); }
 
   /* --- The felt: a tall rounded table with a wooden rim; the opponents sit on its upper rim --- */
@@ -2025,8 +2036,9 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .seat > span:not(.seat-score), html #app.gameplay-page .seat .player-presence, html #app.gameplay-page .seat-turn {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
-  /* Away and not-responding players keep a small marker on their avatar. */
-  html #app.gameplay-page .seat:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border-color: #f5a524; }
+  /* Away and not-responding players: a grey dashed ring and a faded avatar. Gold is only for the seat whose turn it is. */
+  html #app.gameplay-page .seat:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border: 2px dashed #a3a6bd; filter: grayscale(.7); opacity: .7; }
+  html #app.gameplay-page .seat.active:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border: 2px dashed #ffd54a; }
 
   /* --- Centre row: Stars deck with the joker tucked under, open pile, View cards, SHOW HERE --- */
   html #app.gameplay-page .deck-area {
@@ -2065,10 +2077,10 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
     html #app.gameplay-page .board-toolbar .tool-view-cards .tool-icon { width: 14px; height: 14px; }
     html #app.gameplay-page .board-toolbar .tool-view-cards .tool-label { position: static; width: auto; height: auto; clip: auto; overflow: visible; white-space: normal; padding: 0 1px; }
     html #app.gameplay-page .board-toolbar .tool-view-cards:disabled { background: #00000033; }
-    html #app.gameplay-page > #table-switcher { margin-right: calc(5 * (var(--tool) + 4px) - 4px + 8px); }
+    html #app.gameplay-page > #table-switcher { margin-right: calc(5 * var(--step) - 4px); }
   }
   @supports not (anchor-name: --view-cards) {
-    html #app.gameplay-page > #table-switcher { margin-right: calc(6 * (var(--tool) + 4px) + 4px); }
+    html #app.gameplay-page > #table-switcher { margin-right: calc(6 * var(--step) - 4px); }
   }
 
   /* --- Cards: white faces, rank and suit at the top left, a large suit at the bottom right --- */
@@ -2101,7 +2113,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .hand-footer .button-row {
     grid-area: buttons; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; width: auto; padding-top: 4px;
   }
-  html #app.gameplay-page .hand-footer .button-row .button { min-width: 0; min-height: 42px; padding: 6px; font-size: 14px; white-space: nowrap; border-radius: 99px; }
+  html #app.gameplay-page .hand-footer .button-row .button { min-width: 0; min-height: 44px; padding: 6px; font-size: 14px; white-space: nowrap; border-radius: 99px; }
   html #app.gameplay-page .hand-footer .button-row .button.secondary { background: #1d1c3fd9; border-color: #ffffff33; color: #fff; }
   html #app.gameplay-page .hand-footer .button-row .button:disabled { background: #00000040; border-color: #ffffff1f; color: #ffffff80; }
 
