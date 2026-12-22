@@ -2030,6 +2030,44 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
   });
 }
 
+// Joined tables on upright phones: every tab and the + tool sit fully inside the switcher, never clipped.
+for (const [width, height] of [[360, 740], [390, 844]]) {
+  for (const count of [2, 3]) {
+    test(`figma table fits ${count} joined tables on phones at ${width}x${height}`, async t => {
+      const { page, room, rooms, errors } = await fixture(t, { width, height }, true, { players: figmaPlayers(), round: 3 });
+      if (count === 3) rooms.set('CCCCCC123456', { ...structuredClone(room), code: 'CCCCCC123456', messages: [] });
+      await page.waitForFunction(n => document.querySelectorAll('.table-switcher .table-tab').length === n, count);
+      const boxes = await page.locator('.table-switcher').evaluate(nav => {
+        const v = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll('.table-tab, .add-table')].map(el => { const b = el.getBoundingClientRect(); return { label: el.getAttribute('aria-label') || el.textContent.trim(), inside: b.left >= v.left - 0.5 && b.right <= v.right + 0.5 && b.top >= v.top - 0.5 && b.bottom <= v.bottom + 0.5 && b.height >= 44, scroll: nav.scrollWidth <= nav.clientWidth }; });
+      });
+      assert.equal(boxes.length, count + 1);
+      for (const box of boxes) assert.ok(box.inside && box.scroll, `${box.label} fully inside the switcher`);
+      // The round tools keep their row, clear of the tabs, centred in a 44px band.
+      const nav = await page.locator('.table-switcher').boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
+      assert.ok(tool.y >= nav.y + nav.height, 'tools below the tabs');
+      for (const selector of ['.deck-area [data-draw="stock"]', '#player-hand-panel .hand-scroll', '[data-action="declare"]', '[data-panel="settings"]']) {
+        const box = await page.locator(selector).boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= height + 1, `${selector} in view: ${JSON.stringify(box)}`);
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-phone-${width}x${height}-${count}tables.png`) });
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+
+test('upright: an away player whose turn it is keeps a full-strength gold ring', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { players: figmaPlayers(), turn: 'third' });
+  await page.locator('.seats [data-player-seat="third"].active').waitFor();
+  const ring = await page.locator('.seats [data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, filter: c.filter, opacity: c.opacity }; });
+  assert.deepEqual(ring, { color: 'rgb(255, 213, 74)', filter: 'none', opacity: '1' });
+  // The tools row sits centred on the tab row.
+  const tab = await page.locator('.table-tab').first().boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
+  assert.ok(Math.abs((tab.y + tab.height / 2) - (tool.y + tool.height / 2)) <= 1, `tools centred on tabs: ${tab.y},${tab.height} vs ${tool.y},${tool.height}`);
+  assert.deepEqual(errors, []);
+});
+
 test('landscape keyboard focus never lands on the hidden sidebar', async t => {
   const { page, errors } = await fixture(t, { width: 1280, height: 720 }, false, { history: [{ round: 1, winner: 'Me', scores: [] }, { round: 0, winner: 'Friend', scores: [] }] });
   for (let i = 0; i < 40; i++) {

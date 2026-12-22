@@ -1894,7 +1894,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 @media (orientation: portrait) and (max-width: 700px) {
   body:has(#app.gameplay-page) {
     --navy: #17162e; --plate: #1d1c3f; --pill: #29285a; --felt: #1c7a4c; --gold: #c8a400;
-    --top: calc(6px + env(safe-area-inset-top)); --btn: 36px; --tool: 36px; --row: 44px; --step: 44px; --edge: calc(8px + env(safe-area-inset-left));
+    --top: calc(6px + env(safe-area-inset-top)); --btn: 36px; --tool: 36px; --row: 44px; --step: 44px; --tabs-extra: 0px; --edge: calc(8px + env(safe-area-inset-left));
     background: var(--navy);
   }
   /* The site header keeps only profile and How to play, tucked into the top bar left of Refresh. */
@@ -1939,7 +1939,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .board-toolbar .button {
     position: fixed; z-index: 12; display: grid; place-items: center; width: var(--tool); height: var(--tool); min-height: 0; padding: 0;
     border: 0; border-radius: 50%; color: #fff; background: #ffffff1f; box-shadow: none;
-    top: calc(var(--top) + var(--btn) + 6px + 28px + (var(--row) - var(--tool)) / 2);
+    top: calc(var(--top) + var(--btn) + 6px + 28px + 6px + var(--tabs-extra) + (var(--row) - var(--tool)) / 2);
   }
   html #app.gameplay-page .board-toolbar .tool-icon { display: block; width: 58%; height: 58%; }
   html #app.gameplay-page .board-toolbar .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1975,6 +1975,9 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 
   /* --- Joined tables share a row with the round tools --- */
   html #app.gameplay-page > #table-switcher { order: 2; flex: none; min-height: var(--row); margin: 0 calc(5 * var(--step) - 4px) 0 0; }
+  /* Two or three joined tables: the tabs and + take the whole row, and the round tools move to a row of their own beneath. */
+  body:has(#app.gameplay-page .table-switcher .table-tab + .table-tab) { --tabs-extra: calc(var(--row) + 4px); }
+  html #app.gameplay-page:has(.table-switcher .table-tab + .table-tab) > #table-switcher { margin: 0 0 calc(var(--row) + 4px); }
   html #app.gameplay-page .table-switcher { gap: 4px; padding: 0; }
   html #app.gameplay-page .table-tab { min-width: 0; min-height: var(--row); padding: 2px 8px; display: grid; align-content: center; border-radius: 10px; background: #1d1c3fe6; border-color: #ffffff1f; }
   html #app.gameplay-page :is(.table-tab-code, .table-tab-meta) { display: none; }
@@ -2038,7 +2041,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   }
   /* Away and not-responding players: a grey dashed ring and a faded avatar. Gold is only for the seat whose turn it is. */
   html #app.gameplay-page .seat:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border: 2px dashed #a3a6bd; filter: grayscale(.7); opacity: .7; }
-  html #app.gameplay-page .seat.active:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border: 2px dashed #ffd54a; }
+  html #app.gameplay-page .seat.active:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border: 2px dashed #ffd54a; filter: none; opacity: 1; }
 
   /* --- Centre row: Stars deck with the joker tucked under, open pile, View cards, SHOW HERE --- */
   html #app.gameplay-page .deck-area {
