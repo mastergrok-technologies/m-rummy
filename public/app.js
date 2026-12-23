@@ -1,6 +1,6 @@
 import { accountPageMarkup } from './ui/account-pages.js';
 import { avatarSource } from './ui/avatars.js';
-import { homeMarkup, homeTablesMarkup, homeAttentionMarkup } from './ui/home.js';
+import { homeMarkup, homeTablesMarkup, homeAttentionMarkup, homeAvatarMarkup } from './ui/home.js';
 import { lastDealPanelMarkup } from './ui/panels/last-deal.js';
 import { bestDeclarationPanelMarkup, declarationPanelMarkup, declarationStatus } from './ui/panels/declaration.js';
 import { standingsPanelMarkup } from './ui/panels/standings.js';
@@ -213,6 +213,8 @@ function setAccount(next) {
   // Polls call this every 1.2 s: rewrite the button only when what it shows changes.
   const markup = account ? `<span class="profile-initial">${avatarSource(account.avatar) ? `<img src="${avatarSource(account.avatar)}" alt="" width="32" height="32">` : esc(account.name.slice(0, 1).toUpperCase())}</span><span><small>Your profile</small><strong>${number(account.points)} pts</strong></span>` : 'Create your profile';
   if (button.dataset.markup !== markup) { button.innerHTML = markup; button.dataset.markup = markup; }
+  const homeAvatar = account && document.querySelector('.home-avatar');
+  if (homeAvatar) { const portrait = homeAvatarMarkup(account, esc); if (homeAvatar.innerHTML !== portrait) homeAvatar.innerHTML = portrait; }
   syncAccountFigures();
 }
 /** Patch every visible balance/stat in place (home badge, table header, open profile). */
@@ -1206,6 +1208,8 @@ document.addEventListener('click', event => {
   if ((button.hasAttribute('data-home') || button.hasAttribute('data-results-home')) && !busy) { showHome('joined'); return; }
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
   if (button.hasAttribute('data-home-profile')) { loadProfile(); return; }
+  // The site header (and its How to play button) is hidden on home; this opens the same rules.
+  if (button.hasAttribute('data-home-rules')) { document.querySelector('#rules-dialog').showModal(); return; }
   if (button.dataset.homeEntry) { openTableEntry(button.dataset.homeEntry); return; }
   if (button.hasAttribute('data-add-table')) openTableEntry('create');
   if (button.dataset.tableMode) setTableEntryMode(button.dataset.tableMode);

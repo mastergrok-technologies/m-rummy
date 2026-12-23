@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="180" viewBox="0 0 180 180">
+  <defs>
+    <path id="h" d="M10 17C3.5 12.3 1 9 1 6.3a4.4 4.4 0 0 1 9-.8 4.4 4.4 0 0 1 9 .8C19 9 16.5 12.3 10 17z"/>
+    <path id="d" d="M10 1.5 17 10l-7 8.5L3 10z"/>
+    <path id="s" d="M10 2C4.6 7.4 1.5 9.8 1.5 12.8a3.7 3.7 0 0 0 7 1.6L7.3 18h5.4l-1.2-3.6a3.7 3.7 0 0 0 7-1.6c0-3-3.1-5.4-8.5-10.8z"/>
+    <path id="c" d="M10 2.2a3.6 3.6 0 0 0-3 5.6A3.6 3.6 0 1 0 8.6 14.3L7.4 18h5.2l-1.2-3.7A3.6 3.6 0 1 0 13 7.8a3.6 3.6 0 0 0-3-5.6z"/>
+  </defs>
+  <g fill="none" stroke="#27245d" stroke-opacity=".09" stroke-width="1.1" stroke-linejoin="round">
+    <use xlink:href="#h" href="#h" transform="translate(14 12) rotate(-14 10 10)"/>
+    <use xlink:href="#c" href="#c" transform="translate(70 30) rotate(12 10 10) scale(.8)"/>
+    <use xlink:href="#d" href="#d" transform="translate(128 8) rotate(20 10 10) scale(.7)"/>
+    <use xlink:href="#s" href="#s" transform="translate(150 60) rotate(-10 10 10) scale(.9)"/>
+    <use xlink:href="#d" href="#d" transform="translate(30 70) rotate(-24 10 10) scale(.6)"/>
+    <use xlink:href="#h" href="#h" transform="translate(96 84) rotate(18 10 10) scale(1.1)"/>
+    <use xlink:href="#s" href="#s" transform="translate(8 120) rotate(8 10 10) scale(1.1)"/>
+    <use xlink:href="#c" href="#c" transform="translate(60 140) rotate(-16 10 10)"/>
+    <use xlink:href="#h" href="#h" transform="translate(140 130) rotate(-6 10 10) scale(.75)"/>
+    <use xlink:href="#d" href="#d" transform="translate(112 154) rotate(10 10 10) scale(.55)"/>
+  </g>
+</svg>
