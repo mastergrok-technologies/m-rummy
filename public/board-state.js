@@ -58,6 +58,8 @@ export function gameplayGuidance(room, selected) {
   const card = picked.length === 1 ? picked[0] : null;
   const base = { selectedCard: card, selectedCount: picked.length, canDiscard: false };
   if (room.status !== 'playing') return { ...base, step: 'finished', title: 'Round complete', detail: 'Review the results or wait for the next deal.' };
+  if (me?.eliminated) return { ...base, step: 'watching', title: 'You’re out of this game', detail: 'Your total reached the pool limit. Watch the rest of the game, or leave the table.' };
+  if (me?.spectator) return { ...base, step: 'watching', title: 'Sitting out this tie-break', detail: 'Only the tied players play this deal. The game ends when one of them has the lowest total.' };
   if (me?.dropped) return { ...base, step: 'watching', title: 'You are watching this round', detail: 'You will rejoin when the next round starts.' };
   if (room.turn !== room.me) return { ...base, step: 'waiting', title: `${room.players.find(player => player.id === room.turn)?.name || 'Another player'} is playing`, detail: 'You can select and arrange your cards while you wait.' };
   if (room.phase === 'draw') return { ...base, step: 'draw', title: 'Your turn · Draw one card', detail: 'Choose the closed deck or an eligible card from the open deck.' };

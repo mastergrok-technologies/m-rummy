@@ -3131,8 +3131,8 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
   });
 }
 
-test('Arrange applies the server suggestion to local groups and keeps them per round', async t => {
-  const { page, requests, errors } = await fixture(t, { width: 390, height: 844 });
+for (const [width, height] of [[390, 844], [844, 390]]) test(`Arrange applies the server suggestion to local groups at ${width}x${height}`, async t => {
+  const { page, requests, errors } = await fixture(t, { width, height });
   await page.locator('[data-action="arrange"]').click();
   await page.waitForFunction(() => document.querySelectorAll('.hand-group').length === 4);
   assert.deepEqual(await page.locator('.hand-group .group-heading span').allInnerTexts(), ['Pure sequence', 'Sequence', 'Set', 'Ungrouped']);
@@ -3140,7 +3140,7 @@ test('Arrange applies the server suggestion to local groups and keeps them per r
   const sent = requests.filter(r => r.action === 'arrange');
   assert.equal(sent.length, 1);
   assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('mr-groups-ABCDEF123456-1'))).map(g => g.title), ['Pure sequence', 'Sequence', 'Set']);
-  await modeShot(page, 'arrange-result');
+  await modeShot(page, width > height ? 'arrange-result-landscape' : 'arrange-result');
   assert.equal(await noOverflow(page), true);
   assert.deepEqual(errors, []);
 });

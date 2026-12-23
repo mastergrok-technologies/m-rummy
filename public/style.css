@@ -1786,7 +1786,9 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   html #app.gameplay-page .board-toolbar .tool-info { top: calc(50% - 63px); }
   html #app.gameplay-page .board-toolbar .tool-learn { top: calc(50% - 26px); }
   html #app.gameplay-page .hand-header { position: fixed; left: var(--pad); top: calc(50% + 14px); margin: 0; }
-  html #app.gameplay-page .hand-tools { padding: 0; gap: 4px; background: none; }
+  /* Sort and Arrange share a row; Group drops below them, so the column stays above the player pills. */
+  html #app.gameplay-page .hand-tools { display: grid; grid-template-columns: repeat(2, 44px); padding: 0; gap: 4px; background: none; }
+  html #app.gameplay-page .hand-tools .arrange-button { flex-direction: column; justify-content: center; gap: 1px; }
   html #app.gameplay-page .hand-tools .text-button { width: 44px; min-height: 44px; max-width: 44px; padding: 2px 4px; font-size: 11px; white-space: normal; line-height: 1.05; background: #ffffff1f; border-radius: 10px; }
   html #app.gameplay-page .deck-area { margin-left: 8px !important; gap: 10px; }
   html #app.gameplay-page .hand-footer { margin-right: 10px; }

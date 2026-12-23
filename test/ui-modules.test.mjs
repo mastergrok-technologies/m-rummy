@@ -827,3 +827,11 @@ test('leaderboard page: tabs, medals, own row, outside rank, loading, empty and 
   assert.match(error, /role="alert"[^]*&lt;down>[^]*data-leaderboard-retry/);
   assert.doesNotMatch(ready + outside, /username|userId|@/);
 });
+
+test('spectator guidance explains elimination and tie-break sit-outs', async () => {
+  const { gameplayGuidance } = await import('../public/board-state.js');
+  const base = { status: 'playing', me: 'me', turn: 'f', hand: [], phase: 'draw' };
+  assert.equal(gameplayGuidance({ ...base, players: [{ id: 'me', dropped: true, spectator: true, eliminated: 2 }, { id: 'f', name: 'F' }] }, new Set()).title, 'You’re out of this game');
+  assert.equal(gameplayGuidance({ ...base, players: [{ id: 'me', dropped: true, spectator: true, eliminated: 0 }, { id: 'f', name: 'F' }] }, new Set()).title, 'Sitting out this tie-break');
+  assert.equal(gameplayGuidance({ ...base, players: [{ id: 'me', dropped: true }, { id: 'f', name: 'F' }] }, new Set()).title, 'You are watching this round');
+});
