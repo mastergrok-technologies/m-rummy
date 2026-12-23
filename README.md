@@ -17,6 +17,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Hear short table sounds (your turn, draw, discard, mistakes, wins, the last 10 seconds) and feel a vibration when your turn starts, where the phone supports it; turn either off in the table's Settings.
 - Play timed turns with server-side validation and automatic missed-turn handling.
 - See round scores, cumulative penalty points, winning groups, and previous rounds.
+- Reopen any of your last 50 finished rounds from **My rounds** (side menu or My Account), even after the table is gone, and see every player's final hand, the winning groups, penalties and play points (see docs/ROUND_HISTORY.md).
 - Deal rematches with a rotating first player and retained scores.
 - Use a phone, tablet, or desktop with the same responsive interface.
 - Play full screen in landscape where the browser allows it; turn this off with **Full screen during play** in the table's Settings.

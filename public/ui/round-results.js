@@ -29,12 +29,12 @@ export function pointsLine(state, esc, number) {
         : 'No play points for this round. Balances are unchanged.';
   return `<p class="win-points${award.amount ? '' : ' no-points'}" data-points-award="${award.amount ? 'credited' : award.eligible ? 'none' : 'practice'}">${text}</p>`;
 }
-const suitSymbol = { S: '♠', H: '♥', D: '♦', C: '♣', J: '★' };
+export const suitSymbol = { S: '♠', H: '♥', D: '♦', C: '♣', J: '★' };
 const suitName = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
 const rankName = { 0: 'Joker', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
-const cardLabel = c => c.suit === 'J' ? 'printed joker' : `${rankName[c.rank] || c.rank} of ${suitName[c.suit] || ''}`;
-const miniCard = c => `<span class="mini-card${['H', 'D'].includes(c.suit) ? ' red' : ''}${c.suit === 'J' ? ' joker' : ''}"><b>${c.suit === 'J' ? 'JK' : rankName[c.rank] || c.rank}</b><i>${suitSymbol[c.suit] || ''}</i></span>`;
-const groupName = type => type === 'pure' ? 'Pure sequence' : type === 'set' ? 'Set' : type === 'sequence' ? 'Sequence' : 'Cards';
+export const cardLabel = c => c.suit === 'J' ? 'printed joker' : `${rankName[c.rank] || c.rank} of ${suitName[c.suit] || ''}`;
+export const miniCard = c => `<span class="mini-card${['H', 'D'].includes(c.suit) ? ' red' : ''}${c.suit === 'J' ? ' joker' : ''}"><b>${c.suit === 'J' ? 'JK' : rankName[c.rank] || c.rank}</b><i>${suitSymbol[c.suit] || ''}</i></span>`;
+export const groupName = type => type === 'pure' ? 'Pure sequence' : type === 'set' ? 'Set' : type === 'sequence' ? 'Sequence' : 'Cards';
 /**
  * A finished round's public hand, in groups. The winner's groups are the server's
  * declaration; other hands are only sorted by suit for reading. Uses result.scores and
@@ -59,7 +59,7 @@ export function resultStandings(result) {
   const sorted = [...result.scores].sort((a, b) => key(a) - key(b));
   return sorted.map(score => ({ score, rank: 1 + sorted.filter(other => key(other) < key(score)).length }));
 }
-const trophy = '<svg class="game-trophy" viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Round winner"><path d="M7 3h10v6a5 5 0 0 1-10 0z" fill="#f2a31b"/><path d="M7 5H4a3 3 0 0 0 3 5M17 5h3a3 3 0 0 1-3 5" fill="none" stroke="#c97f00" stroke-width="1.6"/><path d="M10.5 13.5h3v3.5h-3z" fill="#c97f00"/><rect x="7.5" y="17" width="9" height="3.5" rx="1" fill="#b36b00"/></svg>';
+export const trophy = '<svg class="game-trophy" viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Round winner"><path d="M7 3h10v6a5 5 0 0 1-10 0z" fill="#f2a31b"/><path d="M7 5H4a3 3 0 0 0 3 5M17 5h3a3 3 0 0 1-3 5" fill="none" stroke="#c97f00" stroke-width="1.6"/><path d="M10.5 13.5h3v3.5h-3z" fill="#c97f00"/><rect x="7.5" y="17" width="9" height="3.5" rx="1" fill="#b36b00"/></svg>';
 
 /** Finished-round view (Figma "Game Details"). Never derive results from live opponent hands. */
 export function roundResultsMarkup(state, helpers) {

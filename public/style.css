@@ -2901,3 +2901,40 @@ html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: graysca
 
 /* Settings: sound and vibration. */
 .settings-feedback .settings-test-sound { justify-self: start; margin-top: 4px; min-height: 44px; }
+
+/* My rounds page (side menu, My Account): saved rounds, then one round in the Game Details layout. */
+#rounds-dialog .page-head .icon-button { display: none; }
+#rounds-content { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+#round-history-body { display: grid; gap: 12px; padding: 8px 12px; }
+.round-history-state { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; border-radius: 12px; background: #fff; text-align: center; color: var(--hm-navy); }
+.round-history-state p { margin: 0; font-size: 14px; color: var(--hm-muted); }
+.round-history-state[role=status]:has(.leaderboard-skeleton) { justify-items: stretch; padding: 12px; }
+.round-list { display: grid; margin: 0; padding: 0; list-style: none; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 1px 0 var(--hm-line); }
+.round-list li + li { border-top: 1px solid var(--hm-line); }
+.round-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; gap: 10px; width: 100%; min-height: 72px; padding: 10px 12px; border: 0; border-radius: 0; background: none; text-align: left; color: var(--hm-navy); font: inherit; }
+.round-row:hover { background: var(--hm-page); }
+.round-row-won { box-shadow: inset 4px 0 0 var(--hm-green-button); }
+.round-row-text { display: grid; gap: 2px; min-width: 0; }
+.round-row-text strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.round-row-text span, .round-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--hm-muted); }
+.round-row-text small { font-size: 12px; }
+.round-row-tag { padding: 1px 7px; border-radius: 99px; background: var(--hm-pill); font-size: 11px; font-weight: 700; color: var(--hm-navy); }
+.round-row-result { display: grid; justify-items: end; gap: 2px; font-size: 13px; font-weight: 600; text-align: right; }
+.round-row-won .round-row-outcome { color: var(--hm-green-button); }
+.round-row-chevron { color: var(--hm-muted); }
+#rounds-content .history-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--hm-muted); }
+.round-detail { display: grid; gap: 12px; }
+.round-detail-head { display: grid; gap: 4px; padding: 14px 16px; border-radius: 12px; background: #fff; color: var(--hm-navy); }
+.round-detail-head .eyebrow { color: var(--hm-muted); }
+.round-detail-head h3 { margin: 0; font-size: 20px; font-weight: 800; }
+.round-detail-head p { margin: 0; font-size: 13px; color: var(--hm-muted); }
+.round-detail-head .round-detail-game { color: var(--hm-navy); font-weight: 600; }
+.round-detail-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 12px 16px; border-radius: 12px; background: #fff; }
+.round-detail-facts div { display: grid; gap: 2px; padding: 0 10px; }
+.round-detail-facts div + div { border-left: 1px solid var(--hm-line); }
+.round-detail-facts div:first-child { padding-left: 0; }
+.round-detail-facts dt { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--hm-muted); }
+.round-detail-facts dd { margin: 0; font-size: 16px; font-weight: 800; color: var(--hm-navy); overflow-wrap: anywhere; }
+.round-detail-note { margin: 0; font-size: 12px; color: var(--hm-muted); }
+.round-detail > .fg-outline { justify-self: center; }
+.profile-event-round { margin-top: 8px; }

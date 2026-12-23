@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/game.php';
+require_once __DIR__ . '/round-log.php';
 
 const RUMMY_SCHEMA_VERSION = 2;
 const RUMMY_SIGNUP_POINTS = 10000;
@@ -12,6 +13,7 @@ function rummy_migrate(array $store): array {
     $store['users'] ??= [];
     $store['usernames'] ??= [];
     $store['pointEvents'] ??= [];
+    $store['roundLog'] ??= [];
     // Rooms saved before game modes play Points rummy. No schema bump: defaults only.
     foreach ($store['rooms'] as &$room) if (is_array($room)) rummy_room_upgrade($room);
     unset($room);
@@ -98,7 +100,7 @@ function rummy_account_summary(array $store, string $id): ?array {
 function rummy_profile(array $store, string $id, int $offset = 0, string $filter = 'all'): ?array {
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');
-    $p = $store['users'][$id]; unset($p['passwordHash']);
+    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog']);
     $p['avatar'] = isset($p['avatar']) && is_int($p['avatar']) && $p['avatar'] >= 1 && $p['avatar'] <= 5 ? $p['avatar'] : null;
     $events = array_reverse(array_values(array_filter($store['pointEvents'], fn($event) => $event['userId'] === $id)));
     $p['historyAllTotal'] = count($events);
@@ -137,6 +139,7 @@ function rummy_settle(array &$store, array &$room): void {
         if ($won) $store['users'][$id]['wins']++;
     }
     $room['result']['pointsAward'] = ['winner' => $winner, 'amount' => $reward, 'eligible' => $humanRound, 'perOpponent' => $room['winPointsPerOpponent'] ?? 100];
+    rummy_record_round($store, $room);
     $room['pointsSettled'] = true;
     $room['version']++;
 }
@@ -149,6 +152,7 @@ function rummy_settle_game(array &$store, array &$room): void {
     if ($room['status'] === 'finished' && empty($room['pointsSettled'])) {
         $room['result']['pointsAward'] = ['winner' => $room['result']['winner'], 'amount' => 0, 'eligible' => count($game['participants'] ?? []) >= 2,
             'perOpponent' => $game['perOpponent'] ?? 100, 'deferred' => true];
+        rummy_record_round($store, $room);
         $room['pointsSettled'] = true;
         $room['version']++;
     }
@@ -175,6 +179,7 @@ function rummy_settle_game(array &$store, array &$room): void {
     $award = ['winner' => $winner, 'amount' => $reward, 'eligible' => $paid, 'perOpponent' => $game['perOpponent'], 'game' => true];
     $room['game']['settled'] = true; $room['game']['award'] = $award;
     if (is_array($room['result'])) $room['result']['pointsAward'] = $award;
+    if (is_string($room['roundId'] ?? null)) rummy_record_award($store, $room['roundId'], $award);
     $room['version']++;
 }
 const RUMMY_WEEK_MS = 7 * 86400000;
