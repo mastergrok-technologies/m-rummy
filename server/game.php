@@ -229,6 +229,7 @@ function rummy_new_game(array &$room, string $id): void {
 function rummy_set_mode(array &$room, string $id, mixed $mode, mixed $target): void {
     rummy_require($room['host'] === $id, 'Only the host can change the game mode.');
     rummy_require($room['status'] === 'lobby', 'Change the mode in the waiting room, before the first deal.');
+    rummy_require(!rummy_game_active($room), 'Change the mode between games.');
     [$mode, $target] = rummy_mode($mode, $target);
     if ($mode === ($room['mode'] ?? 'points') && $target === ($room['target'] ?? 0)) return;
     $room['mode'] = $mode; $room['target'] = $target; $room['game'] = null;

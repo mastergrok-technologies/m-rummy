@@ -235,9 +235,11 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         case 'addBot': rummy_bot($room, $id); break;
         case 'removeBot':
             rummy_require($room['host'] === $id && $room['status'] !== 'playing', 'Only the host can remove bots between rounds.');
+            // A bot still in a pool or deals game is a contender: removing it could hand the host the game.
+            rummy_require(!rummy_game_active($room), 'Remove practice bots between games.');
             $i = is_string($input['playerId'] ?? null) ? rummy_find($room, $input['playerId']) : null;
             rummy_require($i !== null && $room['players'][$i]['bot'], 'Practice bot not found.');
-            array_splice($room['players'], $i, 1); rummy_log($room, 'Practice bot removed.'); rummy_game_departure($room); break;
+            array_splice($room['players'], $i, 1); rummy_log($room, 'Practice bot removed.'); break;
         case 'newGame': rummy_new_game($room, $id); break;
         case 'setMode': rummy_set_mode($room, $id, $input['mode'] ?? null, $input['target'] ?? null); break;
         case 'draw': rummy_draw($room, $id, $input['source'] ?? null); break;
@@ -246,8 +248,9 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         case 'drop': rummy_drop($room, $id); break;
         case 'leave':
             rummy_leave($room, $id);
+            // Settle first: leaving can end a game, even when the last human walks away.
+            rummy_settle($store, $room);
             if (!array_filter($room['players'], fn($p) => !$p['bot'])) unset($store['rooms'][$code]);
-            else rummy_settle($store, $room);
             return ['left' => true];
         case 'chat':
             rummy_limit($store, "chat:$id", 15);

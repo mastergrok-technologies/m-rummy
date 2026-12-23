@@ -449,7 +449,7 @@ test('A bot declaring on a timeout can end the game, settled by a table poll', f
     $s['rooms'][$r['code']] = $r; $code = $r['code']; $room = &$s['rooms'][$code];
     // A ready bot and two players about to be knocked out by their deadwood.
     $room['wildRank'] = 2;
-    $room['players'][2]['hand'] = valid_hand();
+    $room['players'][2]['hand'] = array_map(fn($c) => ['id' => 'bot-' . $c['id']] + $c, valid_hand());   // ids unlike any stock card
     foreach ([0, 1] as $i) { $room['players'][$i]['hand'] = cards('S13 S10 S7 H13 H10 H7 D13 D10 D7 C13 C10 C7 S4'); $room['players'][$i]['total'] = 30; }
     $room['turn'] = 2; $room['phase'] = 'draw'; $room['deadline'] = 0;
     unset($room);
