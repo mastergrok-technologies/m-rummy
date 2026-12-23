@@ -116,3 +116,67 @@ export function arrangedGroups(result, hand, wildRank = 0) {
   if (result?.valid && hand.length === 13) message += '. Your 13 cards form a valid declaration.';
   return { groups: groups.map(({ ids, title }) => ({ ids, title })), message, counts: { pure, sequences, sets, loose } };
 }
+/** Ungrouped card ids in display order: the stored manual order first, then any other ungrouped card in hand order
+ * (a fresh draw lands at the end). Ids that left the hand, are grouped or repeat are dropped. */
+export function looseCardIds(hand, groups, order) {
+  const grouped = new Set((groups || []).flatMap(group => group.ids)), inHand = new Set(hand.map(card => card.id)), ids = [];
+  for (const id of [...(Array.isArray(order) ? order : []), ...hand.map(card => card.id)]) {
+    if (inHand.has(id) && !grouped.has(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+/**
+ * Move one card to a drop position in your local arrangement. `drop` is { group, before, after }: `group` is a group
+ * index, 'loose' or 'new'; `before`/`after` name the neighbouring card at the insertion point. A neighbour wins over
+ * the index, so a drop measured on a slightly stale hand still lands beside the right card; a missing neighbour
+ * falls back to the end of `group`. Returns { groups, loose } or null when nothing would change.
+ */
+export function moveCardInHand(groups, loose, cardId, drop = {}) {
+  const lists = [...groups.map(group => [...group.ids]), [...loose]], looseAt = groups.length;
+  const from = lists.findIndex(ids => ids.includes(cardId));
+  if (from < 0) return null;
+  if (drop.group === 'new' && from !== looseAt && lists[from].length === 1) return null;
+  lists[from] = lists[from].filter(id => id !== cardId);
+  const anchor = id => id != null && id !== cardId ? lists.findIndex(ids => ids.includes(id)) : -1;
+  let target = -1, index = 0;
+  if (drop.group === 'new') { lists.splice(looseAt, 0, [cardId]); groups = [...groups, { ids: [] }]; target = looseAt; }
+  else if ((target = anchor(drop.before)) >= 0) index = lists[target].indexOf(drop.before);
+  else if ((target = anchor(drop.after)) >= 0) index = lists[target].indexOf(drop.after) + 1;
+  else if (drop.group === 'loose') { target = lists.length - 1; index = lists[target].length; }
+  else if (Number.isInteger(drop.group) && drop.group >= 0 && drop.group < groups.length) { target = drop.group; index = lists[target].length; }
+  else return null;
+  if (drop.group !== 'new') lists[target].splice(index, 0, cardId);
+  const nextLoose = lists.pop();
+  const nextGroups = groups.map((group, i) => ({ ...group, ids: lists[i] })).filter(group => group.ids.length);
+  const same = nextGroups.length === groups.length && nextGroups.every((group, i) => group.ids.join('\n') === groups[i].ids.join('\n')) && nextLoose.join('\n') === loose.join('\n');
+  return same ? null : { groups: nextGroups, loose: nextLoose };
+}
+/** Insertion index for a pointer at `x` among fanned cards, given each card's left edge and width in order.
+ * A fanned card shows only its left strip, so the split point is the middle of the visible part. */
+export function insertionIndex(cards, x) {
+  let index = 0;
+  cards.forEach((card, i) => { const visible = i + 1 < cards.length ? Math.max(1, Math.min(card.width, cards[i + 1].left - card.left)) : card.width; if (x > card.left + visible / 2) index = i + 1; });
+  return index;
+}
+/** Sound and vibration are on unless this browser turned them off. */
+export function feedbackPreferences(preferences) {
+  const value = preferences && typeof preferences === 'object' ? preferences : {};
+  return { sound: value.sound !== false, vibration: value.vibration !== false };
+}
+/** Identity of your current turn ('' when it is not your turn). The deadline is reset only when a turn starts. */
+export function turnKey(room) {
+  const me = room?.players?.find(player => player.id === room.me);
+  return room?.status === 'playing' && room.turn === room.me && me && !me.dropped ? `${room.code}:${room.round}:${room.deadline}` : '';
+}
+/** Feedback cues for one accepted snapshot of the table already shown: 'turn' when your turn has just started,
+ * 'win' when you have just won the round or the game. A first load, a reload, switching tables or repeating a
+ * snapshot plays nothing. */
+export function feedbackCues(previous, next) {
+  if (!previous || !next || previous.code !== next.code || next.version < previous.version) return [];
+  const cues = [], turn = turnKey(next);
+  if (turn && turn !== turnKey(previous)) cues.push('turn');
+  const wonRound = previous.status === 'playing' && next.status === 'finished' && next.result?.winner === next.me;
+  const wonGame = !previous.game?.over && next.game?.over && next.game.winner === next.me;
+  if (wonRound || wonGame) cues.push('win');
+  return cues;
+}
