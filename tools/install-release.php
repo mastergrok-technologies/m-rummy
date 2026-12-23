@@ -17,6 +17,29 @@ function deploy_live_rounds(array $state, int $nowMs): int {
     }
     return $live;
 }
+// Forced deploy: void every round in progress. Points and running totals only change when a round
+// finishes, so a cancelled round costs nobody anything; the table goes back to its waiting room and
+// the host can deal again. The caller backs up state.json first.
+function deploy_cancel_rounds(array &$state, int $nowMs): int {
+    $cancelled = 0;
+    foreach ($state['rooms'] as &$room) {
+        if (!is_array($room) || ($room['status'] ?? '') !== 'playing') continue;
+        $round = (int)($room['round'] ?? 1);
+        if (!is_array($room['players'] ?? null)) $room['players'] = [];
+        foreach ($room['players'] as &$p) { if (is_array($p)) { $p['hand'] = []; $p['dropped'] = false; $p['penalty'] = 0; $p['turns'] = 0; } } unset($p);
+        $room['status'] = 'lobby'; $room['round'] = max(0, $round - 1);
+        $room['stock'] = []; $room['discard'] = []; $room['indicator'] = null; $room['wildRank'] = 0; $room['turn'] = 0;
+        $room['phase'] = 'draw'; $room['deadline'] = 0; $room['drawnOpen'] = null; $room['result'] = null;
+        $room['rewardParticipants'] = []; $room['pointsSettled'] = true;
+        $activity = is_array($room['activity'] ?? null) ? $room['activity'] : [];
+        array_unshift($activity, ['id' => bin2hex(random_bytes(8)), 'text' => "Round $round was cancelled for an app update. No points changed.", 'time' => $nowMs]);
+        $room['activity'] = array_slice($activity, 0, 40);
+        $room['updatedAt'] = $nowMs; $room['version'] = (int)($room['version'] ?? 0) + 1;
+        $cancelled++;
+    }
+    unset($room);
+    return $cancelled;
+}
 function deploy_require(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function deploy_path(string $root, string $relative): string {
     deploy_require((bool)preg_match('#^(?:public_html|server)/[A-Za-z0-9_./-]+$#D', $relative) && !str_contains($relative, '..'), 'Invalid release path.');
@@ -46,7 +69,7 @@ function deploy_lock(string $path) {
     }
     return $file;
 }
-function install_release(string $root, string $stage, string $origin, string $sha, ?string $publicRoot = null): void {
+function install_release(string $root, string $stage, string $origin, string $sha, ?string $publicRoot = null, bool $cancelRounds = false): void {
     deploy_require(version_compare(PHP_VERSION, '8.2.0', '>='), 'PHP CLI 8.2 or newer is required on Hostinger.');
     deploy_require((bool)preg_match('/^[a-f0-9]{40}$/D', $sha), 'Invalid source commit.');
     deploy_require($root !== '/' && count(explode('/', trim($root, '/'))) >= 3 && !str_contains($root, '..') && !preg_match('#(?:^|/)public_html(?:/|$)#', $root), 'Choose the private site directory above public_html.');
@@ -101,7 +124,7 @@ function install_release(string $root, string $stage, string $origin, string $sh
         if (is_file($data . '/state.json')) {
             $state = json_decode(file_get_contents($data . '/state.json'), true, 512, JSON_THROW_ON_ERROR);
             deploy_require(is_array($state) && isset($state['rooms'], $state['sessions']), 'Saved state is invalid; deployment stopped without changing it.');
-            $live = deploy_live_rounds($state, (int)(microtime(true) * 1000));
+            $live = $cancelRounds ? 0 : deploy_live_rounds($state, (int)(microtime(true) * 1000));
             if ($live > 0) throw new DeployBusy($live === 1 ? 'A round is still playing. Finish it, then rerun the deployment.' : "$live rounds are still playing. Finish them, then rerun the deployment.");
         }
         deploy_require(!is_link($root . '/.rummy-backups'), 'Private backups must not be a symlink.');
@@ -109,6 +132,18 @@ function install_release(string $root, string $stage, string $origin, string $sh
         deploy_require(mkdir($backup, 0700, true), 'Cannot create the private deployment backup.');
         if (is_file($configPath)) deploy_copy($configPath, $backup . '/config.php', 0600);
         if (is_file($data . '/state.json')) deploy_copy($data . '/state.json', $backup . '/state.json', 0600);
+        if ($cancelRounds && isset($state)) {
+            $cancelled = deploy_cancel_rounds($state, (int)(microtime(true) * 1000));
+            if ($cancelled > 0) {
+                $encoded = json_encode($state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                $stateTemp = tempnam($data, '.m-rummy-state-');
+                deploy_require($stateTemp !== false, 'Cannot prepare the cancelled-round state.');
+                try {
+                    deploy_require(file_put_contents($stateTemp, $encoded) === strlen($encoded) && chmod($stateTemp, 0600) && rename($stateTemp, $data . '/state.json'), 'Cannot save the cancelled-round state.');
+                } finally { if (is_file($stateTemp)) unlink($stateTemp); }
+            }
+            echo "Cancelled $cancelled round(s) in progress. No points changed; the original state is in the private backup.\n";
+        }
         $existing = [];
         foreach ($mapping as $relative => $source) {
             $destination = $target($relative);
@@ -162,8 +197,10 @@ function install_release(string $root, string $stage, string $origin, string $sh
 }
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     try {
-        deploy_require(($argc === 5 || $argc === 6), 'Usage: php install.php SITE_DIRECTORY STAGING_DIRECTORY HTTPS_ORIGIN COMMIT_SHA [PUBLIC_DIRECTORY]');
-        install_release($argv[1], $argv[2], $argv[3], $argv[4], $argv[5] ?? null);
+        $args = array_slice($argv, 1); $cancel = in_array('--cancel-rounds', $args, true);
+        $args = array_values(array_filter($args, fn($a) => $a !== '--cancel-rounds'));
+        deploy_require((count($args) === 4 || count($args) === 5), 'Usage: php install.php [--cancel-rounds] SITE_DIRECTORY STAGING_DIRECTORY HTTPS_ORIGIN COMMIT_SHA [PUBLIC_DIRECTORY]');
+        install_release($args[0], $args[1], $args[2], $args[3], $args[4] ?? null, $cancel);
     } catch (Throwable $e) { fwrite(STDERR, 'Deployment stopped: ' . $e->getMessage() . "\n"); exit($e instanceof DeployBusy ? DEPLOY_BUSY_EXIT : 1); }
 }
 

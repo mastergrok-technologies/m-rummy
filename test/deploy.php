@@ -109,6 +109,42 @@ test('The installer exits with the retry code only for a live round', function()
     file_put_contents($path, '{broken');
     same($run($f), 1);
 });
+test('A forced deploy cancels rounds in progress without touching points, and keeps the original state in the backup', function() {
+    $f = fixture(); [$root, $stage, $sha] = $f; $path = $root . '/data/state.json'; $now = (int)(microtime(true) * 1000);
+    $player = fn(string $id) => ['id' => $id, 'name' => $id, 'bot' => false, 'hand' => [['id' => 'c1', 'rank' => 5, 'suit' => 'H']], 'dropped' => $id === 'p1', 'penalty' => $id === 'p1' ? 20 : 0, 'total' => 37, 'turns' => 3];
+    $playing = ['code' => 'LIVE', 'status' => 'playing', 'round' => 3, 'version' => 50, 'updatedAt' => $now, 'players' => [$player('p0'), $player('p1')],
+        'activity' => [], 'stock' => [['id' => 's1']], 'discard' => [['id' => 'd1']], 'indicator' => ['id' => 'i1', 'rank' => 4], 'wildRank' => 4, 'turn' => 1,
+        'phase' => 'discard', 'deadline' => $now + 60000, 'drawnOpen' => 'd0', 'result' => null, 'rewardParticipants' => ['p0', 'p1'], 'pointsSettled' => false, 'roundId' => 'r3'];
+    $lobby = ['code' => 'WAIT', 'status' => 'lobby', 'round' => 0, 'version' => 2, 'updatedAt' => $now, 'players' => [$player('p2')]];
+    $users = ['p0' => ['points' => 10100], 'p1' => ['points' => 9900]];
+    file_put_contents($path, json_encode(['sessions' => [], 'rooms' => ['LIVE' => $playing, 'WAIT' => $lobby], 'users' => $users, 'pointEvents' => []]));
+    $original = file_get_contents($path);
+    rejects(fn() => run_install($f), 'round is still');
+    ob_start(); try { install_release($root, $stage, 'https://rummy.example.com', $sha, null, true); } finally { $out = ob_get_clean(); }
+    check(str_contains($out, 'Cancelled 1 round'), $out);
+    $state = json_decode(file_get_contents($path), true);
+    same($state['users'], $users); same($state['pointEvents'], []);
+    same($state['rooms']['WAIT'], $lobby);
+    $room = $state['rooms']['LIVE'];
+    same([$room['status'], $room['round'], $room['version'], $room['stock'], $room['discard'], $room['indicator'], $room['result'], $room['deadline']], ['lobby', 2, 51, [], [], null, null, 0]);
+    same(array_map(fn($p) => [$p['hand'], $p['dropped'], $p['penalty'], $p['total']], $room['players']), [[[], false, 0, 37], [[], false, 0, 37]]);
+    check(str_contains($room['activity'][0]['text'], 'Round 3 was cancelled'), 'activity note');
+    $backups = glob($root . '/.rummy-backups/*/state.json'); same(count($backups), 1); same(file_get_contents($backups[0]), $original);
+    same(file_get_contents($root . '/public_html/app.js'), file_get_contents($stage . '/public/app.js'));
+    same(deploy_live_rounds($state, (int)(microtime(true) * 1000)), 0);
+});
+test('The installer command line accepts --cancel-rounds anywhere and still checks its arguments', function() {
+    $f = fixture(); $path = $f[0] . '/data/state.json';
+    file_put_contents($path, json_encode(['sessions' => [], 'rooms' => [['status' => 'playing', 'round' => 1, 'players' => [], 'updatedAt' => (int)(microtime(true) * 1000)]]]));
+    $run = function(array $args): int {
+        $p = proc_open(array_merge([PHP_BINARY, __DIR__ . '/../tools/install-release.php'], $args), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
+        return proc_close($p);
+    };
+    same($run(['--cancel-rounds', $f[0], $f[1]]), 1);
+    same($run(['--cancel-rounds', $f[0], $f[1], 'https://rummy.example.com', $f[2]]), 0);
+    same(json_decode(file_get_contents($path), true)['rooms'][0]['status'], 'lobby');
+});
 test('Unrelated sites, protected paths, and symlink destinations are rejected', function() {
     $f = fixture(); file_put_contents($f[0] . '/public_html/index.php', '<?php /* another app */');
     rejects(fn() => run_install($f), 'another PHP site'); unlink($f[0] . '/public_html/index.php');

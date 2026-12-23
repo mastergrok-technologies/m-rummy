@@ -11,6 +11,13 @@ public_path="${HOSTINGER_PUBLIC_PATH:-$HOSTINGER_DEPLOY_PATH/public_html}"
 php_binary="${HOSTINGER_PHP_BINARY:-php}"
 # Minutes to wait for live rounds to finish before giving up (0 = fail at once, as before).
 wait_minutes="${HOSTINGER_DEPLOY_WAIT_MINUTES:-30}"
+# A manual "cancel rounds" run voids every round in progress instead of waiting (no points change).
+cancel_flag=''
+case "${HOSTINGER_CANCEL_ROUNDS:-false}" in
+  true) cancel_flag=' --cancel-rounds'; echo 'Forced deployment: rounds in progress will be cancelled. No points change.' ;;
+  false|'') ;;
+  *) echo 'HOSTINGER_CANCEL_ROUNDS must be true or false.' >&2; exit 1 ;;
+esac
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1 && 10#$port <= 65535)) || { echo 'Invalid SSH port.' >&2; exit 1; }
 [[ "$HOSTINGER_SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { echo 'Invalid SSH host.' >&2; exit 1; }
 [[ "$HOSTINGER_SSH_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || { echo 'Invalid SSH username.' >&2; exit 1; }
@@ -32,7 +39,7 @@ ssh "${ssh_options[@]}" -p "$port" "$destination" "tar -xzf '$stage/release.tar.
 # finish instead of failing the deployment; nothing has been changed on the server at that point.
 for ((attempt = 0; ; attempt++)); do
   status=0
-  ssh "${ssh_options[@]}" -p "$port" "$destination" "'$php_binary' '$stage/install.php' '$HOSTINGER_DEPLOY_PATH' '$stage' '$HOSTINGER_APP_URL' '$GITHUB_SHA' '$public_path'" || status=$?
+  ssh "${ssh_options[@]}" -p "$port" "$destination" "'$php_binary' '$stage/install.php'$cancel_flag '$HOSTINGER_DEPLOY_PATH' '$stage' '$HOSTINGER_APP_URL' '$GITHUB_SHA' '$public_path'" || status=$?
   ((status == 0)) && break
   if ((status == 75 && attempt < 10#$wait_minutes)); then
     echo "Waiting for live rounds to finish before installing (minute $((attempt + 1)) of $((10#$wait_minutes)))."
