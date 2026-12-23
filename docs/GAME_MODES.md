@@ -42,10 +42,12 @@ the round winner earns play points as soon as the round settles. Drops cost 20
   time, even mid-deal (the turn index is adjusted).
 - Drops: Pool 101 costs 20 / 40, Pool 201 costs 25 / 50. The 80 cap per deal is
   unchanged. The server sends `dropPenalties: [first, middle]`, and the Drop
-  button, drop confirmation and Table info all read it.
+  button, drop confirmation and Table info all read it. In pool, the drop
+  confirmation says when the drop would take you to the limit and out of the game.
 - When only one player is not eliminated, the **game is over** and that player
   wins (`reason: 'last-standing'`). The same happens between deals if
-  contenders leave (or the host removes a bot) until only one is left.
+  contenders leave until only one is left. The host cannot remove practice bots
+  while a game is in progress (a bot can be a contender), only between games.
 
 ## Deals (2, 3 or 6)
 
@@ -70,8 +72,10 @@ the round winner earns play points as soon as the round settles. Drops cost 20
 3. `rummy_finish` calls `rummy_game_after_deal`, which handles eliminations, the
    deals count and tie-breaks, and ends the game when it is decided
    (`rummy_game_end`: `over`, `winner`, `winnerName`, `reason`, `standings`).
-4. Nobody can join or add a bot while a game is in progress. Joining between
-   games is allowed.
+4. While a game is in progress nobody can join, the host cannot add or remove
+   practice bots, and the mode cannot change (even if a forced deploy sent the
+   table back to the waiting room). Joining between games is allowed, and anyone
+   seated at the next game's first deal is in its payout list.
 5. After the game ends, Deal is refused. The host taps **Start a new game**
    (`newGame` action). It resets totals, eliminations and seats, clears
    `game`, keeps the mode and returns the table to the waiting room, where the
@@ -82,6 +86,11 @@ summary (`deal`, `over`, `tiebreak`, `tied`, `winner`, `winnerName`, `reason`,
 `standings`, `eliminations`, `award`). The participant snapshot and the game ID
 are never sent. Hands stay private as before. `rummy_tables_view` adds `mode`,
 `target`, `gameDeal` and `gameOver` to each table summary.
+
+A forced deploy (`tools/install-release.php --cancel-rounds`) returns a table
+mid-deal to the waiting room. For pool and deals it also rewinds `game.deal` by
+the cancelled deal, so the game never ends early; a game cancelled on its first
+deal is cleared. The host deals again to replay that deal.
 
 ## Play points
 
@@ -98,6 +107,9 @@ are never sent. Hands stay private as before. `rummy_tables_view` adds `mode`,
   goes up once per game for each eligible human, and `wins` once for the winner.
   The events carry a `game` object (mode, target, deals, winner, reason, your
   final total, your elimination deal) that the Passbook shows.
+- Leaving the table settles it before anything else, so a game that ends
+  because the last human leaves (a bot is left standing) still records every
+  participant's game played before the empty room is removed.
 - It is idempotent. `game.settled` stops repeat work, and the event IDs stop
   duplicate credits even if that flag were lost, so polls on any device or table
   can safely call `rummy_settle`.
@@ -165,6 +177,11 @@ are never sent. Hands stay private as before. `rummy_tables_view` adds `mode`,
 ## Known limits
 
 - Eliminated or sitting-out players are still labelled "Dropped" on the in-game
-  seats (`gameplay.js`), which another branch is reworking. The banner shows
-  "You're out · watching", and Standings shows "Out of the game".
-- A game whose contenders all leave ends without a winner and pays nothing.
+  seats (`gameplay.js`); the table redesign branch will replace those labels.
+  The banner shows "You're out · watching" and Standings shows "Out of the
+  game".
+- If every contender leaves between deals (for example the last two tied
+  players in a deals tie-break), the game ends with no winner. Nobody is paid,
+  and the remaining registered participants get a 0-amount game record.
+- In Arrange, jokers (printed, or the wild rank outside a pure run) are listed
+  at the end of their group, not in the gap they fill.
