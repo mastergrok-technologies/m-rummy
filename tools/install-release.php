@@ -2,6 +2,21 @@
 declare(strict_types=1);
 
 // Executed over SSH outside the web root. No network-accessible deploy endpoint.
+// A playing round only blocks a deploy while it is live. A live round changes at least once a
+// minute (a timed-out turn auto-plays on any seated player's poll), so five quiet minutes means
+// nobody is at the table and the saved round simply carries on under the new code.
+const DEPLOY_LIVE_ROUND_MS = 300000;
+// The installer exits with this code (EX_TEMPFAIL) when a live round blocks it, so the deploy
+// script can wait and retry instead of failing.
+const DEPLOY_BUSY_EXIT = 75;
+final class DeployBusy extends RuntimeException {}
+function deploy_live_rounds(array $state, int $nowMs): int {
+    $live = 0;
+    foreach ($state['rooms'] as $room) {
+        if (is_array($room) && ($room['status'] ?? '') === 'playing' && $nowMs - (int)($room['updatedAt'] ?? 0) < DEPLOY_LIVE_ROUND_MS) $live++;
+    }
+    return $live;
+}
 function deploy_require(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function deploy_path(string $root, string $relative): string {
     deploy_require((bool)preg_match('#^(?:public_html|server)/[A-Za-z0-9_./-]+$#D', $relative) && !str_contains($relative, '..'), 'Invalid release path.');
@@ -86,7 +101,8 @@ function install_release(string $root, string $stage, string $origin, string $sh
         if (is_file($data . '/state.json')) {
             $state = json_decode(file_get_contents($data . '/state.json'), true, 512, JSON_THROW_ON_ERROR);
             deploy_require(is_array($state) && isset($state['rooms'], $state['sessions']), 'Saved state is invalid; deployment stopped without changing it.');
-            foreach ($state['rooms'] as $room) deploy_require(($room['status'] ?? '') !== 'playing' || (time() * 1000 - ($room['updatedAt'] ?? 0)) >= 86400000, 'A round is still playing. Finish it, then rerun the deployment.');
+            $live = deploy_live_rounds($state, (int)(microtime(true) * 1000));
+            if ($live > 0) throw new DeployBusy($live === 1 ? 'A round is still playing. Finish it, then rerun the deployment.' : "$live rounds are still playing. Finish them, then rerun the deployment.");
         }
         deploy_require(!is_link($root . '/.rummy-backups'), 'Private backups must not be a symlink.');
         $backup = $root . '/.rummy-backups/' . gmdate('Ymd-His') . '-' . substr($sha, 0, 12) . '-' . bin2hex(random_bytes(3));
@@ -148,6 +164,6 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     try {
         deploy_require(($argc === 5 || $argc === 6), 'Usage: php install.php SITE_DIRECTORY STAGING_DIRECTORY HTTPS_ORIGIN COMMIT_SHA [PUBLIC_DIRECTORY]');
         install_release($argv[1], $argv[2], $argv[3], $argv[4], $argv[5] ?? null);
-    } catch (Throwable $e) { fwrite(STDERR, 'Deployment stopped: ' . $e->getMessage() . "\n"); exit(1); }
+    } catch (Throwable $e) { fwrite(STDERR, 'Deployment stopped: ' . $e->getMessage() . "\n"); exit($e instanceof DeployBusy ? DEPLOY_BUSY_EXIT : 1); }
 }
 

@@ -106,12 +106,13 @@ In the same settings page, under **Variables**, add:
 | `HOSTINGER_DEPLOY_ENABLED` | `true` — enable after all settings are ready; omit or set `false` to keep deployment off |
 | `HOSTINGER_SSH_PORT` | Optional; defaults to `65002`; confirm in hPanel |
 | `HOSTINGER_PHP_BINARY` | Optional; defaults to `php`; use the verified CLI executable/path if your account requires another PHP binary |
+| `HOSTINGER_DEPLOY_WAIT_MINUTES` | Optional; defaults to `30`. How long a deployment waits for live rounds to finish (0–60; `0` fails at once) |
 
 Keep `HOSTINGER_DEPLOY_ENABLED` as a **repository-level variable**, because it is evaluated before the deployment job starts. Do not include quotes in the variable values.
 
 ## 6. Run the first deployment
 
-1. Finish any active game rounds. Deployment refuses to replace code while a non-expired saved round is still playing.
+1. Deployment never replaces code under a live round. A round counts as live if it changed in the last five minutes (a playing table changes at least once a minute, because timed-out turns auto-play). The job waits for live rounds to finish, checking once a minute for up to `HOSTINGER_DEPLOY_WAIT_MINUTES` (30 by default). A round nobody has touched for five minutes is treated as abandoned: it stays saved and carries on under the new code.
 2. Set `HOSTINGER_DEPLOY_ENABLED=true`.
 3. Open [Actions → Check and package](https://github.com/mastergrok-technologies/m-rummy/actions/workflows/test.yml).
 4. Select **Run workflow**, choose branch **main**, and run it.
@@ -143,7 +144,7 @@ Backups are intentionally retained for manual recovery; monitor disk space and r
 | Permission denied (publickey) | Authorize the matching `.pub` key on the correct Hostinger account; confirm the username. |
 | Target directory refused | Keep the private site directory outside public_html; set HOSTINGER_PUBLIC_PATH for a nested subdomain. Both configured directories must exist and be real, not symlinks. |
 | PHP CLI too old | Verify `php -v` over SSH and set `HOSTINGER_PHP_BINARY` to the available 8.2+ executable. |
-| A round is still playing | Finish the round, then run the workflow again. No code or balances were replaced. |
+| A round is still playing | The job waited the full `HOSTINGER_DEPLOY_WAIT_MINUTES` and a round was still live. Finish it (or wait for a quiet moment) and run the workflow again. No code or balances were replaced. |
 | Wrong existing `app_origin` | Correct it in private `server/config.php`, or fix `HOSTINGER_APP_URL`. |
 | Code-copy failure | The installer attempts code rollback under the locks; inspect the error and private backup before retrying. |
 | HTTPS/API smoke check failed | Code may already be installed. Check DNS, SSL, PHP logs, `.htaccess`, config, and permissions. The job does not automatically roll back data after an HTTP request may have upgraded it. Staging is retained for diagnosis. |
