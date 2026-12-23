@@ -1055,3 +1055,23 @@ test('passbook and round history show payments as a red minus', async () => {
   const list = roundHistoryMarkup({ page: 'list', status: 'ready', list: { rounds: [{ id: 'a'.repeat(32), time: 0, room: 'R', round: 1, mode: 'points', target: 0, deal: 0, winnerName: 'W', reason: 'declaration', won: false, players: 2, practice: false, penalty: 12, total: 12, dropped: false, delta: -12, earned: 0 }], total: 1, offset: 0 } }, esc, String);
   assert.match(list, /event-amount debit">−12/);
 });
+
+test('daily bonus card: claimable, claimed and capped states', async () => {
+  const { dailyBonusMarkup, homeMarkup } = await import('../public/ui/home.js');
+  const n = v => Number(v).toLocaleString('en-IN');
+  assert.equal(dailyBonusMarkup(undefined, n), '');
+  const ready = dailyBonusMarkup({ available: true, streak: 2, day: 3, amount: 300, nextAmount: 400, capDay: 7 }, n);
+  assert.match(ready, /home-bonus ready/); assert.match(ready, /data-claim-bonus>Claim \+300/); assert.match(ready, /2-day streak/);
+  assert.equal((ready.match(/bonus-step done/g) || []).length, 2); assert.match(ready, /bonus-step today"><span aria-hidden="true">3/);
+  assert.match(ready, /aria-label="Day 3 of your streak/);
+  const done = dailyBonusMarkup({ available: false, streak: 3, day: 3, amount: 300, nextAmount: 400, capDay: 7 }, n);
+  assert.doesNotMatch(done, /data-claim-bonus/); assert.match(done, /\+300 claimed today[^]*Come back tomorrow for \+400/);
+  assert.equal((done.match(/bonus-step done/g) || []).length, 3); assert.doesNotMatch(done, /today"/);
+  const fresh = dailyBonusMarkup({ available: true, streak: 0, day: 1, amount: 100, nextAmount: 200, capDay: 7 }, n);
+  assert.match(fresh, /Start a streak today/); assert.equal((fresh.match(/bonus-step done/g) || []).length, 0);
+  const long = dailyBonusMarkup({ available: true, streak: 12, day: 13, amount: 700, nextAmount: 700, capDay: 7 }, n);
+  assert.equal((long.match(/bonus-step done/g) || []).length, 7); assert.match(long, /12-day streak/); assert.match(long, /Claim \+700/);
+  const account = { name: 'Me', avatar: null, points: 10000, wins: 0, roundsPlayed: 0, bonus: { available: true, streak: 0, day: 1, amount: 100, nextAmount: 200, capDay: 7 } };
+  assert.match(homeMarkup(account, [], 3, 'points', esc, n), /id="home-bonus"><section class="home-bonus/);
+  assert.doesNotMatch(homeMarkup(account, [], 3, 'joined', esc, n), /home-bonus/);
+});

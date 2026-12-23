@@ -1,6 +1,6 @@
 import { accountPageMarkup } from './ui/account-pages.js';
 import { avatarSource } from './ui/avatars.js';
-import { homeMarkup, homeTablesMarkup, homeAttentionMarkup, homeAvatarMarkup } from './ui/home.js';
+import { homeMarkup, homeTablesMarkup, homeAttentionMarkup, homeAvatarMarkup, dailyBonusMarkup } from './ui/home.js';
 import { menuMarkup } from './ui/menu.js';
 import { learnMarkup } from './ui/learn.js';
 import { lastDealPanelMarkup } from './ui/panels/last-deal.js';
@@ -261,7 +261,32 @@ function setAccount(next) {
   if (button.dataset.markup !== markup) { button.innerHTML = markup; button.dataset.markup = markup; }
   const homeAvatar = account && document.querySelector('.home-avatar');
   if (homeAvatar) { const portrait = homeAvatarMarkup(account, esc); if (homeAvatar.innerHTML !== portrait) homeAvatar.innerHTML = portrait; }
-  syncAccountFigures();
+  syncAccountFigures(); syncHomeBonus();
+}
+/** The home Daily bonus card follows the account summary from every poll; rewritten only when it changes. */
+function syncHomeBonus() {
+  const root = document.querySelector('#home-bonus'); if (!root || !account) return;
+  const markup = dailyBonusMarkup(account.bonus, number);
+  if (root.dataset.markup === markup) return;
+  const hadFocus = root.contains(document.activeElement);
+  root.innerHTML = markup; root.dataset.markup = markup;
+  if (hadFocus) (root.querySelector('[data-claim-bonus]') || root.querySelector('#home-bonus-title'))?.focus();
+}
+let bonusBusy = false;
+async function claimBonus(button) {
+  if (bonusBusy || !account || connection !== 'connected') return;
+  bonusBusy = true; button.disabled = true; button.textContent = 'Claiming…';
+  try {
+    const result = await request('/api/bonus', { claim: true });
+    setAccount(result.account);
+    feedback('win');
+    toast(`+${number(result.claimed)} play points added · ${number(result.streak)}-day streak`, false, true);
+  } catch (e) {
+    toast(e.message, true);
+    // Refused (already claimed on another device): the next poll shows the true state.
+    const root = document.querySelector('#home-bonus'); if (root) root.dataset.markup = '';
+    syncHomeBonus();
+  } finally { bonusBusy = false; const again = document.querySelector('[data-claim-bonus]'); if (again && again !== button) again.disabled = false; }
 }
 /** Patch every visible balance/stat in place (home badge, table header, open profile). */
 function syncAccountFigures() {
@@ -1376,6 +1401,7 @@ document.addEventListener('click', event => {
   if ((button.hasAttribute('data-home') || button.hasAttribute('data-results-home')) && !busy) { showHome('joined'); return; }
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
   if (button.hasAttribute('data-home-profile')) { openProfile('account'); return; }
+  if (button.hasAttribute('data-claim-bonus')) { claimBonus(button); return; }
   if (button.hasAttribute('data-learn')) { openLearn(); return; }
   if (button.hasAttribute('data-home-menu')) { openMenu(); return; }
   // The site header (and its How to play button) is hidden on home; the "i" opens Learn Rummy, which links the rules.

@@ -2258,6 +2258,23 @@ body:has(#app.home-page) .site-footer { border-top-color: var(--hm-line); color:
 .home-stats dd { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .home-free { position: relative; z-index: 1; font-size: 12px; color: #c9c6ec; }
 
+/* Daily bonus (Play tab): a white card with a 7-step streak track and one claim button. */
+.home-bonus { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--hm-line), 0 4px 14px #27245d0f; color: var(--hm-navy); }
+.home-bonus.ready { box-shadow: 0 0 0 1.5px #f2b632, 0 6px 18px #f2b63233; background: linear-gradient(180deg, #fff8e6, #fff 70%); }
+.bonus-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.home-body .bonus-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.bonus-streak { font-size: 13px; font-weight: 700; color: #b26a00; }
+.bonus-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bonus-step { display: grid; place-items: center; height: 30px; border-radius: 8px; background: var(--hm-pill); font-size: 13px; font-weight: 700; color: var(--hm-muted); }
+.bonus-step.done { background: #f2b632; color: #3d2a00; }
+.bonus-step.today { background: #fff; color: #b26a00; box-shadow: inset 0 0 0 2px #f2b632; }
+.bonus-claim { min-height: 48px; border: 0; border-radius: 10px; background: var(--hm-green-button); color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 2px 8px #167f5640; }
+.bonus-claim:hover:not(:disabled) { background: var(--hm-green-hover); }
+.bonus-claim:disabled { opacity: .6; }
+.bonus-done { display: grid; gap: 2px; margin: 0; font-size: 13px; color: var(--hm-muted); }
+.bonus-done strong { font-size: 15px; color: var(--hm-green-button); }
+.bonus-note { margin: 0; font-size: 12px; color: var(--hm-muted); }
+
 /* Section heading: bold navy title, count pill and the How to play "i". */
 .home-games { display: grid; gap: 12px; min-width: 0; }
 .home-section-heading { display: flex; align-items: center; gap: 8px; }

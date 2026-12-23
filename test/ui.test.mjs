@@ -3410,6 +3410,45 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
   });
 }
 
+// ---------- Daily bonus card on the Play tab (server/accounts.php rummy_claim_bonus) ----------
+for (const [width, height] of [[390, 844], [320, 640]]) {
+  test(`daily bonus claims once and the card follows the account at ${width}px`, async t => {
+    const { page, errors, room } = await accountFixture(t, { width, height });
+    room.account.bonus = { available: true, streak: 2, day: 3, amount: 300, nextAmount: 400, capDay: 7, resetsAt: Date.now() + 3600000 };
+    let claims = 0, refuse = false;
+    await page.route('http://rummy.test/api/bonus', async route => {
+      claims++;
+      assert.deepEqual(route.request().postDataJSON(), { claim: true });
+      if (refuse) return route.fulfill({ status: 400, json: { error: 'You already claimed today’s bonus. Come back tomorrow.' } });
+      await new Promise(r => setTimeout(r, 150));
+      room.account = { ...room.account, points: room.account.points + 300, bonus: { ...room.account.bonus, available: false, streak: 3 } };
+      return route.fulfill({ json: { claimed: 300, streak: 3, account: room.account } });
+    });
+    await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+    await page.locator('[data-home-tab="points"]').click();
+    const claim = page.locator('[data-claim-bonus]');
+    await claim.waitFor();
+    assert.match(await page.locator('.home-bonus').innerText(), /Daily bonus[^]*2-day streak[^]*Claim \+300/);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'daily-bonus-ready', page.locator('.home-bonus'));
+    const before = Number((await page.locator('[data-account-figure="points"]').first().innerText()).replace(/\D/g, ''));
+    await claim.click();
+    await page.locator('.bonus-done').waitFor();
+    assert.match(await page.locator('.bonus-done').innerText(), /\+300 claimed today[^]*\+400/);
+    assert.match(await page.locator('#toast').innerText(), /\+300 play points added · 3-day streak/);
+    await page.waitForFunction(b => Number(document.querySelector('[data-account-figure="points"]').textContent.replace(/\D/g, '')) === b + 300, before);
+    assert.equal(claims, 1);
+    if (width === 390) await modeShot(page, 'daily-bonus-claimed', page.locator('.home-bonus'));
+    // A claim refused by the server (another device was first) explains itself; the poll shows the real state.
+    room.account = { ...room.account, bonus: { ...room.account.bonus, available: true } }; refuse = true;
+    await page.locator('[data-claim-bonus]').waitFor();
+    await page.locator('[data-claim-bonus]').click();
+    await page.locator('#toast.error').waitFor();
+    assert.match(await page.locator('#toast').innerText(), /already claimed/);
+    assert.deepEqual(errors, []);
+  });
+}
+
 // ---------- My rounds: saved rounds and one round's hands (server/round-log.php) ----------
 for (const [width, height] of [[390, 844], [844, 390]]) {
   test(`my rounds list, paging and one round's hands at ${width}x${height}`, async t => {
