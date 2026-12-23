@@ -12,7 +12,7 @@ export function gameplayMarkup(state, groups, selected, chatDraft, chrome, helpe
   const loose = state.hand.filter(c => !inGroups.has(c.id));
   const groupView = (ids, title, i) => `<div class="hand-group" data-group="${i === undefined ? 'loose' : i}"><div class="group-heading"><span>${esc(title)}</span>${i !== undefined ? `<button class="ungroup" data-ungroup="${i}" aria-label="Ungroup ${esc(title)}">×</button>` : ''}</div><div class="cards">${ids.map(id => card(state.hand.find(c => c.id === id), true)).join('')}</div></div>`;
   const points = state.account?.points;
-  const headerInfo = `<div class="table-header-info" aria-label="Table details"><span>Table ${esc(state.code)}</span><span>Round ${number(state.round)}</span>${typeof points === 'number' ? `<span>${number(points)} pts</span>` : ''}</div>`;
+  const headerInfo = `<div class="table-header-info" aria-label="Table details"><span>Table ${esc(state.code)}</span><span>Round ${number(state.round)}</span>${typeof points === 'number' ? `<span data-account-figure="points" data-figure-suffix=" pts">${number(points)} pts</span>` : ''}</div>`;
   // SHOW HERE declares with the one selected card once you have drawn; otherwise it explains why not.
   const drawnHand = myTurn && state.phase === 'discard' && state.hand.length === 14;
   const showReady = drawnHand && selected.size === 1 && guide.canDiscard;

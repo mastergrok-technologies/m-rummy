@@ -297,6 +297,15 @@ test('round results show own settled outcome and guard next-round actions',async
   state.host='other';assert.doesNotMatch(roundResultsMarkup(state,gameplayHelpers),/data-action="start"/);
 });
 
+test('balance figures carry patch hooks on home, profile and table header',async()=>{
+  const {homeMarkup}=await import('../public/ui/home.js');
+  assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small>play points/);
+  const profile=profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,history:[],historyTotal:0},0,esc,String);
+  for(const [figure,value] of [['points','10100'],['wins','1'],['roundsPlayed','2'],['earned','100']]) assert.match(profile,new RegExp(`data-account-figure="${figure}">${value}<`));
+  const state=gameplayState();state.account={points:10100};
+  assert.match(gameplayMarkup(state,[],new Set(),'','',gameplayHelpers),/data-account-figure="points" data-figure-suffix=" pts">10100 pts</);
+});
+
 test('tutorial topics cover all steps and practice feedback stays independent of live cards', async () => {
   const {tutorialTopicsMarkup,tutorialPracticeMarkup}=await import('../public/ui/tutorial.js');
   const {tutorialSteps,tutorialQuestions}=await import('../public/tutorial.js');
