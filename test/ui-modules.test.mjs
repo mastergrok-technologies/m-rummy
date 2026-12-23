@@ -33,6 +33,9 @@ test('table switcher marks active and urgent tables and escapes room codes', () 
   assert.match(html, /&lt;script>/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /Add table \(2\/3\)/);
+  // Each chip carries a mini timer ring that app.js fills from the table's deadline.
+  assert.match(html, /data-switch-table="ABC123"[^>]*><span class="table-tab-ring" data-table-ring="ABC123" aria-hidden="true"><\/span>/);
+  assert.match(html, /data-table-ring="&lt;script>"/);
 });
 
 test('table picker includes live connection notice and table count', () => {
@@ -153,6 +156,14 @@ test('settings panel reflects available last deal and local preferences', () => 
   assert.match(html, /data-settings-panel="lastDeal"/);
   assert.match(html, /data-preference="roomyCards"[^>]*checked/);
   assert.match(html, /Saved/);
+});
+
+test('settings holds the table tools: invite, standings, how to play, learn rummy and leave', () => {
+  const html = settingsPanelMarkup({ code: 'ABC', status: 'playing' }, false, {}, '', { esc });
+  for (const attr of ['data-action="invite"', 'data-settings-panel="standings"', 'data-action="rules"', 'data-action="tutorial"', 'data-action="leave"', 'data-settings-panel="information"'])
+    assert.match(html, new RegExp(attr));
+  assert.match(html, /Between rounds only/);
+  assert.doesNotMatch(settingsPanelMarkup({ code: 'ABC', status: 'lobby' }, false, {}, '', { esc }), /Between rounds only/);
 });
 
 test('settings panel offers the full-screen toggle', () => {
@@ -535,20 +546,43 @@ test('show zone is enabled only on your turn after drawing with one card selecte
   }
 });
 
-test('player pills render current, total and away bubbles', () => {
+test('the control bar is yours: table switcher slot, your ring and scores, then Drop, Discard and Declare', () => {
   const state = gameplayState();
-  state.players[0].penalty = 0; state.players[1].presence = 'away'; state.players[1].total = 98;
+  state.players[0].penalty = 0; state.players[0].total = 98; state.players[1].presence = 'away';
   state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
   const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
-  const strip = html.match(/<section class="player-pills"[\s\S]*?<\/section>/)?.[0] || '';
-  assert.equal((strip.match(/data-player-seat="/g) || []).length, state.players.length);
-  assert.match(strip, /Current : 20/);
-  assert.match(strip, /Total : 98/);
-  assert.match(strip, /Player away/);
-  assert.match(strip, /<span class="timer-ring" data-timer="me"/);
-  assert.doesNotMatch(strip, /₹/);
+  const bar = html.match(/<section class="control-bar"[\s\S]*?<\/section>/)?.[0] || '';
+  assert.match(bar, /^<section class="control-bar"[^>]*><div id="table-switcher" class="bar-tables"><\/div>/);
+  // Only you: opponents' Current/Total left the bottom bar.
+  assert.equal((bar.match(/data-player-seat="/g) || []).length, 1);
+  assert.match(bar, /class="player-pill self[^"]*" data-player-seat="me"/);
+  assert.match(bar, /<span class="timer-ring" data-timer="me"/);
+  assert.match(bar, /Current : 0<\/span><span>Total : 98/);
+  for (const action of ['drop', 'discard', 'declare']) assert.match(bar, new RegExp(`data-action="${action}"`));
+  assert.match(bar, /data-action="discard" disabled/);
+  assert.doesNotMatch(html, /class="player-pills"/);
+  assert.doesNotMatch(bar, /₹/);
+  // The hand footer no longer repeats the play buttons during play.
+  assert.equal((html.match(/data-action="drop"/g) || []).length, 1);
   const wrong = gameplayMarkup(state, [], new Set(), '', '', { ...gameplayHelpers, wrongDeclare: 'me' });
-  assert.match(wrong.match(/<section class="player-pills"[\s\S]*?<\/section>/)[0], /Wrong declare/);
+  assert.match(wrong.match(/<section class="control-bar"[\s\S]*?<\/section>/)[0], /Wrong declare/);
+});
+
+test('opponent seats carry their turn ring, round score and status bubble during play only', () => {
+  const state = gameplayState();
+  state.players[1].presence = 'away';
+  state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
+  const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
+  const seat = id => html.match(new RegExp(`<div data-player-seat="${id}"[\\s\\S]*?<span class="player-presence"`))[0];
+  assert.match(seat('friend'), /<span class="timer-ring" data-timer="friend"><\/span>/);
+  assert.match(seat('friend'), /<span class="pill-bubble">Player away<\/span>/);
+  assert.match(seat('drop'), /Current : 20/);
+  assert.doesNotMatch(seat('drop'), /pill-bubble/);
+  const finished = { ...gameplayState(), status: 'finished', result: { reason: 'last-player', winner: 'me', winnerName: 'Me', scores: [{ id: 'me', name: 'Me', penalty: 0, total: 0 }], groups: [] } };
+  const after = gameplayMarkup(finished, [], new Set(), '', '', gameplayHelpers);
+  assert.doesNotMatch(after, /control-bar|data-timer=|seat-current/);
+  // After the round the play buttons stay in the hand footer.
+  assert.match(after, /<div class="hand-footer">[\s\S]*data-action="drop"/);
 });
 
 test('opponent seats carry name plates and no invented dealer badge', () => {
@@ -861,4 +895,38 @@ test('arranged runs only count an ace as high next to a natural king', () => {
   assert.deepEqual(arrangedGroups({ groups: [{ type: 'pure', ids: ['a', 'k', 'q'] }] }, [ace, queen, king], 13).groups[0].ids, ['q', 'k', 'a']);
   const joker = { id: 'j', rank: 0, suit: 'J' };
   assert.deepEqual(arrangedGroups({ groups: [{ type: 'sequence', ids: ['j', 'a', 'q'] }] }, [ace, queen, joker], 5).groups[0].ids, ['q', 'a', 'j']);
+});
+
+test('in-game seats show Out with the total for knocked-out players and Sitting out for tie-break sit-outs', () => {
+  const state = { ...gameplayState(), mode: 'pool', target: 101, game: { deal: 3, over: false, tiebreak: false } };
+  state.players.push({ id: 'gone', name: 'Gone', total: 104, penalty: 0, count: 0, dropped: true, spectator: true, eliminated: 2 });
+  state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
+  const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
+  const seat = id => html.match(new RegExp(`<div data-player-seat="${id}"[\\s\\S]*?<span class="player-presence"`))[0];
+  assert.match(seat('gone'), /class="seat-current seat-status" data-seat-status="out"[^>]*>Out · 104</);
+  assert.match(seat('gone'), /· Out · 104<\/span>/);
+  assert.doesNotMatch(seat('gone'), /Dropped|Current :/);
+  assert.match(seat('gone'), /class="seat [^"]*\bout"/);
+  // An ordinary drop keeps its round score and its Dropped label.
+  assert.match(seat('drop'), /Current : 20/); assert.match(seat('drop'), /· Dropped</);
+  const deals = { ...gameplayState(), mode: 'deals', target: 2, game: { deal: 3, over: false, tiebreak: true } };
+  deals.players.push({ id: 'wait', name: 'Waiter', total: 90, penalty: 0, count: 0, dropped: true, spectator: true, sitOut: true });
+  const tie = gameplayMarkup(deals, [], new Set(), '', '', gameplayHelpers);
+  const waitSeat = tie.match(/<div data-player-seat="wait"[\s\S]*?<span class="player-presence"/)[0];
+  assert.match(waitSeat, /data-seat-status="sitting-out"[^>]*>Sitting out</);
+  assert.doesNotMatch(waitSeat, /Dropped/);
+});
+
+test('the table banner names the mode and the control bar Drop shows the mode cost', () => {
+  const pool = { ...gameplayState(), mode: 'pool', target: 201, dropPenalties: [25, 50], game: { deal: 3, over: false, tiebreak: false } };
+  const html = gameplayMarkup(pool, [], new Set(), '', '', gameplayHelpers);
+  assert.match(html, /<div class="table-header-info"[^>]*>[\s\S]*?<span class="header-mode" data-header-mode>Pool 201 · Deal 3<\/span>/);
+  assert.match(html, /<section class="control-bar"[\s\S]*data-action="drop"[^>]*>Drop · 25</);
+  const deals = gameplayMarkup({ ...gameplayState(), mode: 'deals', target: 3, game: { deal: 2, over: false } }, [], new Set(), '', '', gameplayHelpers);
+  assert.match(deals, /data-header-mode>Deals 2 of 3</);
+  const points = gameplayMarkup(gameplayState(), [], new Set(), '', '', gameplayHelpers);
+  assert.doesNotMatch(points, /data-header-mode/); assert.match(points, /<span>Round \d+<\/span>/);
+  // Your own seat says when you are only watching.
+  const out = { ...pool, players: pool.players.map(p => p.id === pool.me ? { ...p, dropped: true, spectator: true, eliminated: 2, total: 210 } : p) };
+  assert.match(gameplayMarkup(out, [], new Set(), '', '', gameplayHelpers), /<span class="pill-watching" role="status" data-spectator-note>Out · watching<\/span>/);
 });

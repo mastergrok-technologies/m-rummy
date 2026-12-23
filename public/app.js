@@ -419,10 +419,12 @@ const toolIcon = {
   invite: svgIcon('<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>'),
   learn: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>'),
 };
-/** Table chrome. The call bar's slot lives here, except during play, when the hand panel holds it (gameplay.js). */
-function roomChrome(voiceSlot = true) {
-  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1><div class="mode-badges" data-table-mode>${modeBadgeMarkup(state, esc)}</div></div><div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div></div>
-  <div id="table-switcher"></div><nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button><button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button><button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button><button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button><button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>${voiceSlot ? '<div id="voice-slot" class="voice-slot"></div>' : ''}
+/** Table chrome. During play the Figma table keeps only Home, Refresh, View cards, Settings and Chat on screen:
+ * Invite, Leave, Standings, How to play and Learn rummy live in the Settings sheet (ui/panels/settings.js), and the
+ * joined tables and the call bar's slot move into the gameplay markup (control bar and hand panel). */
+function roomChrome(playing = false) {
+  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1><div class="mode-badges" data-room-game-mode>${modeBadgeMarkup(state, esc)}</div></div>${playing ? '' : `<div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div>`}</div>
+  ${playing ? '' : '<div id="table-switcher"></div>'}<nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button>${playing ? '' : `<button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button>`}<button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button>${playing ? '' : `<button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button>`}<button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>${playing ? '' : '<div id="voice-slot" class="voice-slot"></div>'}
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
 }
@@ -507,7 +509,7 @@ function renderRoom() {
   const voiceControl = sameView && focusInApp ? focusedVoiceControl(focused) : null;
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status !== 'playing'), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
+  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status === 'playing'), { esc, number, card, seatAvatar, turnText, ranks, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
   restoreSidebarChat(chatPosition);
   app.dataset.gameView = `${state.code}:${state.round}`;
   if (sameView && focusInApp) {
@@ -579,6 +581,14 @@ function updateTableClocks() {
     const table = tables.find(t => t.code === progress.dataset.tableProgress);
     progress.hidden = !table || table.status !== 'playing' || !table.yourTurn;
     if (table) progress.value = Math.min(60, remainingSeconds(table.deadline, clockOffset));
+  }
+  // Control-bar chips: a mini ring and the seconds while a table is playing; gold on your turn, red when short.
+  for (const ring of document.querySelectorAll('[data-table-ring]')) {
+    const table = tables.find(t => t.code === ring.dataset.tableRing), live = table?.status === 'playing';
+    const seconds = live ? remainingSeconds(table.deadline, clockOffset) : 0, text = live ? `${seconds}s` : '';
+    if (ring.textContent !== text) ring.textContent = text;
+    ring.style.setProperty('--progress', String(Math.min(1, seconds / 60)));
+    ring.classList.toggle('urgent', live && seconds <= 15);
   }
   for (const label of document.querySelectorAll('[data-table-clock]')) {
     const table = tables.find(t => t.code === label.dataset.tableClock);
@@ -709,7 +719,7 @@ function renderGamePanel() {
   } else if (openGamePanel === 'declaration') {
     content.innerHTML = declarationPanelMarkup(declarationError, busy, connection, esc, state, selected);
   }
-  if (panelFromSettings && ['information', 'lastDeal'].includes(openGamePanel)) content.insertAdjacentHTML('beforeend', '<button type="button" class="button secondary settings-back" data-settings-panel="settings">Back to settings</button>');
+  if (panelFromSettings && ['information', 'lastDeal', 'standings'].includes(openGamePanel)) content.insertAdjacentHTML('beforeend', '<button type="button" class="button secondary settings-back" data-settings-panel="settings">Back to settings</button>');
   if (focused === 'dialog-chat-input') {
     const input = content.querySelector('#dialog-chat-input');
     input?.focus({ preventScroll: true }); input?.setSelectionRange(cursor, cursorEnd ?? cursor);
@@ -750,7 +760,7 @@ function updatePresence() {
   }
   // Pill bubbles follow presence too; your own "Wrong declare" keeps priority.
   const declaredWrong = wrongDeclare === `${state.code}:${state.round}`;
-  for (const pill of app.querySelectorAll('.player-pill[data-player-seat]')) {
+  for (const pill of app.querySelectorAll('.bubble-host[data-player-seat]')) {
     const player = state.players.find(p => p.id === pill.dataset.playerSeat);
     if (!player) continue;
     const text = declaredWrong && player.id === state.me ? 'Wrong declare' : ['away', 'offline'].includes(player.presence) ? 'Player away' : '';
@@ -938,12 +948,7 @@ app.addEventListener('click', async event => {
   if (target.dataset.roomDeals) return action('setMode', normalizeMode('deals', target.dataset.roomDeals));
   if (target.dataset.draw) return action('draw', { source: target.dataset.draw });
   switch (target.dataset.action) {
-    case 'invite': {
-      inviteEpoch++; document.querySelector('#invite-content').innerHTML = inviteMarkup(state,location.origin,esc);
-      document.querySelector('#invite-dialog').showModal(); syncFlowControls(); break;
-    }
-    case 'rules': document.querySelector('#rules-dialog').showModal(); break;
-    case 'tutorial': showTutorial(); break;
+    case 'invite': case 'rules': case 'tutorial': case 'leave': tableTool(target.dataset.action); break;
     case 'show-results': document.querySelector('.results')?.scrollIntoView({block:'start',behavior:'auto'}); document.querySelector('#round-results-title')?.focus({preventScroll:true}); break;
     case 'show-hand': document.querySelector('#player-hand-panel')?.scrollIntoView({ block: 'start', behavior: 'auto' }); document.querySelector('#player-hand-title')?.focus({ preventScroll: true }); break;
     case 'sort': {
@@ -974,6 +979,21 @@ app.addEventListener('click', async event => {
       await action(target.dataset.action); break;
   }
 });
+// Invite, How to play, Learn rummy, My account and Leave: from the table chrome between rounds, from the Settings sheet during play.
+function tableTool(name) {
+  if (!state) return;
+  if (name === 'invite') {
+    inviteEpoch++; document.querySelector('#invite-content').innerHTML = inviteMarkup(state,location.origin,esc);
+    document.querySelector('#invite-dialog').showModal(); syncFlowControls();
+  } else if (name === 'rules') document.querySelector('#rules-dialog').showModal();
+  else if (name === 'tutorial') showTutorial();
+  else if (name === 'account') { if (account) openProfile('account'); }
+  else if (name === 'leave') {
+    if (busy || connection !== 'connected') return;
+    if (state.status === 'playing') toast('Leave after the round ends. You can drop to sit this round out.', true);
+    else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
+  }
+}
 function confirmDeclare() {
   const cardId = [...selected][0];
   confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId);
@@ -1078,7 +1098,7 @@ document.addEventListener('input', event => {
     syncControls();
   }
 });
-document.querySelector('#game-dialog').addEventListener('close', () => { openGamePanel = null; });
+document.querySelector('#game-dialog').addEventListener('close', () => { openGamePanel = null; panelFromSettings = false; document.querySelector('#game-panel-content').innerHTML = ''; });
 document.querySelector('#game-dialog').addEventListener('change', event => {
   const key = event.target.dataset.preference, fullScreenToggle = event.target.id === 'fullscreen-setting';
   if (!fullScreenToggle && !['roomyCards', 'quietMotion'].includes(key)) return;
@@ -1098,8 +1118,12 @@ document.querySelector('#game-dialog').addEventListener('change', event => {
 document.querySelector('#game-dialog').addEventListener('click', event => {
   const target = event.target.closest('button');
   if (!target || target.disabled) return;
-  if (['information', 'lastDeal', 'settings'].includes(target.dataset.settingsPanel)) {
+  if (['information', 'lastDeal', 'settings', 'standings'].includes(target.dataset.settingsPanel)) {
     showGamePanel(target.dataset.settingsPanel, target.dataset.settingsPanel !== 'settings'); return;
+  }
+  // Table tools listed in Settings: close the sheet, then run the same handler as the table chrome.
+  if (openGamePanel === 'settings' && ['invite', 'rules', 'tutorial', 'leave', 'account'].includes(target.dataset.action)) {
+    document.querySelector('#game-dialog').close(); tableTool(target.dataset.action); return;
   }
   if (target.dataset.handFilter && ['all','H','D','C','S','jokers'].includes(target.dataset.handFilter)) {
     handFilter = target.dataset.handFilter; renderGamePanel(); document.getElementById(`hand-filter-${handFilter}`)?.focus({preventScroll:true}); return;

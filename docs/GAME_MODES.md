@@ -18,9 +18,16 @@ second row with **2**, **3** or **6** deals.
   pool or deals game).
 - In the waiting room the host can change the mode (`setMode` action) before a
   game's first deal. Guests see the chosen mode and its one-line description.
-- The mode shows on the table banner (`.mode-badges` in the room heading, for
-  example "Pool 101 · Deal 3 · 2 still in"), on the home table cards
-  (`data-table-mode-label`), in the waiting room and in Table info.
+- During play the mode shows in the table's top banner (`data-header-mode`, in
+  place of the round: "Pool 101 · Deal 3", "Deals 2 of 3", "Deals 3 ·
+  Tie-break"; Points keeps "Round N"). The room heading's `.mode-badges`
+  (`data-room-game-mode`) carries it in the waiting room and after a round. It
+  also shows on the home table cards (`data-table-mode-label`) and in Table info.
+- The control bar's Drop button shows the mode's cost ("Drop · 25" in Pool 201).
+- On the in-game seats a knocked-out player's round-score chip becomes "Out ·
+  <total>" and a tie-break sit-out's becomes "Sitting out" (ordinary drops keep
+  "Current" and "Dropped"). Your own pill in the control bar adds "Out ·
+  watching" or "Sitting out".
 - **Migration:** rooms saved before this feature become Points rooms. Seats get
   `spectator`, `eliminated` and `sitOut` defaults. `rummy_room_upgrade()` runs
   inside `rummy_migrate()` on every load. It only fills missing keys, so it is
@@ -176,10 +183,6 @@ deal is cleared. The host deals again to replay that deal.
 
 ## Known limits
 
-- Eliminated or sitting-out players are still labelled "Dropped" on the in-game
-  seats (`gameplay.js`); the table redesign branch will replace those labels.
-  The banner shows "You're out · watching" and Standings shows "Out of the
-  game".
 - If every contender leaves between deals (for example the last two tied
   players in a deals tie-break), the game ends with no winner. Nobody is paid,
   and the remaining registered participants get a 0-amount game record.

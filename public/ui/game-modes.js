@@ -52,6 +52,23 @@ export function modeProgress(state) {
   const left = state.players.filter(p => !p.eliminated).length;
   return `Deal ${game.deal} · ${left} still in`;
 }
+/** The table's top banner: "Pool 101 · Deal 3", "Deals 2 of 3", "Deals 3 · Tie-break"; '' for Points (the banner keeps its round). */
+export function bannerModeLabel(state) {
+  const { mode, target } = normalizeMode(state.mode, state.target), game = state.game;
+  if (mode === 'points') return '';
+  const name = modeLabel(mode, target).replace(' · ', ' ');
+  if (!game) return name;
+  if (game.over) return `${name} · Game over`;
+  if (mode === 'deals') return game.tiebreak ? `${name} · Tie-break` : `Deals ${game.deal} of ${target}`;
+  return `${name} · Deal ${game.deal}`;
+}
+/** Your own seat's note while you watch a pool or deals game: '' while you play. */
+export function spectatorNote(state) {
+  const me = state.players.find(p => p.id === state.me);
+  if (me?.eliminated) return 'Out · watching';
+  if (me?.sitOut && state.game && !state.game.over) return 'Sitting out';
+  return '';
+}
 export function modeBadgeMarkup(state, esc) {
   const { mode, target } = normalizeMode(state.mode, state.target);
   const me = state.players.find(p => p.id === state.me);

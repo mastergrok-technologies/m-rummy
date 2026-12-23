@@ -124,15 +124,22 @@ What matches the frame:
 - the "Stars" closed deck with the wild joker tucked under it
 - the open pile with View cards beside it, and the SHOW HERE zone
 - your hand in groups along the bottom of the felt
-- one pill per player with a timer ring, Current and Total, and speech bubbles
-- square side buttons, Home, Refresh and the header strip
+- the bottom bar is yours (frame 11:79205): joined tables as chips with a mini timer ring and a
+  your-turn cue, a round + (Add table), your avatar with the turn ring and Current/Total, then Drop
+  (navy outline), Discard (red, trash icon) and Declare (green)
+- opponents keep their total on the seat plate; their round score, the turn ring and the "Player away"
+  / "Wrong declare" bubbles sit on their seat
+- your hand as separate fanned groups with a clear gap, Sort at the hand's left edge
+- square Settings and Chat tabs on the right edge; Home, Refresh and the header strip on top
 
 Deliberate differences:
 
 - No money or ₹. The header shows Table, Round and your play points (pts).
 - No dealer badge: the room snapshot has no dealer data.
-- Phones up to 700px wide, held upright, get an adapted tall layout. Tablets held
-  upright keep the earlier board.
+- Phones up to 700px wide, held upright, get an adapted tall layout. Every other size (sideways
+  phones, tablets either way up, desktop) uses the Figma grid board.
+- Invite, Leave, Standings, How to play and Learn rummy moved off the table into the Settings sheet
+  (same data attributes and handlers). The site header (profile, How to play) is hidden during play.
 - The only hand tool is Sort; Group appears when two or more cards are selected.
 - Cards can be dragged between groups.
 - The sidebar is hidden in landscape and on phones. Chat and settings open from
@@ -141,7 +148,6 @@ Deliberate differences:
   Tap it with one card selected, or drop a card on it: the dropped card becomes your
   one selected card and the same confirmation opens. Before you have drawn, the drop
   only selects the card and says why you cannot show yet.
-- Sideways phones (landscape, 500px tall or less) keep the joined-table tabs as a
-  compact strip in the top bar, left of Refresh: numbered 44px tabs with a gold
-  "your turn" dot, and a round +. The header strip narrows to make room.
+- On short screens (sideways phones) and upright phones the table chips are 44px rings with the
+  table number inside and a gold dot on your turn.
 - The best-declaration panel keeps its arrange action.
