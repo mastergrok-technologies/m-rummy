@@ -69,7 +69,7 @@ the round winner earns play points as soon as the round settles. Drops cost 20
 
 1. The host deals as usual. The first deal creates `room.game`: a random `id`,
    `deal` counter, `participants` (registered humans seated at that first deal,
-   used for play points), `perOpponent` (the configured win points), and
+   used for play points), `pointValue` (the configured point value), `departed` (participants who left, with their totals), and
    `eliminations`. Totals, eliminations and sit-outs are reset.
 2. Each later "Deal next round" increments `game.deal`. Players who are out or
    sitting out are marked `spectator` and `dropped`, get no cards, and the first
@@ -103,17 +103,19 @@ deal is cleared. The host deals again to replay that deal.
 
 | Mode | When points are paid | Amount |
 | --- | --- | --- |
-| Points | Every round, as before | `winPointsPerOpponent` × (eligible humans dealt in − 1) |
-| Pool, Deals | Once, when the game ends | `winPointsPerOpponent` × (eligible humans at the game's **first** deal − 1) |
+| Points | Every round | Each eligible loser pays round penalty × `pointValue` to the winner |
+| Pool, Deals | Once, when the game ends | Each eligible player (captured at the **first** deal, including any who left) pays final total × `pointValue` to the winner |
+
+Payments never take a balance below zero, and the winner receives exactly what was paid. See [PROFILES.md](PROFILES.md).
 
 - Pool and deals rounds settle with `pointsAward.deferred = true` and amount 0.
-  The results say "Points are paid when the game ends."
+  The results say "Play points move when the game ends: every player pays their final total to the winner."
 - At game end `rummy_settle_game` (in `server/accounts.php`) credits the winner
   with event ID `game:<gameId>:<userId>` and type `win`. Every other eligible
-  human gets a 0-amount `loss` event with the same ID pattern. `roundsPlayed`
+  human gets a `loss` event with the same ID pattern, for minus what they paid. `roundsPlayed`
   goes up once per game for each eligible human, and `wins` once for the winner.
   The events carry a `game` object (mode, target, deals, winner, reason, your
-  final total, your elimination deal) that the Passbook shows.
+  final total, your elimination deal, whether you left) that the Passbook shows.
 - Leaving the table settles it before anything else, so a game that ends
   because the last human leaves (a bot is left standing) still records every
   participant's game played before the empty room is removed.
@@ -151,7 +153,7 @@ deal is cleared. The host deals again to replay that deal.
   limited to 30 per minute.
 - `rummy_leaderboard()` makes one pass over `pointEvents`. It counts `win`
   events with a positive amount in the period: the last 7 days (rolling) or all
-  time. The signup bonus and 0-amount losses never count. Users are ranked by
+  time. The signup bonus and losses (negative or zero amounts) never count. Users are ranked by
   earned points, with wins breaking ties. Exact ties share a rank.
 - The response is `{ period, since, entries: [≤20 × {rank, name, avatar, earned,
   wins, you}], me, ranked }`. `me` is your own entry even outside the top 20

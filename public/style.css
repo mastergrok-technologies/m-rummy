@@ -2673,6 +2673,7 @@ dialog.fg-page, #profile-dialog.fg-page {
 #profile-dialog .event-amount { display: block; flex: none; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #profile-dialog .event-amount.credit { color: var(--hm-green-button); }
 #profile-dialog .event-amount.none { color: var(--hm-muted); }
+#profile-dialog .event-amount.debit, .event-amount.debit { color: #c9302c; }
 #profile-dialog .profile-event summary > .fg-icon:last-child { flex: none; color: var(--hm-muted); transform: rotate(90deg); transition: transform .2s; }
 #profile-dialog .profile-event[open] summary > .fg-icon:last-child { transform: rotate(-90deg); }
 #profile-dialog .profile-event-detail { margin: 0 16px 14px; padding: 12px 14px; border: 1px solid var(--hm-line); border-radius: 8px; font-size: 14px; }

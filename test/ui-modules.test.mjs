@@ -317,7 +317,7 @@ test('round results show own settled outcome and guard next-round actions',async
   const state=gameplayState();state.result={winner:'me',winnerName:'<Winner>',reason:'last-player',groups:[],scores:[{id:'me',name:'Me',penalty:0,total:30}],pointsAward:{winner:'me',eligible:true,amount:100}};
   assert.equal(roundResultsMarkup(state,gameplayHelpers),'');
   state.status='finished';const html=roundResultsMarkup(state,gameplayHelpers);
-  assert.match(html,/Your round penalty/);assert.match(html,/Profile points earned/);assert.match(html,/&lt;Winner>/);assert.doesNotMatch(html,/<Winner>/);
+  assert.match(html,/Your round penalty/);assert.match(html,/Play points won<\/span><strong>\+100/);assert.match(html,/&lt;Winner>/);assert.doesNotMatch(html,/<Winner>/);
   state.players=[state.players[0]];assert.match(roundResultsMarkup(state,gameplayHelpers),/data-action="start" disabled/);
   state.host='other';assert.doesNotMatch(roundResultsMarkup(state,gameplayHelpers),/data-action="start"/);
 });
@@ -327,17 +327,20 @@ test('round results explain credited, practice and bot-won play points plainly',
   const state=gameplayState();state.status='finished';
   const finish=(winner,award)=>{state.result={winner,winnerName:winner==='me'?'Me':'<Bot>',reason:'last-player',groups:[],scores:[{id:'me',name:'Me',penalty:0,total:30}],pointsAward:award};return roundResultsMarkup(state,gameplayHelpers);};
   let html=finish('me',{winner:'me',eligible:true,amount:100});
-  assert.match(html,/data-points-award="credited"/);assert.match(html,/\+100 play points credited to Me’s profile/);assert.doesNotMatch(html,/data-points-unchanged/);
+  assert.match(html,/data-points-award="credited"/);assert.match(html,/Me collects \+100 play points: each player pays their round penalty\./);assert.doesNotMatch(html,/data-points-unchanged/);
   html=finish('me',{winner:'me',eligible:false,amount:0});
   assert.match(html,/data-points-award="practice"/);assert.match(html,/Practice round: no play points/);assert.match(html,/Your play points<\/span><strong>No change/);
-  assert.doesNotMatch(html,/Profile points earned/);
+  assert.doesNotMatch(html,/data-points-delta/);
   state.players=[...state.players,{id:'bot-1',name:'<Bot>',bot:true}];
   html=finish('bot-1',{winner:'bot-1',eligible:true,amount:0});
   assert.match(html,/data-points-award="none"/);assert.match(html,/a practice bot won/);assert.doesNotMatch(html,/<Bot>/);
   state.players=state.players.filter(p=>p.id!=='bot-1');html=finish('bot-1',{winner:'bot-1',eligible:true,amount:0});
   assert.match(html,/a practice bot won/,'still explained after the host removes the winning bot');
   html=finish('other',{winner:'other',eligible:true,amount:100});
-  assert.match(html,/credited to &lt;Bot>’s profile/);assert.match(html,/Your play points<\/span><strong>No change/);
+  assert.match(html,/&lt;Bot> collects \+100/);assert.match(html,/Your play points<\/span><strong>No change/);
+  html=finish('other',{winner:'other',eligible:true,amount:45,pointValue:3,deltas:{me:-45,other:45}});
+  assert.match(html,/collects \+45 play points: each player pays their round penalty × 3\./);
+  assert.match(html,/data-points-delta="loss"><span>Play points paid<\/span><strong>−45/);
   state.result.pointsAward=undefined;assert.equal(pointsLine(state,esc,String),'');
 });
 
@@ -795,7 +798,7 @@ test('pool round results defer points; game over shows winner, standings and eli
     game: { deal: 2, over: false, eliminations: [{ id: 'f', name: '<F>', deal: 2, total: 104 }] },
     result: { winner: 'me', winnerName: 'Me', reason: 'declaration', groups: [], scores, pointsAward: { winner: 'me', amount: 0, eligible: true, deferred: true } } };
   const mid = roundResultsMarkup(running, gameplayHelpers);
-  assert.match(mid, /data-points-award="deferred">Points are paid when the game ends\./);
+  assert.match(mid, /data-points-award="deferred">Play points move when the game ends: every player pays their final total to the winner\./);
   assert.match(mid, /data-points-deferred><span>Your play points<\/span><strong>Paid at game end/);
   assert.match(mid, /Pool 101 · Deal 2 · Valid declaration/);
   assert.match(mid, /&lt;F> reached 101 and is out of the game\./); assert.doesNotMatch(mid, /<F>/);
@@ -810,7 +813,7 @@ test('pool round results defer points; game over shows winner, standings and eli
   assert.deepEqual([...end.matchAll(/data-game-standing="([a-z]+)"/g)].map(m => m[1]), ['me', 'g', 'f']);
   assert.match(end, /Out in deal 3[^]*Out in deal 2/);
   assert.match(end, /&lt;F>: out in deal 2 at 104 · G: out in deal 3 at 110/);
-  assert.match(end, /\+100 play points credited to Me’s profile for winning the game/);
+  assert.match(end, /Me collects \+100 play points: each player pays their final total\./);
   assert.match(end, /data-action="newGame">Start a new game →/); assert.doesNotMatch(end, /data-action="start"/);
   assert.match(roundResultsMarkup({ ...over, host: 'g' }, gameplayHelpers), /Waiting for G to start a new game/);
   const practice = roundResultsMarkup({ ...running, result: { ...running.result, pointsAward: { winner: 'me', amount: 0, eligible: false, deferred: true } } }, gameplayHelpers);
@@ -1022,4 +1025,33 @@ test('points-history rounds link to their saved hands', () => {
     history: [{ id: `round:${'f'.repeat(32)}:me`, type: 'win', round: 2, room: 'ABCDEF123456', time: Date.now(), amount: 100, balance: 10100, opponents: 1, match: { winner: 'Me', penalty: 0, totalPenalty: 0, reason: 'declaration' } }] };
   assert.match(profileMarkup(profile, 0, esc, roundNumber, 'all', 'history'), new RegExp(`data-open-round="${'f'.repeat(32)}"`));
   assert.match(profileMarkup(profile, 0, esc, roundNumber, 'all', 'account'), /data-open-rounds>/);
+});
+
+test('play-point deltas: signed for every player, older awards pay only the winner', async () => {
+  const { pointsDelta } = await import('../public/board-state.js');
+  const { signedPoints } = await import('../public/ui/round-results.js');
+  const { currentScore } = await import('../public/ui/gameplay.js');
+  const award = { winner: 'w', amount: 65, eligible: true, deltas: { a: -45, b: -20, w: 65 } };
+  assert.deepEqual(['a', 'b', 'w', 'x'].map(id => pointsDelta(award, id)), [-45, -20, 65, 0]);
+  assert.equal(pointsDelta({ winner: 'w', amount: 100, eligible: true }, 'w'), 100);
+  assert.equal(pointsDelta({ winner: 'w', amount: 100, eligible: true }, 'a'), 0);
+  assert.equal(pointsDelta({ ...award, eligible: false }, 'a'), 0);
+  assert.equal(pointsDelta({ winner: 'w', amount: 0, eligible: true, deferred: true }, 'w'), 0);
+  assert.deepEqual([signedPoints(40, String), signedPoints(-20, String), signedPoints(0, String)], ['+40', '−20', '0']);
+  const me = { id: 'me', dropped: false, penalty: 0 };
+  assert.equal(currentScore({ status: 'playing', handValue: 37 }, me), 37);
+  assert.equal(currentScore({ status: 'playing', handValue: null }, me), 0);
+  assert.equal(currentScore({ status: 'playing', handValue: 37 }, { ...me, dropped: true, penalty: 20 }), 20);
+  assert.equal(currentScore({ status: 'finished', handValue: 37 }, { ...me, penalty: 52 }), 52);
+});
+
+test('passbook and round history show payments as a red minus', async () => {
+  const { passbookAmount } = await import('../public/ui/profile.js');
+  assert.match(passbookAmount(-45, String), /event-amount debit">−45/);
+  assert.match(passbookAmount(30, String), /event-amount credit">\+30/);
+  assert.match(passbookAmount(0, String), /event-amount none">0/);
+  const { roundHistoryMarkup, roundDelta } = await import('../public/ui/round-history.js');
+  assert.equal(roundDelta({ delta: -12, earned: 0 }), -12); assert.equal(roundDelta({ earned: 100 }), 100);
+  const list = roundHistoryMarkup({ page: 'list', status: 'ready', list: { rounds: [{ id: 'a'.repeat(32), time: 0, room: 'R', round: 1, mode: 'points', target: 0, deal: 0, winnerName: 'W', reason: 'declaration', won: false, players: 2, practice: false, penalty: 12, total: 12, dropped: false, delta: -12, earned: 0 }], total: 1, offset: 0 } }, esc, String);
+  assert.match(list, /event-amount debit">−12/);
 });

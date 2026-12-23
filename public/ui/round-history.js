@@ -1,8 +1,10 @@
 /** My rounds page: past rounds from the server's round history. The caller owns the dialog, requests and state. */
 import { modeLabel } from './game-modes.js';
-import { cardLabel, groupName, miniCard, resultHandGroups, resultStandings, trophy } from './round-results.js';
+import { cardLabel, groupName, miniCard, resultHandGroups, resultStandings, signedPoints, trophy } from './round-results.js';
 
 const PAGE = 20;
+/** Signed play-points change; rounds saved before signed changes carry only earned. */
+export const roundDelta = round => Number.isFinite(round?.delta) ? round.delta : Number(round?.earned) || 0;
 const finish = reason => reason === 'last-player' ? 'Last player standing' : 'Valid declaration';
 /** "Round 4" for points tables, "Pool 101 · Deal 2" for game modes. */
 export function roundTitle(round, number) {
@@ -20,7 +22,8 @@ export function roundOutcomeText(round, number) {
   return `${number(round.penalty ?? 0)} penalty`;
 }
 function listRow(round, esc, number) {
-  const earned = round.earned > 0 ? `<span class="event-amount credit">+${number(round.earned)}<span class="visually-hidden"> play points</span></span>` : '';
+  const delta = roundDelta(round);
+  const earned = delta ? `<span class="event-amount ${delta > 0 ? 'credit' : 'debit'}">${signedPoints(delta, number)}<span class="visually-hidden"> play points</span></span>` : '';
   const badge = round.practice ? '<small class="round-row-tag">Practice</small>' : '';
   return `<li><button type="button" class="round-row${round.won ? ' round-row-won' : ''}" data-round-id="${esc(round.id)}"><span class="round-row-text"><strong>${esc(roundTitle(round, number))}${badge}</strong><span>${esc(round.won ? finish(round.reason) : `${round.winnerName} won`)} · ${number(round.players)} players</span><small>${esc(roundWhen(round.time))}</small></span><span class="round-row-result"><span class="round-row-outcome">${esc(roundOutcomeText(round, number))}</span>${earned}</span><svg class="round-row-chevron" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></button></li>`;
 }
@@ -45,7 +48,8 @@ export function roundDetailMarkup(round, esc, number) {
   }).join('');
   const joker = round.indicator ? `<span class="game-joker"><span class="game-joker-label">Joker</span>${miniCard(round.indicator)}<span class="visually-hidden">${esc(cardLabel(round.indicator))}${round.indicator.suit === 'J' ? ', aces are wild' : ''}</span></span>` : '';
   const game = round.gameOver ? `<p class="round-detail-game">${round.wonGame ? 'This deal ended the game: you won it.' : `This deal ended the game. ${esc(round.gameWinnerName || 'Nobody')} won it.`}</p>` : '';
-  const points = round.earned > 0 ? `+${number(round.earned)} play points` : round.practice ? 'Practice · no play points' : 'No change';
+  const delta = roundDelta(round);
+  const points = delta ? `${signedPoints(delta, number)} play points` : round.practice ? 'Practice · no play points' : 'No change';
   return `<article class="round-detail" aria-labelledby="round-detail-title"><header class="round-detail-head"><span class="eyebrow">${esc(roundTitle(round, number))} · ${finish(round.reason)}</span><h3 id="round-detail-title" tabindex="-1">${round.won ? 'You won' : `${esc(round.winnerName)} won`}</h3><p>${esc(roundWhen(round.time))} · Table ${esc(round.room)}</p>${game}</header>
     <dl class="round-detail-facts"><div><dt>Your penalty</dt><dd>${round.penalty === null || round.penalty === undefined ? '—' : number(round.penalty)}</dd></div><div><dt>Your total</dt><dd>${round.total === null || round.total === undefined ? '—' : number(round.total)}</dd></div><div><dt>Play points</dt><dd>${points}</dd></div></dl>
     <section class="game-details" aria-labelledby="round-detail-players"><h3 id="round-detail-players">Game details</h3><div class="game-details-head" aria-hidden="true"><span>Player</span><span>Round - Total</span></div><ol class="game-details-list" aria-label="Final hands and penalties">${players}</ol>${joker ? `<div class="game-details-bar">${joker}<span class="game-details-round">${esc(roundTitle(round, number))}</span></div>` : ''}</section>

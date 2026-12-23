@@ -1,6 +1,6 @@
 // Only an offline explanation is cached. Hands, API responses, and the live
 // application shell always use the network so no stale game state is replayed.
-const CACHE = 'm-rummy-offline-v18';
+const CACHE = 'm-rummy-offline-v19';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['/offline.html', '/offline.js', '/style.css', '/design-system.css'])));
 });

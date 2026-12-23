@@ -10,8 +10,8 @@ return [
     // Optional shared code required when creating a new table.
     'create_room_key' => '',
     'max_rooms' => 100,
-    // Play points credited per registered human opponent beaten in a round.
-    'win_points_per_opponent' => 100,
+    // Play points per penalty point: each loser pays penalty x point_value to the winner (1-100).
+    'point_value' => 1,
     // Optional table voice chat. It stays off unless 'enabled' is true and at
     // least one turn:/turns: relay is usable. Uncomment ONE of the two blocks.
     //
