@@ -240,7 +240,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
     if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
-        case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['win_points_per_opponent'] ?? 100)); break;
+        case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
         case 'addBot': rummy_bot($room, $id); break;
         case 'removeBot':
             rummy_require($room['host'] === $id && $room['status'] !== 'playing', 'Only the host can remove bots between rounds.');
@@ -279,7 +279,7 @@ function rummy_api(): void {
     ini_set('display_errors', '0');
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: no-referrer');
-    $config = ['app_origin' => '', 'secure_cookies' => true, 'data_dir' => dirname(__DIR__) . '/data', 'create_room_key' => '', 'max_rooms' => 100, 'win_points_per_opponent' => 100,
+    $config = ['app_origin' => '', 'secure_cookies' => true, 'data_dir' => dirname(__DIR__) . '/data', 'create_room_key' => '', 'max_rooms' => 100, 'win_points_per_opponent' => 100, 'point_value' => 1,
         'voice' => ['enabled' => false, 'ice_servers' => [], 'turn_urls' => [], 'turn_secret' => '', 'credential_ttl' => 14400]];
     if (is_file(__DIR__ . '/config.php')) $config = array_replace($config, require __DIR__ . '/config.php');
     if (getenv('RUMMY_TEST_DATA_DIR')) $config['data_dir'] = getenv('RUMMY_TEST_DATA_DIR');
@@ -294,6 +294,7 @@ function rummy_api(): void {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
         if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
         if ($method === 'POST') {

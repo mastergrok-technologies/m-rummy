@@ -19,12 +19,12 @@ function modes_store(array $ids = ['a', 'b', 'c']): array {
     $_COOKIE['mr_session'] = 'test-token'; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'test-csrf'; $_SERVER['HTTP_ORIGIN'] = '';
     return $store;
 }
-function modes_config(): array { return ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100]; }
+function modes_config(): array { return ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1]; }
 /** A pool/deals room in the store, hosted by a and joined by the others, dealt with all accounts eligible. */
 function store_game(array &$s, string $mode, int $target, array $players = ['a', 'b']): string {
     $r = rummy_create($players[0], 'Player ' . $players[0], '', $mode, $target);
     foreach (array_slice($players, 1) as $id) rummy_join($r, $id, "Player $id", '');
-    rummy_start($r, $players[0], array_keys($s['users']), 100);
+    rummy_start($r, $players[0], array_keys($s['users']), 1);
     $s['rooms'][$r['code']] = $r; return $r['code'];
 }
 
@@ -224,18 +224,18 @@ test('Pool and deals pay nothing per round; the game winner is paid once at game
     rummy_drop($room, 'b'); rummy_drop($room, 'c');
     same($room['game']['over'], true);
     for ($i = 0; $i < 3; $i++) { rummy_settle($s, $room); rummy_tables_view($s, 'a', $code); }
-    same($s['users']['a']['points'], 10200); same($s['users']['b']['points'], 10000); same($s['users']['c']['points'], 10000);
+    same($s['users']['a']['points'], 10240); same($s['users']['b']['points'], 9880); same($s['users']['c']['points'], 9880);
     same([$s['users']['a']['wins'], $s['users']['a']['roundsPlayed'], $s['users']['b']['wins'], $s['users']['b']['roundsPlayed']], [1, 1, 0, 1]);
     $gameId = $room['game']['id'];
-    same($s['pointEvents']["game:$gameId:a"]['amount'], 200); same($s['pointEvents']["game:$gameId:a"]['type'], 'win');
-    same($s['pointEvents']["game:$gameId:b"]['amount'], 0); same($s['pointEvents']["game:$gameId:b"]['type'], 'loss');
+    same($s['pointEvents']["game:$gameId:a"]['amount'], 240); same($s['pointEvents']["game:$gameId:a"]['type'], 'win');
+    same($s['pointEvents']["game:$gameId:b"]['amount'], -120); same($s['pointEvents']["game:$gameId:b"]['type'], 'loss');
     same($s['pointEvents']["game:$gameId:b"]['game']['totalPenalty'], 120);
     same(count(array_filter(array_keys($s['pointEvents']), fn($k) => str_starts_with($k, 'game:'))), 3);
-    same($room['result']['pointsAward'], ['winner' => 'a', 'amount' => 200, 'eligible' => true, 'perOpponent' => 100, 'game' => true]);
-    same($room['game']['award']['amount'], 200);
+    same($room['result']['pointsAward'], ['winner' => 'a', 'amount' => 240, 'eligible' => true, 'pointValue' => 1, 'deltas' => ['b' => -120, 'c' => -120, 'a' => 240], 'game' => true]);
+    same($room['game']['award']['amount'], 240);
     // Idempotent even if the settled flag were lost: event IDs stop a second credit.
     $room['game']['settled'] = false; rummy_settle($s, $room);
-    same($s['users']['a']['points'], 10200); same($s['users']['a']['wins'], 1);
+    same($s['users']['a']['points'], 10240); same($s['users']['a']['wins'], 1);
     unset($room);
 });
 
@@ -247,7 +247,7 @@ test('Deals game payout uses the first-deal snapshot; bot-only games pay nothing
     same($s['users']['a']['points'], 10000);
     rummy_start($room, 'a', []);   // A later deal's account list does not change the snapshot.
     rummy_drop($room, 'b'); rummy_settle($s, $room);
-    same($room['game']['over'], true); same($s['users']['a']['points'], 10100);
+    same($room['game']['over'], true); same($s['users']['a']['points'], 10040); same($s['users']['b']['points'], 9960);
     unset($room);
     $s2 = modes_store(['a']);
     $r = rummy_create('a', 'Player a', '', 'pool', 101); rummy_bot($r, 'a'); rummy_start($r, 'a', array_keys($s2['users']));
@@ -264,8 +264,8 @@ test('Points mode still pays each round', function() {
     $r = rummy_create('a', 'Player a'); rummy_join($r, 'b', 'Player b', ''); rummy_start($r, 'a', array_keys($s['users']));
     $s['rooms'][$r['code']] = $r; $room = &$s['rooms'][$r['code']];
     same($room['game'], null); rummy_drop($room, 'b'); rummy_settle($s, $room);
-    same($s['users']['a']['points'], 10100); check(isset($s['pointEvents']['round:' . $room['roundId'] . ':a']));
-    same($room['result']['pointsAward']['amount'], 100); check(!isset($room['result']['pointsAward']['deferred']));
+    same($s['users']['a']['points'], 10020); same($s['users']['b']['points'], 9980); check(isset($s['pointEvents']['round:' . $room['roundId'] . ':a']));
+    same($room['result']['pointsAward']['amount'], 20); check(!isset($room['result']['pointsAward']['deferred']));
     rummy_start($room, 'a', array_keys($s['users'])); same($room['game'], null); same($room['status'], 'playing');
     rejects(function() use (&$room) { rummy_new_game($room, 'a'); }, 'Finish the current game');
     unset($room);
@@ -458,7 +458,7 @@ test('A bot declaring on a timeout can end the game, settled by a table poll', f
     same([$room['status'], $room['result']['winner'], $room['result']['reason']], ['finished', $room['players'][2]['id'], 'declaration']);
     same([$room['game']['over'], $room['game']['winner']], [true, $room['players'][2]['id']]);
     same([seat($room, 'a')['total'], seat($room, 'b')['total']], [110, 110]);
-    same($view['active']['result']['pointsAward'], ['winner' => $room['players'][2]['id'], 'amount' => 0, 'eligible' => true, 'perOpponent' => 100, 'game' => true]);
+    same($view['active']['result']['pointsAward'], ['winner' => $room['players'][2]['id'], 'amount' => 0, 'eligible' => true, 'pointValue' => 1, 'deltas' => [], 'game' => true]);
     same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 10000]);
     $events = count($s['pointEvents']); rummy_tables_view($s, 'b', $code); same(count($s['pointEvents']), $events);
 });

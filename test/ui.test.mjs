@@ -1844,8 +1844,8 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     const {page,requests,errors}=await fixture(t,viewport,false,{status:'finished',result});
     await page.getByRole('region',{name:'Your round summary',exact:true}).waitFor();
     assert.match(await page.locator('.personal-round').innerText(),/You won this round/);
-    assert.match(await page.locator('.personal-round').innerText(),/Profile points earned\s*\+100/);
-    assert.match(await page.locator('.win-points').innerText(),/\+100 play points credited to Me’s profile/);
+    assert.match(await page.locator('.personal-round').innerText(),/Play points won\s*\+100/);
+    assert.match(await page.locator('.win-points').innerText(),/Me collects \+100 play points/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await waitingScreenshot(page,`round-results-${viewport.width}`);
     await page.locator('[data-review-round]').click();
@@ -1892,7 +1892,7 @@ test('Round Results show the credited award and explain a practice round that pa
   await page.locator('.win-points').waitFor();
   assert.match(await page.locator('.win-points').innerText(),/Practice round: no play points/);
   assert.match(await page.locator('.personal-round').innerText(),/Your play points\s*No change/);
-  assert.equal(await page.locator('.personal-round').innerText().then(text=>/Profile points earned/.test(text)),false);
+  assert.equal(await page.locator('.personal-round').innerText().then(text=>/Play points won/.test(text)),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
 });
@@ -2275,6 +2275,8 @@ for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
     assert.match(await page.locator('.seat[data-player-seat="third"] .pill-bubble').innerText(), /Player away/i);
     assert.match(await page.locator('.seat[data-player-seat="fourth"] .seat-current').innerText(), /Current : 20/);
     assert.match(await page.locator('.seat[data-player-seat="fourth"] .seat-score').innerText(), /66 Pts/);
+    // A live opponent's hand value stays hidden until the round ends; only a drop shows a number.
+    assert.match(await page.locator('.seat[data-player-seat="third"] .seat-current').innerText(), /Current : –/);
     // Only ← Home and Refresh in the top bar: no invite, leave, profile, How to play or left tool column.
     for (const selector of ['.room-heading [data-action="invite"]', '[data-action="leave"]', '.tool-standings', '.tool-info', '.tool-learn'])
       assert.equal(await page.locator(`#app ${selector}`).count(), 0, `${selector} left the table`);
@@ -3342,7 +3344,7 @@ test('pool table banner, deal progress, game-over results and Start a new game',
       eliminations: [{ id: 'third', name: 'Asha', deal: 2, total: 104 }, { id: 'other', name: 'Friend', deal: 3, total: 112 }], award: { winner: 'me', amount: 200, eligible: true, game: true } } });
   await page.locator('[data-game-over]').waitFor();
   assert.match(await page.locator('[data-game-over]').innerText(), /Me wins the game[^]*Out in deal 3[^]*Out in deal 2/);
-  assert.match(await page.locator('.results').innerText(), /\+200 play points credited to Me’s profile for winning the game/);
+  assert.match(await page.locator('.results').innerText(), /Me collects \+200 play points: each player pays their final total/);
   assert.equal(await page.locator('.results [data-action="start"]').count(), 0);
   assert.equal(await noOverflow(page), true);
   await page.locator('[data-game-over]').scrollIntoViewIfNeeded();
@@ -3360,7 +3362,7 @@ test('deals tie results explain the extra deal among the tied players', async t 
     result: { winner: 'other', winnerName: 'Friend', reason: 'declaration', groups: [], scores: players.map(p => ({ id: p.id, name: p.name, penalty: p.id === 'other' ? 0 : 20, total: p.total, hand: [] })), pointsAward: { winner: 'other', amount: 0, eligible: true, deferred: true } } });
   await page.locator('[data-game-progress]').waitFor();
   assert.match(await page.locator('[data-game-progress]').innerText(), /Tie on the lowest total: Me and Friend play an extra deal/);
-  assert.match(await page.locator('.results').innerText(), /Points are paid when the game ends/);
+  assert.match(await page.locator('.results').innerText(), /Play points move when the game ends/);
   assert.match(await page.locator('.results [data-action="start"]').innerText(), /Deal next round/);
   assert.equal(await noOverflow(page), true);
   await page.locator('[data-game-progress]').scrollIntoViewIfNeeded();

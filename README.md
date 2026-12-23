@@ -6,7 +6,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 
 - Sign up with a username and password and receive **10,000 play points once**.
 - Keep a permanent player profile with a saved balance, wins, played rounds, and paginated points history.
-- Earn **100 play points per registered human opponent beaten** (configurable); losses never deduct profile points, and bot-only practice earns none.
+- Play for play points like real Points rummy: each registered loser pays their round penalty (× the configurable point value, default 1) to the winner, never more than they hold. Pool and Deals winners collect every player's final total when the game ends. Bot-only practice moves no points.
 - Create an invite-only table with a random 12-character code and optional password.
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
@@ -98,7 +98,7 @@ The welcome bonus is recorded once per account. A completed round credits its re
 - A/K/Q/J: 10 points; numeric cards: face value; jokers: 0. Round loss is capped at 80. Lower cumulative penalty points are better.
 - Without a pure sequence, all non-jokers count. With only one sequence, only pure sequences are exempt. With two sequences and a pure one, all valid groups may be exempt. The server minimizes the loss across possible groupings.
 - Dropping before completing your first turn costs 20; later drops cost 40. An out-of-turn drop is allowed unless you currently hold a drawn card. The last remaining player wins.
-- Game modes (see docs/GAME_MODES.md): **Points** (each round settles on its own), **Pool 101/201** (totals carry over; reaching the target eliminates you; last player standing wins; Pool 201 drops cost 25/50), **Deals 2/3/6** (lowest total after the last deal wins; ties play extra deals among the tied only). Pool and Deals pay play points once, to the game winner.
+- Game modes (see docs/GAME_MODES.md): **Points** (each round settles on its own), **Pool 101/201** (totals carry over; reaching the target eliminates you; last player standing wins; Pool 201 drops cost 25/50), **Deals 2/3/6** (lowest total after the last deal wins; ties play extra deals among the tied only). Pool and Deals move play points once, when the game ends: every player pays their final total to the winner.
 - 60-second turns. Missed turns draw from the closed deck if needed and discard an eligible card. Practice bots use their own hand and the public wild rank only; they do not see the stock order or opponents' hands.
 
 ## Operations

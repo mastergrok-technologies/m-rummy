@@ -32,7 +32,7 @@ function rummy_record_round(array &$store, array $room): void {
         'groups' => $result['groups'], 'indicator' => $room['indicator'] ?? null,
         'scores' => array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name'], 'bot' => isset($bots[$s['id']]),
             'penalty' => $s['penalty'], 'total' => $s['total'], 'dropped' => $s['dropped'], 'hand' => $s['hand']], $result['scores']),
-        'award' => is_array($award) && empty($award['deferred']) ? ['winner' => $award['winner'] ?? null, 'amount' => $award['amount'] ?? 0] : null,
+        'award' => is_array($award) && empty($award['deferred']) ? rummy_round_award($award) : null,
         'owners' => $owners,
     ];
     foreach ($owners as $id) {
@@ -51,7 +51,17 @@ function rummy_release_round(array &$store, string $rid, string $id): void {
 /** Record a round's play-points award after it is known (game wins are paid at the end). */
 function rummy_record_award(array &$store, string $rid, ?array $award): void {
     if (!isset($store['roundLog'][$rid]) || !is_array($award)) return;
-    $store['roundLog'][$rid]['award'] = ['winner' => $award['winner'] ?? null, 'amount' => $award['amount'] ?? 0];
+    $store['roundLog'][$rid]['award'] = rummy_round_award($award);
+}
+/** The saved part of a points award: the winner, their gain and each player's signed change. */
+function rummy_round_award(array $award): array {
+    return ['winner' => $award['winner'] ?? null, 'amount' => (int)($award['amount'] ?? 0), 'deltas' => is_array($award['deltas'] ?? null) ? $award['deltas'] : []];
+}
+/** Your signed play-points change for a saved round; records saved before deltas existed paid only the winner. */
+function rummy_round_delta(?array $award, string $id): int {
+    if (!$award) return 0;
+    if (isset($award['deltas'][$id])) return (int)$award['deltas'][$id];
+    return ($award['winner'] ?? null) === $id ? (int)($award['amount'] ?? 0) : 0;
 }
 /**
  * The caller's own view of a record: other players' account IDs are replaced by
@@ -66,7 +76,7 @@ function rummy_round_view(array $record, string $id, bool $full): array {
         'winnerName' => $record['winnerName'], 'reason' => $record['reason'], 'won' => $record['winner'] === $id,
         'players' => count($record['scores']), 'practice' => count(array_filter($record['scores'], fn($s) => !$s['bot'])) < 2,
         'penalty' => $mine['penalty'] ?? null, 'total' => $mine['total'] ?? null, 'dropped' => (bool)($mine['dropped'] ?? false),
-        'earned' => $award && $award['winner'] === $id ? (int)$award['amount'] : 0,
+        'delta' => rummy_round_delta($award, $id), 'earned' => max(0, rummy_round_delta($award, $id)),
         'gameOver' => $record['gameOver'], 'gameWinnerName' => $record['gameWinnerName'], 'wonGame' => $record['gameOver'] && $record['gameWinner'] === $id];
     if (!$full) return $view;
     $view['indicator'] = $record['indicator'];

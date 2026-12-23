@@ -27,24 +27,26 @@ export function accountMarkup(profile, escapeHtml, formatNumber) {
     <p class="profile-wallet-note">Free to play · points have no cash value. Saved to your account on every device.</p></section>
     <nav class="profile-options" aria-label="Account options"><button type="button" data-profile-view="history">${icons.history}<span>Points history</span>${icons.chevron}</button><button type="button" data-open-rounds>${icons.loss}<span>My rounds</span>${icons.chevron}</button><button type="button" data-learn>${icons.learn}<span>Learn Rummy</span>${icons.chevron}</button><button type="button" data-account-view="feedback">${icons.feedback}<span>Suggestion Box</span>${icons.chevron}</button></nav>
     <div class="profile-sign-out-row"><button id="sign-out" type="button" class="profile-sign-out">${icons.signOut}<span>Sign out</span></button></div><p class="entry-note">Your balance and history stay saved when you sign out.</p>
-    <p class="profile-explainer">10,000 welcome points, once per account. Win against other registered players to earn more points. Losses leave your balance unchanged. Bot-only practice earns no profile points.</p>`;
+    <p class="profile-explainer">10,000 welcome points, once per account. Points rummy: each loser pays their round penalty to the winner. Pool and Deals: everyone pays their final total to the game winner. You never pay more than you hold. Bot-only practice moves no profile points.</p>`;
 }
 
 const eventTitle = (event, number) => event.type === 'signup' ? 'Welcome bonus' : event.game ? `${modeLabel(event.game.mode, event.game.target)} game ${event.type === 'win' ? 'win' : 'played'}` : event.type === 'win' ? `Round ${number(event.round)} win` : `Round ${number(event.round)} played`;
 /** Points-round entries name their round: "round:<roundId>:<account>". Older rounds may have left the history. */
 export const eventRoundId = event => { const m = /^round:([a-f0-9]{32}):/.exec(String(event?.id || '')); return m ? m[1] : null; };
 const roundLink = event => eventRoundId(event) ? `<button type="button" class="fg-outline profile-event-round" data-open-round="${eventRoundId(event)}">See every hand</button>` : '';
-const eventLabel = event => event.amount > 0 ? 'Added to your play points' : 'No change · losses never deduct';
+const eventLabel = event => event.amount > 0 ? 'Added to your play points' : event.amount < 0 ? 'Paid to the winner' : 'No change';
 /** Local calendar-day key and heading for the Passbook date headers. */
 export function passbookDay(time) {
   const date = new Date(time);
   if (Number.isNaN(date.getTime())) return { key: 'unknown', label: 'Date not recorded' };
   return { key: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`, label: date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) };
 }
-/** Credits are green "+100"; rounds that paid nothing are a grey "0". Never a red minus: losses never deduct. */
+/** Credits are green "+100", payments to a winner a red "−45" (true minus sign), rounds that moved nothing a grey "0". */
 export function passbookAmount(amount, number) {
-  const value = Math.max(0, Number(amount) || 0);
-  return value > 0 ? `<span class="event-amount credit">+${number(value)}<span class="visually-hidden"> play points</span></span>` : '<span class="event-amount none">0<span class="visually-hidden"> play points, no change</span></span>';
+  const value = Number(amount) || 0;
+  if (value > 0) return `<span class="event-amount credit">+${number(value)}<span class="visually-hidden"> play points</span></span>`;
+  if (value < 0) return `<span class="event-amount debit">−${number(-value)}<span class="visually-hidden"> play points paid</span></span>`;
+  return '<span class="event-amount none">0<span class="visually-hidden"> play points, no change</span></span>';
 }
 
 /** Passbook (Figma "Passbook – Default"): filter tabs, date headers and expandable entries. */
@@ -52,8 +54,8 @@ export function passbookMarkup(profile, offset, escapeHtml, formatNumber, filter
   const esc = escapeHtml, number = formatNumber;
   const filters = [['all', 'All'], ['win', 'Wins'], ['loss', 'Rounds'], ['signup', 'Bonus']];
   const events = profile.history || [];
-  const gameDetails = event => `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Game</dt><dd>${esc(modeLabel(event.game.mode, event.game.target))} · ${number(event.game.deals)} deals</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won the game' : 'Game played'}</dd><dt>Human opponents</dt><dd>${number(event.opponents)}</dd><dt>Winner</dt><dd>${esc(event.game.winner || 'No winner')}</dd><dt>Your final total</dt><dd>${event.game.totalPenalty === null || event.game.totalPenalty === undefined ? 'Not recorded' : number(event.game.totalPenalty)}</dd>${event.game.eliminated ? `<dt>Out in deal</dt><dd>${number(event.game.eliminated)}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl><p>Pool and deals games pay the winner once, when the game ends.</p>`;
-  const eventDetails = event => event.game ? gameDetails(event) : event.type === 'signup' ? `<p>Your one-time welcome bonus. These points have no cash value.</p><dl class="profile-event-facts"><dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>` : `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Round</dt><dd>${number(event.round)}</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won' : 'Round played'}</dd><dt>Human opponents</dt><dd>${event.opponents === undefined ? 'Not recorded' : number(event.opponents)}</dd>${event.match ? `<dt>Winner</dt><dd>${esc(event.match.winner)}</dd><dt>Your round penalty</dt><dd>${event.match.penalty === null ? 'Not recorded' : number(event.match.penalty)}</dd><dt>Your total penalty</dt><dd>${event.match.totalPenalty === null ? 'Not recorded' : number(event.match.totalPenalty)}</dd><dt>Finish</dt><dd>${event.match.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>${roundLink(event)}<p>${event.match ? 'Saved when the round finished. Penalties are separate from profile play points.' : 'Detailed penalties were not saved for this older round.'}</p>`;
+  const gameDetails = event => `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Game</dt><dd>${esc(modeLabel(event.game.mode, event.game.target))} · ${number(event.game.deals)} deals</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won the game' : event.game.left ? 'You left the game' : 'Game played'}</dd><dt>Play points</dt><dd>${passbookAmount(event.amount, number)}</dd><dt>Human opponents</dt><dd>${number(event.opponents)}</dd><dt>Winner</dt><dd>${esc(event.game.winner || 'No winner')}</dd><dt>Your final total</dt><dd>${event.game.totalPenalty === null || event.game.totalPenalty === undefined ? 'Not recorded' : number(event.game.totalPenalty)}</dd>${event.game.eliminated ? `<dt>Out in deal</dt><dd>${number(event.game.eliminated)}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl><p>Pool and Deals move play points once, when the game ends: every player pays their final total to the winner.</p>`;
+  const eventDetails = event => event.game ? gameDetails(event) : event.type === 'signup' ? `<p>Your one-time welcome bonus. These points have no cash value.</p><dl class="profile-event-facts"><dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>` : `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Round</dt><dd>${number(event.round)}</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won' : 'Round played'}</dd><dt>Play points</dt><dd>${passbookAmount(event.amount, number)}</dd><dt>Human opponents</dt><dd>${event.opponents === undefined ? 'Not recorded' : number(event.opponents)}</dd>${event.match ? `<dt>Winner</dt><dd>${esc(event.match.winner)}</dd><dt>Your round penalty</dt><dd>${event.match.penalty === null ? 'Not recorded' : number(event.match.penalty)}</dd><dt>Your total penalty</dt><dd>${event.match.totalPenalty === null ? 'Not recorded' : number(event.match.totalPenalty)}</dd><dt>Finish</dt><dd>${event.match.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>${roundLink(event)}<p>${event.match ? 'Saved when the round finished. In Points rummy each loser pays their round penalty to the winner.' : 'Detailed penalties were not saved for this older round.'}</p>`;
   let day = null;
   const rows = events.map(event => {
     const { key, label } = passbookDay(event.time);
@@ -65,7 +67,7 @@ export function passbookMarkup(profile, offset, escapeHtml, formatNumber, filter
   return `<h3 id="points-history-title" class="visually-hidden">Points history &amp; round details</h3><nav class="profile-history-filters" aria-label="History filters">${filters.map(([value, label]) => `<button type="button" data-history-filter="${value}" aria-current="${filter === value ? 'page' : 'false'}">${label}</button>`).join('')}</nav>
     <div class="points-history" role="region" aria-labelledby="points-history-title">${events.length ? rows : '<p class="profile-history-empty">No activity in this category yet. Your completed rounds will appear here.</p>'}</div>
     <div class="history-pages"><button type="button" class="text-button" data-profile-page="newer" data-history="${Math.max(0, offset - 20)}" ${offset === 0 ? 'disabled' : ''}>← Newer</button><span>${events.length ? offset + 1 : 0}–${events.length ? Math.min(offset + events.length, profile.historyTotal) : 0} of ${number(profile.historyTotal)}</span><button type="button" class="text-button" data-profile-page="older" data-history="${offset + 20}" ${offset + 20 >= profile.historyTotal ? 'disabled' : ''}>Older →</button></div>
-    <p class="profile-explainer">Play points only go up: wins against registered players add points, other rounds show 0.</p>`;
+    <p class="profile-explainer">Wins add the points your opponents paid. A loss takes your round penalty (Pool and Deals: your final total), never more than you hold.</p>`;
 }
 
 /** The profile dialog shows My Account, or the Passbook when view is "history". */

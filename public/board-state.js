@@ -80,7 +80,13 @@ export function roundOutcome(state) {
   if(state.status!=='finished'||!state.result)return null;
   const own=state.result.scores.find(score=>score.id===state.me);
   const award=state.result.pointsAward;
-  return {won:state.result.winner===state.me,dropped:!!own?.dropped,penalty:own?.penalty??null,total:own?.total??null,reward:award?.eligible&&award.winner===state.me?award.amount:0};
+  return {won:state.result.winner===state.me,dropped:!!own?.dropped,penalty:own?.penalty??null,total:own?.total??null,reward:pointsDelta(award,state.me)};
+}
+/** Your signed play-points change from a settled award: + for the winner, − for a loser who paid. Older awards paid only the winner. */
+export function pointsDelta(award, me) {
+  if (!award?.eligible || award.deferred) return 0;
+  if (award.deltas && typeof award.deltas === 'object' && !Array.isArray(award.deltas)) return Number(award.deltas[me]) || 0;
+  return award.winner === me ? Number(award.amount) || 0 : 0;
 }
 /** Drop confirmation sentence. In pool, a drop that reaches the limit puts you out of the game. */
 export function dropConsequence(state) {

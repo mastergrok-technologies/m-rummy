@@ -82,7 +82,7 @@ return [
     'data_dir' => dirname(__DIR__) . '/data',
     'create_room_key' => '',
     'max_rooms' => 100,
-    'win_points_per_opponent' => 100,
+    'point_value' => 1,
 ];
 ```
 
