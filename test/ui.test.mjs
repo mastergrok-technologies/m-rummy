@@ -257,7 +257,7 @@ test('create and leave affect only one table, and the cap disables Add table', a
   await page.waitForURL('**/?room=CCCCCC123456');
   assert.equal(rooms.size, 3); assert.equal(await page.locator('[data-add-table]').isDisabled(), true);
   await page.locator('[data-action="leave"]').click(); await page.locator('#confirm-yes').click();
-  await page.getByRole('heading', { name: 'Choose your table' }).waitFor();
+  await page.getByRole('heading', { name: 'Joined tables' }).waitFor();
   assert.equal(rooms.size, 2); assert.equal(await page.locator('[data-add-table]').isDisabled(), false);
   await page.locator(`[data-switch-table="${room.code}"]`).click(); await page.waitForURL(`**/?room=${room.code}`);
   assert.equal(await page.locator('.hand-scroll [data-card]').count(), 13);
@@ -278,7 +278,7 @@ test('joining reports password failures in place and retains existing tables', a
 test('expiration removes selected table without silently switching or replaying actions', async t => {
   const { page, room, rooms, requests, errors } = await fixture(t, undefined, true);
   rooms.delete(room.code); await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.getByRole('heading', { name: 'Choose your table' }).waitFor();
+  await page.getByRole('heading', { name: 'Joined tables' }).waitFor();
   assert.equal(await page.locator('.hand-scroll [data-card]').count(), 0);
   await page.locator('[data-switch-table="BBBBBB123456"]').click(); await page.waitForURL('**/?room=BBBBBB123456');
   assert.equal(requests.length, 0); assert.deepEqual(errors, []);

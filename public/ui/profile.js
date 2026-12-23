@@ -46,7 +46,7 @@ export function passbookAmount(amount, number) {
 /** Passbook (Figma "Passbook – Default"): filter tabs, date headers and expandable entries. */
 export function passbookMarkup(profile, offset, escapeHtml, formatNumber, filter = profile.historyFilter || 'all') {
   const esc = escapeHtml, number = formatNumber;
-  const filters = [['all', 'All activity'], ['win', 'Wins'], ['loss', 'Other rounds'], ['signup', 'Welcome bonus']];
+  const filters = [['all', 'All'], ['win', 'Wins'], ['loss', 'Rounds'], ['signup', 'Bonus']];
   const events = profile.history || [];
   const eventDetails = event => event.type === 'signup' ? `<p>Your one-time welcome bonus. These points have no cash value.</p><dl class="profile-event-facts"><dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>` : `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Round</dt><dd>${number(event.round)}</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won' : 'Round played'}</dd><dt>Human opponents</dt><dd>${event.opponents === undefined ? 'Not recorded' : number(event.opponents)}</dd>${event.match ? `<dt>Winner</dt><dd>${esc(event.match.winner)}</dd><dt>Your round penalty</dt><dd>${event.match.penalty === null ? 'Not recorded' : number(event.match.penalty)}</dd><dt>Your total penalty</dt><dd>${event.match.totalPenalty === null ? 'Not recorded' : number(event.match.totalPenalty)}</dd><dt>Finish</dt><dd>${event.match.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl><p>${event.match ? 'Saved when the round finished. Penalties are separate from profile play points.' : 'Detailed penalties were not saved for this older round.'}</p>`;
   let day = null;
