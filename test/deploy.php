@@ -77,9 +77,37 @@ test('Active rounds and corrupt data prevent deployment, preserving live balance
     $f = fixture(); $path = $f[0] . '/data/state.json'; $before = file_get_contents($f[0] . '/public_html/index.html');
     file_put_contents($path, json_encode(['sessions' => [], 'rooms' => [['status' => 'playing', 'updatedAt' => (int)(microtime(true) * 1000)]]]));
     $state = file_get_contents($path); rejects(fn() => run_install($f), 'round is still'); same(file_get_contents($path), $state);
+    try { run_install($f); throw new RuntimeException('Expected a live-round rejection.'); } catch (DeployBusy) { /* Retryable: the script waits. */ }
+    same(file_get_contents($f[0] . '/public_html/index.html'), $before);
     file_put_contents($path, '{broken');
     try { run_install($f); throw new RuntimeException('Expected corrupt-state rejection.'); } catch (JsonException) { /* Expected. */ }
     same(file_get_contents($path), '{broken'); same(file_get_contents($f[0] . '/public_html/index.html'), $before);
+});
+test('Only rounds active in the last five minutes block a deploy; idle rounds carry on under the new code', function() {
+    $now = 10_000_000_000;
+    $room = fn(string $status, int $agoMs) => ['status' => $status, 'updatedAt' => $now - $agoMs];
+    same(deploy_live_rounds(['rooms' => [$room('playing', 0), $room('playing', DEPLOY_LIVE_ROUND_MS - 1)]], $now), 2);
+    same(deploy_live_rounds(['rooms' => [$room('playing', DEPLOY_LIVE_ROUND_MS), $room('lobby', 0), $room('finished', 0), ['status' => 'playing']]], $now), 0);
+    $f = fixture(); $path = $f[0] . '/data/state.json';
+    $idle = (int)(microtime(true) * 1000) - DEPLOY_LIVE_ROUND_MS - 60000;
+    file_put_contents($path, json_encode(['sessions' => [], 'rooms' => ['ABC' => ['status' => 'playing', 'updatedAt' => $idle]], 'users' => ['p0' => ['points' => 42424]]]));
+    $state = file_get_contents($path);
+    run_install($f);
+    same(file_get_contents($path), $state);
+    same(file_get_contents($f[0] . '/public_html/app.js'), file_get_contents($f[1] . '/public/app.js'));
+});
+test('The installer exits with the retry code only for a live round', function() {
+    $f = fixture(); $path = $f[0] . '/data/state.json';
+    file_put_contents($path, json_encode(['sessions' => [], 'rooms' => [['status' => 'playing', 'updatedAt' => (int)(microtime(true) * 1000)]]]));
+    $run = function(array $f): int {
+        $cmd = [PHP_BINARY, __DIR__ . '/../tools/install-release.php', $f[0], $f[1], 'https://rummy.example.com', $f[2]];
+        $p = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
+        return proc_close($p);
+    };
+    same($run($f), DEPLOY_BUSY_EXIT);
+    file_put_contents($path, '{broken');
+    same($run($f), 1);
 });
 test('Unrelated sites, protected paths, and symlink destinations are rejected', function() {
     $f = fixture(); file_put_contents($f[0] . '/public_html/index.php', '<?php /* another app */');

@@ -38,7 +38,8 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       vars.HOSTINGER_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Up to 30 minutes waiting for live rounds to finish, plus the install itself.
+    timeout-minutes: 45
     environment: hostinger-production
     concurrency:
       group: hostinger-production
@@ -51,6 +52,7 @@ jobs:
       HOSTINGER_PUBLIC_PATH: ${{ vars.HOSTINGER_PUBLIC_PATH }}
       HOSTINGER_APP_URL: ${{ vars.HOSTINGER_APP_URL }}
       HOSTINGER_PHP_BINARY: ${{ vars.HOSTINGER_PHP_BINARY || 'php' }}
+      HOSTINGER_DEPLOY_WAIT_MINUTES: ${{ vars.HOSTINGER_DEPLOY_WAIT_MINUTES || '30' }}
     steps:
       - uses: actions/checkout@v4
         with:
