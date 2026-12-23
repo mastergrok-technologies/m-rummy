@@ -25,6 +25,7 @@ import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation
 import { createSound, canVibrate, vibrate } from './sound.js';
 import { modePickerMarkup, modeFromKey, normalizeMode, modeBadgeMarkup } from './ui/game-modes.js';
 import { leaderboardMarkup } from './ui/leaderboard.js';
+import { roundHistoryMarkup } from './ui/round-history.js';
 const app = document.querySelector('#app');
 const suits = { S: '♠', H: '♥', D: '♦', C: '♣', J: '✦' };
 const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
@@ -1468,6 +1469,8 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
     return;
   }
   if (target.hasAttribute('data-avatar-sheet')) return openAvatarSheet();
+  if (target.hasAttribute('data-open-rounds')) return openRounds();
+  if (target.dataset.openRound) return openRounds(0, target.dataset.openRound);
   if (target.dataset.history !== undefined) return loadProfile(Number(target.dataset.history));
   if (target.id === 'sign-out') signOut(target);
 });
@@ -1559,6 +1562,7 @@ menuDialog.addEventListener('click', event => {
   if (item === 'account') openProfile('account');
   else if (item === 'history') openProfile('history');
   else if (item === 'leaderboard') openLeaderboard('week');
+  else if (item === 'rounds') openRounds();
   else if (item === 'learn') openLearn();
   else if (item === 'rules') document.querySelector('#rules-dialog').showModal();
   else if (item === 'feedback') showAccountPage('feedback');
@@ -1590,6 +1594,50 @@ document.querySelector('#leaderboard-dialog').addEventListener('click', event =>
   else if (button.hasAttribute('data-leaderboard-retry')) openLeaderboard(leaderboardView.period);
 });
 document.querySelector('#leaderboard-dialog').addEventListener('close', () => { leaderboardEpoch++; document.querySelector('[data-home-menu]')?.focus(); });
+/**
+ * My rounds page: a list of saved rounds, and one round's hands. One request per
+ * page or round; replies to an older request are ignored.
+ */
+let roundsView = { page: 'list', status: 'loading', list: null, detail: null, error: '', offset: 0, id: '' }, roundsEpoch = 0;
+function renderRounds() {
+  const content = document.querySelector('#rounds-content');
+  const focused = document.activeElement, focusPage = content.contains(focused) ? focused.dataset.roundsPage : undefined;
+  content.innerHTML = roundHistoryMarkup(roundsView, esc, number);
+  if (roundsView.status !== 'ready') return;
+  if (roundsView.page === 'detail') content.querySelector('#round-detail-title')?.focus();
+  else if (focusPage !== undefined) (content.querySelector(`[data-rounds-page="${CSS.escape(focusPage)}"]:not([disabled])`) || document.querySelector('#rounds-title')).focus();
+  else if (roundsView.id) content.querySelector(`[data-round-id="${CSS.escape(roundsView.id)}"]`)?.focus();
+}
+/** Opens the list at offset, or one round when id is given. */
+async function openRounds(offset = roundsView.offset, id = '') {
+  if (!account) return;
+  const dialog = document.querySelector('#rounds-dialog'), epoch = ++roundsEpoch;
+  const page = id ? 'detail' : 'list';
+  roundsView = { ...roundsView, page, status: 'loading', error: '', offset: page === 'list' ? offset : roundsView.offset, id: id || roundsView.id, detail: page === 'list' ? null : roundsView.detail };
+  renderRounds();
+  if (!dialog.open) { dialog.showModal(); document.querySelector('#rounds-title').focus(); }
+  try {
+    const data = await request(id ? `/api/rounds?id=${encodeURIComponent(id)}` : `/api/rounds?offset=${offset}`);
+    if (epoch !== roundsEpoch) return;
+    roundsView = id ? { ...roundsView, status: 'ready', detail: data } : { ...roundsView, status: 'ready', list: data, offset };
+  } catch (e) {
+    if (epoch !== roundsEpoch) return;
+    roundsView = { ...roundsView, status: 'error', error: e.message };
+  }
+  renderRounds();
+}
+document.querySelector('#rounds-dialog').addEventListener('click', event => {
+  const button = event.target.closest('button'); if (!button || button.disabled) return;
+  if (button.dataset.roundId) openRounds(roundsView.offset, button.dataset.roundId);
+  else if (button.dataset.roundsPage !== undefined) openRounds(Number(button.dataset.roundsPage) || 0);
+  else if (button.hasAttribute('data-rounds-back')) openRounds(roundsView.offset);
+  else if (button.hasAttribute('data-rounds-retry')) openRounds(roundsView.offset, roundsView.page === 'detail' ? roundsView.id : '');
+});
+document.querySelector('#rounds-dialog').addEventListener('close', () => {
+  roundsEpoch++;
+  roundsView = { page: 'list', status: 'loading', list: null, detail: null, error: '', offset: 0, id: '' };
+  if (!document.querySelector('#profile-dialog').open) document.querySelector('[data-home-menu]')?.focus();
+});
 function lastFeedbackId() {
   try { return sessionStorage.getItem(feedbackKey()) || ''; } catch { return ''; }
 }

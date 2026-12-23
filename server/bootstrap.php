@@ -172,6 +172,15 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(is_string($filter), 'Choose a valid history filter.');
         return rummy_profile($store, $id, $offset, $filter);
     }
+    if ($route === 'rounds') {
+        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see your rounds.', 401);
+        if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
+        rummy_limit($store, "rounds:$id", 60);
+        if (isset($_GET['id'])) return rummy_round_detail($store, $id, $_GET['id']);
+        $offset = filter_var($_GET['offset'] ?? 0, FILTER_VALIDATE_INT);
+        rummy_require($offset !== false && $offset >= 0 && $offset <= 1000, 'Invalid history page.');
+        return rummy_round_list($store, $id, $offset);
+    }
     if ($route === 'leaderboard') {
         if (empty($session['accountId'])) throw new RummyApiError('Sign in to see the leaderboard.', 401);
         if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
@@ -284,7 +293,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
         if ($method === 'POST') {

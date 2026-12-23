@@ -1175,7 +1175,7 @@ test('the side menu opens from the hamburger, traps focus, closes on Esc and bac
   await page.locator('#menu-dialog[open]').waitFor();
   assert.equal(await burger.getAttribute('aria-expanded'), 'true');
   assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
-  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Wallet|Responsible/i);
   for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
   // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.
@@ -3407,6 +3407,87 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
     assert.deepEqual(errors, []);
   });
 }
+
+// ---------- My rounds: saved rounds and one round's hands (server/round-log.php) ----------
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  test(`my rounds list, paging and one round's hands at ${width}x${height}`, async t => {
+    const { page, errors } = await accountFixture(t, { width, height });
+    const id = i => i.toString(16).padStart(32, '0');
+    const card = (suit, rank, i) => ({ id: `${suit}${rank}-${i}`, suit, rank });
+    const winnerHand = ['S1', 'S2', 'S3', 'H4', 'H5', 'H6', 'D7', 'C7', 'H7', 'S9', 'S10', 'S11', 'S12'].map((c, i) => card(c[0], Number(c.slice(1)), i));
+    const rounds = Array.from({ length: 23 }, (_, i) => ({ id: id(i + 1), time: Date.now() - i * 60000, room: 'ABCDEF123456', round: 23 - i, mode: i % 5 === 1 ? 'pool' : 'points', target: i % 5 === 1 ? 101 : 0, deal: i % 5 === 1 ? 2 : 0,
+      winnerName: i % 3 === 0 ? 'Me' : 'Priya Sharma', reason: 'declaration', won: i % 3 === 0, players: 3, practice: i % 4 === 3, penalty: i % 3 === 0 ? 0 : 30 + i, total: 40 + i, dropped: i % 7 === 2, earned: i % 3 === 0 && i % 4 !== 3 ? 200 : 0, gameOver: false, gameWinnerName: '', wonGame: false }));
+    const detail = { ...rounds[1], indicator: { id: 'ind', suit: 'C', rank: 5 }, groups: [{ type: 'pure', ids: winnerHand.slice(0, 3).map(c => c.id) }, { type: 'set', ids: winnerHand.slice(6, 9).map(c => c.id) }],
+      scores: [{ name: 'Me', you: true, winner: false, bot: false, penalty: 31, total: 41, dropped: false, hand: ['H1', 'H3', 'D9', 'D11', 'C2', 'C4', 'C6', 'S5', 'S7', 'H8', 'H10', 'D13', 'C12'].map((c, i) => card(c[0], Number(c.slice(1)), i)) },
+        { name: 'Priya Sharma', you: false, winner: true, bot: false, penalty: 0, total: 10, dropped: false, hand: winnerHand },
+        { name: 'Bot 1', you: false, winner: false, bot: true, penalty: 20, total: 20, dropped: true, hand: [card('S', 4, 0), card('D', 6, 1)] }] };
+    const asked = [];
+    await page.route('http://rummy.test/api/rounds*', async route => {
+      const params = new URL(route.request().url()).searchParams; asked.push(params.toString());
+      await new Promise(r => setTimeout(r, 100));
+      if (params.get('id')) return params.get('id') === detail.id ? route.fulfill({ json: detail }) : route.fulfill({ status: 400, json: { error: 'That round is no longer in your history.' } });
+      const offset = Number(params.get('offset') || 0);
+      return route.fulfill({ json: { rounds: rounds.slice(offset, offset + 20), total: rounds.length, offset } });
+    });
+    await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+    await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="rounds"]').click();
+    await page.locator('#rounds-dialog[open] .round-row').first().waitFor();
+    assert.equal(await page.locator('.round-row').count(), 20);
+    assert.match(await page.locator('#rounds-content .history-pages').innerText(), /1–20 of 23/);
+    assert.match(await page.locator('.round-row').nth(1).innerText(), /Pool 101 · Deal 2[^]*Priya Sharma won/);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'my-rounds-list');
+    await page.locator('[data-rounds-page="20"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.round-row').length === 3);
+    assert.match(await page.locator('#rounds-content .history-pages').innerText(), /21–23 of 23/);
+    await page.locator('[data-rounds-page="0"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.round-row').length === 20);
+    await page.locator(`[data-round-id="${detail.id}"]`).click();
+    await page.locator('.round-detail').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'round-detail-title');
+    assert.deepEqual(await page.locator('.round-detail .game-player-name strong').allInnerTexts(), ['Priya Sharma', 'Bot 1', 'Me']);
+    assert.equal(await page.locator('.round-detail .game-player[aria-current="true"]').count(), 1);
+    assert.equal(await page.locator('.round-detail .game-player.winner .game-group').count(), 3);
+    assert.match(await page.locator('.round-detail .game-player.winner .game-group').first().getAttribute('aria-label'), /^Pure sequence: A of spades/);
+    assert.equal(await page.locator('.round-detail .game-player-dropped').count(), 1);
+    assert.equal(await noOverflow(page), true);
+    await modeShot(page, `my-rounds-detail-${width}`);
+    await page.locator('[data-rounds-back]').click();
+    await page.locator(`[data-round-id="${detail.id}"]`).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.roundId), detail.id);
+    await page.locator(`[data-round-id="${id(3)}"]`).click();
+    await page.locator('.round-history-state[role="alert"]').waitFor();
+    assert.match(await page.locator('.round-history-state').innerText(), /no longer in your history/);
+    await page.locator('#round-history-body [data-rounds-back]').click(); await page.locator('.round-row').first().waitFor();
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('#rounds-dialog').evaluate(d => d.open), false);
+    assert.deepEqual(asked, ['offset=0', 'offset=20', 'offset=0', `id=${detail.id}`, 'offset=0', `id=${id(3)}`, 'offset=0']);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('my rounds opens from My Account and from a points-history round', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  const rid = 'e'.repeat(32), asked = [];
+  await page.route('http://rummy.test/api/rounds*', route => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: new URL(route.request().url()).searchParams.get('id')
+    ? { id: rid, time: Date.now(), room: 'ABCDEF123456', round: 21, mode: 'points', target: 0, deal: 0, winnerName: 'Me', reason: 'last-player', won: true, players: 2, practice: false, penalty: 0, total: 20, dropped: false, earned: 100, gameOver: false, gameWinnerName: '', wonGame: false, indicator: null, groups: [], scores: [{ name: 'Me', you: true, winner: true, bot: false, penalty: 0, total: 20, dropped: false, hand: [] }, { name: 'Friend', you: false, winner: false, bot: false, penalty: 80, total: 90, dropped: false, hand: [] }] }
+    : { rounds: [], total: 0, offset: 0 } }); });
+  await page.route('http://rummy.test/api/profile*', async route => {
+    return route.fulfill({ json: { id: 'me', avatar: null, name: 'Me', username: 'me', points: 12100, wins: 21, roundsPlayed: 21, historyFilter: 'all', historyTotal: 1, historyAllTotal: 1, historyOffset: 0,
+      history: [{ id: `round:${rid}:me`, type: 'win', round: 21, room: 'ABCDEF123456', time: Date.now(), amount: 100, balance: 12100, opponents: 1, match: { winner: 'Me', penalty: 0, totalPenalty: 20, reason: 'last-player' } }] } });
+  });
+  await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+  await page.locator('.home-avatar').click(); await page.locator('#profile-content [data-open-rounds]').click();
+  await page.locator('#rounds-dialog[open] .round-history-state', { hasText: 'No rounds yet' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#profile-dialog').evaluate(d => d.open), true, 'Closing My rounds returns to My Account.');
+  await page.locator('#profile-content [data-profile-view="history"]').click(); await page.locator('.profile-event summary').first().click();
+  await page.locator(`[data-open-round="${rid}"]`).click();
+  await page.locator('.round-detail').waitFor();
+  assert.match(await page.locator('#round-detail-title').innerText(), /You won/);
+  assert.match(await page.locator('.round-detail-facts').innerText(), /\+100 play points/);
+  assert.deepEqual(asked, ['?offset=0', `?id=${rid}`]);
+  assert.deepEqual(errors, []);
+});
 
 // ---------- Drag to arrange and discard, sound and vibration ----------
 const dragShots = process.env.DRAG_SCREENSHOT_DIR;

@@ -669,7 +669,7 @@ test('side menu lists only real features, escapes identity and wires sign out', 
   const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
   assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
   assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
-  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.match(html, /data-menu="leaderboard"><svg[^]*?<span>Leaderboard<\/span>/);
   assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
   assert.doesNotMatch(html, /₹|Refer|Premium|Wallet|KYC|Responsible/i);
@@ -949,4 +949,77 @@ test('gameplay renders ungrouped cards in the stored manual order', () => {
   const html = gameplayMarkup(state, [{ ids: ['b'] }], new Set(), '', '', { esc, number: String, card, seatAvatar: () => '', turnText: () => '', ranks: {}, looseOrder: ['d', 'a'] });
   const loose = html.slice(html.indexOf('data-group="loose"'));
   assert.deepEqual([...loose.matchAll(/data-card="(\w)"/g)].map(m => m[1]).slice(0, 3), ['d', 'a', 'c']);
+});
+
+// ---------- My rounds (round history) ----------
+import { roundHistoryMarkup, roundDetailMarkup, roundTitle, roundOutcomeText } from '../public/ui/round-history.js';
+import { eventRoundId } from '../public/ui/profile.js';
+const roundNumber = n => Number(n).toLocaleString('en-IN');
+const savedRound = (extra = {}) => ({ id: 'a'.repeat(32), time: Date.UTC(2026, 11, 20, 10), room: 'ABCDEF123456', round: 4, mode: 'points', target: 0, deal: 0,
+  winnerName: 'Priya <b>', reason: 'declaration', won: false, players: 3, practice: false, penalty: 34, total: 52, dropped: false, earned: 0,
+  gameOver: false, gameWinnerName: '', wonGame: false, ...extra });
+
+test('round titles name the points round or the game deal', () => {
+  assert.equal(roundTitle(savedRound(), roundNumber), 'Round 4');
+  assert.equal(roundTitle(savedRound({ mode: 'pool', target: 101, deal: 3 }), roundNumber), 'Pool 101 · Deal 3');
+  assert.equal(roundTitle(savedRound({ mode: 'deals', target: 2, deal: 1 }), roundNumber), 'Deals · 2 · Deal 1');
+  assert.equal(roundOutcomeText(savedRound(), roundNumber), '34 penalty');
+  assert.equal(roundOutcomeText(savedRound({ won: true, penalty: 0 }), roundNumber), 'You won');
+  assert.equal(roundOutcomeText(savedRound({ dropped: true, penalty: 20 }), roundNumber), 'Dropped · 20 penalty');
+  assert.equal(roundOutcomeText(savedRound({ won: true, wonGame: true }), roundNumber), 'You won the game');
+});
+
+test('the round list escapes names, tags practice and pages by 20', () => {
+  const rounds = [savedRound(), savedRound({ id: 'b'.repeat(32), won: true, earned: 200, penalty: 0 }), savedRound({ id: 'c'.repeat(32), practice: true })];
+  const html = roundHistoryMarkup({ page: 'list', status: 'ready', list: { rounds, total: 45, offset: 20 } }, esc, roundNumber);
+  assert.equal((html.match(/data-round-id=/g) || []).length, 3);
+  assert.match(html, /Priya &lt;b> won/);
+  assert.doesNotMatch(html, /<b>/);
+  assert.match(html, /\+200/);
+  assert.match(html, /round-row-tag">Practice/);
+  assert.match(html, /data-rounds-page="0" >← Newer/);
+  assert.match(html, /21–23 of 45/);
+  assert.match(html, /data-rounds-page="40" >Older/);
+  const last = roundHistoryMarkup({ page: 'list', status: 'ready', list: { rounds, total: 23, offset: 20 } }, esc, roundNumber);
+  assert.match(last, /data-rounds-page="40" disabled>Older/);
+  assert.match(roundHistoryMarkup({ page: 'list', status: 'ready', list: { rounds: [], total: 0, offset: 0 } }, esc, roundNumber), /No rounds yet/);
+  assert.match(roundHistoryMarkup({ page: 'list', status: 'loading' }, esc, roundNumber), /aria-busy="true"/);
+  const failed = roundHistoryMarkup({ page: 'detail', status: 'error', error: 'Gone <now>' }, esc, roundNumber);
+  assert.match(failed, /role="alert"[^]*Gone &lt;now>[^]*data-rounds-retry[^]*data-rounds-back/);
+});
+
+test('a saved round shows every hand, the winner as declared and you marked', () => {
+  const hand = spec => spec.split(' ').map((c, i) => ({ id: `${c}-${i}`, suit: c[0], rank: Number(c.slice(1)) }));
+  const winnerHand = hand('S1 S2 S3 H4 H5 H6 D7 C7 H7 S9 S10 S11 S12');
+  const round = savedRound({ indicator: { id: 'x', suit: 'C', rank: 5 },
+    groups: [{ type: 'pure', ids: winnerHand.slice(0, 3).map(c => c.id) }, { type: 'set', ids: winnerHand.slice(6, 9).map(c => c.id) }],
+    scores: [
+      { name: 'Me', you: true, winner: false, bot: false, penalty: 34, total: 52, dropped: false, hand: hand('H1 H3 D9 D11 C2 C4 C6 S5 S7 H8 H10 D13 C12') },
+      { name: 'Priya <b>', you: false, winner: true, bot: false, penalty: 0, total: 10, dropped: false, hand: winnerHand },
+      { name: 'Bot 1', you: false, winner: false, bot: true, penalty: 20, total: 20, dropped: true, hand: hand('S4 S6 S8') },
+    ] });
+  const html = roundDetailMarkup(round, esc, roundNumber);
+  const names = [...html.matchAll(/<strong>([^<]*(?:&lt;b>)?)<\/strong>/g)].map(m => m[1]);
+  assert.deepEqual(names.slice(-3), ['Priya &lt;b>', 'Bot 1', 'Me'], 'Winner first, then by penalty.');
+  assert.match(html, /aria-label="Pure sequence: A of spades, 2 of spades, 3 of spades"/);
+  assert.match(html, /aria-label="Set: 7 of diamonds, 7 of clubs, 7 of hearts"/);
+  assert.equal((html.match(/aria-current="true"/g) || []).length, 1);
+  assert.match(html, /<small>Bot<\/small>/);
+  assert.match(html, /game-player-dropped">Dropped/);
+  assert.match(html, /Priya &lt;b> won/);
+  assert.match(html, /Joker<\/span><span class="mini-card"><b>5/);
+  assert.match(html, /No change/);
+  assert.match(roundDetailMarkup(savedRound({ scores: [], earned: 300, won: true }), esc, roundNumber), /\+300 play points/);
+  assert.match(roundDetailMarkup(savedRound({ scores: [], practice: true }), esc, roundNumber), /Practice · no play points/);
+  assert.match(roundDetailMarkup(savedRound({ scores: [], mode: 'pool', target: 101, deal: 4, gameOver: true, gameWinnerName: 'Rahul' }), esc, roundNumber), /ended the game\. Rahul won it/);
+});
+
+test('points-history rounds link to their saved hands', () => {
+  assert.equal(eventRoundId({ id: `round:${'f'.repeat(32)}:me` }), 'f'.repeat(32));
+  assert.equal(eventRoundId({ id: 'game:abc:me' }), null);
+  assert.equal(eventRoundId({ id: 'signup:me' }), null);
+  const profile = { name: 'Me', username: 'me', avatar: null, points: 10100, wins: 1, roundsPlayed: 1, historyFilter: 'all', historyTotal: 1,
+    history: [{ id: `round:${'f'.repeat(32)}:me`, type: 'win', round: 2, room: 'ABCDEF123456', time: Date.now(), amount: 100, balance: 10100, opponents: 1, match: { winner: 'Me', penalty: 0, totalPenalty: 0, reason: 'declaration' } }] };
+  assert.match(profileMarkup(profile, 0, esc, roundNumber, 'all', 'history'), new RegExp(`data-open-round="${'f'.repeat(32)}"`));
+  assert.match(profileMarkup(profile, 0, esc, roundNumber, 'all', 'account'), /data-open-rounds>/);
 });
