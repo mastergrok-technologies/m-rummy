@@ -1053,7 +1053,7 @@ test('home navigation preserves private card selection and local groups when rej
   assert.equal(await page.locator('.home-table').count(), 2);
   assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'page');
   await page.locator('[data-home-tab="points"]').click();
-  await page.locator('.home-intro').waitFor();
+  await page.locator('.home-stats').waitFor();
   await waitingScreenshot(page, 'home-points-mobile');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator(`[data-switch-table="${room.code}"]`).click();
@@ -1065,7 +1065,7 @@ test('home navigation preserves private card selection and local groups when rej
 for (const viewport of [{ width: 360, height: 800 }, { width: 768, height: 1024 }, { width: 1920, height: 1080 }]) {
   test(`empty lobby supports tabs, locally bundled artwork and create/join at ${viewport.width}px`, async t => {
     const { page, rooms, errors } = await fixture(t, viewport, false, {}, { empty: true });
-    await page.getByText('No tables joined yet', { exact: true }).waitFor();
+    await page.getByText('No joined tables', { exact: true }).waitFor();
     await waitingScreenshot(page, `home-points-empty-${viewport.width}`);
     await page.locator('[data-home-tab="joined"]').click();
     assert.equal(await page.locator('.home-table').count(), 0);
@@ -1093,6 +1093,84 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 768, height: 1024 
     assert.deepEqual(errors, []);
   });
 }
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+  test(`Figma home cards, bottom tabs and dock fit ${viewport.width}px with 44px targets`, async t => {
+    const { page, room, rooms, errors } = await fixture(t, viewport, true);
+    rooms.get('BBBBBB123456').turn = 'other';
+    await page.locator('[data-home]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.home-table').length === 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // Cards: your-turn table first, seats filled out of six, Play for a round in progress.
+    const first = page.locator('.home-table').first();
+    assert.match(await first.getAttribute('class'), /home-table-urgent/);
+    assert.equal(await first.locator('h3').innerText(), 'Table 1');
+    assert.equal(await first.locator('.home-seats i').count(), 6);
+    assert.equal(await first.locator('.home-seats i.occupied').count(), 2);
+    assert.equal(await first.locator(`[data-switch-table="${room.code}"]`).innerText(), 'Play');
+    await page.waitForFunction(code => /Your turn · \d+s/.test(document.querySelector(`[data-table-clock="${code}"]`)?.textContent), room.code);
+    // The tab bar is pinned to the bottom edge, with Create/Join right above it.
+    const tabs = await page.locator('.home-tabs').boundingBox(), actions = await page.locator('.home-actions').boundingBox();
+    assert.ok(Math.abs(tabs.y + tabs.height - viewport.height) <= 1, `tab bar at the bottom: ${JSON.stringify(tabs)}`);
+    assert.ok(actions.y + actions.height <= tabs.y + 1, 'actions sit above the tabs');
+    for (const selector of ['[data-home-tab="points"]', '[data-home-tab="joined"]', '[data-home-entry="create"]', '[data-home-entry="join"]', '.home-balance', '.home-avatar', '[data-home-rules]', `[data-switch-table="${room.code}"]`, '[data-home-filter="all"]', '[data-home-filter="your-turn"]', '[data-attention-table]']) {
+      const box = await page.locator(selector).first().boundingBox();
+      assert.ok(box && box.width >= 44 && box.height >= 44, `${selector} is at least 44px: ${JSON.stringify(box)}`);
+    }
+    // Scrolled to the end, the dock never covers the last card.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const last = await page.locator('.home-table').last().boundingBox(), dock = await page.locator('.home-dock').boundingBox();
+    assert.ok(last.y + last.height <= dock.y, `last card clear of the dock: ${JSON.stringify({ last, dock })}`);
+    // Tabs switch in place.
+    await page.locator('[data-home-tab="points"]').click();
+    await page.locator('.home-stats').waitFor();
+    assert.equal(await page.locator('[data-home-tab="points"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'false');
+    assert.equal(await page.locator('.home-filters').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator('[data-home-tab="joined"]').click();
+    await page.locator('.home-filters').waitFor();
+    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('.home-stats').count(), 0);
+    assert.doesNotMatch(await page.locator('.home-page').innerText(), /₹/);
+    await waitingScreenshot(page, `home-figma-joined-${viewport.width}`);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('the empty joined tab shows the clock state and hides filters until a table exists', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true });
+  await page.locator('[data-home-tab="joined"]').click();
+  await page.locator('.home-empty-none svg').waitFor();
+  assert.equal(await page.locator('.home-empty-none strong').innerText(), 'No joined tables');
+  assert.equal(await page.locator('.home-filters').isVisible(), false);
+  assert.equal(await page.locator('#home-turn-attention').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+});
+
+test('home dock opens the create and join flows, the i opens the rules and the avatar the profile', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click();
+  await page.locator('.home-dock').waitFor();
+  await page.locator('[data-home-entry="create"]').click();
+  await page.locator('#tables-dialog[open]').waitFor();
+  assert.equal(await page.locator('#table-setup-summary').isVisible(), true);
+  assert.equal(await page.locator('#new-table-code-row').isVisible(), false);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-home-entry="join"]').click();
+  await page.locator('#tables-dialog[open]').waitFor();
+  assert.equal(await page.locator('#new-table-code-row').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'new-table-code');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-home-rules]').click();
+  await page.locator('#rules-dialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.home-avatar').click();
+  await page.locator('.profile-identity').waitFor();
+  assert.match(await page.locator('.home-balance').innerText(), /12,100/);
+  assert.deepEqual(errors, []);
+});
 
 test('invite links prefill the shared join form from an empty lobby', async t => {
   const { page } = await fixture(t, undefined, false, {}, { empty: true, invite: 'DDDDDD123456' });

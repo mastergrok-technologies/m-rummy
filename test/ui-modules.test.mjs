@@ -218,7 +218,7 @@ test('home renders private tables, escapes identity and exposes the membership l
 test('home covers waiting, watching, completed and empty memberships', async () => {
   const { homeMarkup, homeTablesMarkup } = await import('../public/ui/home.js');
   const empty = homeMarkup({ name: 'Me', points: 10000 }, [], 3, 'points', esc, String);
-  assert.match(empty, /No tables joined yet/);
+  assert.match(empty, /No joined tables/);
   assert.match(empty, /data-home-entry="create" >/);
   assert.match(empty, /data-home-tab="points" aria-current="page"/);
   const html = homeTablesMarkup([{code: 'A', status: 'lobby', playerCount: 2}, {code: 'B', status: 'playing', dropped: true, playerCount: 6}, {code: 'C', status: 'finished', playerCount: 3}], esc);
@@ -318,7 +318,7 @@ test('round results explain credited, practice and bot-won play points plainly',
 
 test('balance figures carry patch hooks on home, profile and table header',async()=>{
   const {homeMarkup}=await import('../public/ui/home.js');
-  assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small>play points/);
+  assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small class="visually-hidden">play points/);
   const profile=profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,history:[],historyTotal:0},0,esc,String);
   for(const [figure,value] of [['points','10100'],['wins','1'],['roundsPlayed','2'],['earned','100']]) assert.match(profile,new RegExp(`data-account-figure="${figure}">${value}<`));
   const state=gameplayState();state.account={points:10100};
@@ -576,4 +576,38 @@ test('offer role and seat voice state are deterministic', () => {
   assert.equal(seatVoiceState(new Set(['x']), new Set(), new Set(['x']), 'x'), 'talking');
   assert.equal(seatVoiceState(['x'], [], [], 'x'), 'in');
   assert.equal(seatVoiceState(['x'], [], [], 'y'), '');
+});
+
+test('home cards show seats, status, clock hook and a Play or Open action',async()=>{
+  const {homeTablesMarkup}=await import('../public/ui/home.js');
+  const html=homeTablesMarkup([{code:'<a"b>',status:'playing',yourTurn:true,playerCount:5},{code:'LOBBY',status:'lobby',playerCount:2},{code:'DROP',status:'playing',dropped:true,playerCount:9}],esc);
+  const cards=html.split('<article').slice(1);
+  assert.equal(cards.length,3);
+  assert.match(cards[0],/home-table-urgent/);assert.match(cards[0],/>Play<\/button>/);assert.match(cards[0],/5\/6/);
+  assert.equal((cards[0].match(/class="occupied"/g)||[]).length,5);
+  assert.match(cards[0],/data-table-clock="&lt;a&quot;b>"/);assert.match(cards[0],/data-switch-table="&lt;a&quot;b>"/);
+  assert.doesNotMatch(html,/<a"b>/);
+  assert.match(cards[1],/>Open<\/button>/);assert.match(cards[1],/Waiting for players/);assert.doesNotMatch(cards[1],/home-table-urgent/);
+  // Seat counts are clamped to the six-seat bar; a dropped player watches, so the card is not urgent.
+  assert.equal((cards[2].match(/class="occupied"/g)||[]).length,6);assert.match(cards[2],/Watching/);assert.match(cards[2],/>Open<\/button>/);
+  assert.match(cards[2],/aria-label="Open table 3, DROP"/);
+});
+
+test('home empty state, play record and top bar stay truthful and escaped',async()=>{
+  const {homeMarkup,homeTablesMarkup,homeAvatarMarkup}=await import('../public/ui/home.js');
+  const empty=homeTablesMarkup([],esc);
+  assert.match(empty,/home-empty-none/);assert.match(empty,/<svg[^>]*aria-hidden="true"/);assert.match(empty,/No joined tables/);
+  const html=homeMarkup({name:'<b>Ann</b>',points:10100,wins:3,roundsPlayed:11,avatar:2},[],3,'points',esc,String);
+  for(const [figure,value] of [['points','10100'],['wins','3'],['roundsPlayed','11']]) assert.match(html,new RegExp(`data-account-figure="${figure}">${value}<`));
+  assert.match(html,/Points have no cash value/);
+  assert.doesNotMatch(html,/₹|win big|prize|deposit|add money/i);
+  assert.doesNotMatch(html,/<b>Ann/);assert.match(html,/&lt;b>Ann/);
+  assert.match(html,/class="home-avatar" data-home-profile[^>]*><img src="\/assets\/figma\/avatar-2.svg"/);
+  assert.match(html,/data-home-rules aria-label="How to play"/);
+  assert.match(homeAvatarMarkup({name:'<x',avatar:'../evil'},esc),/^<span>&lt;<\/span>$/);
+  // The joined tab has no play-record strip or guide; both tabs keep one tab bar with the live count.
+  const joined=homeMarkup({name:'Me',points:1},[{code:'A',status:'lobby',playerCount:1}],3,'joined',esc,String);
+  assert.doesNotMatch(joined,/home-stats|home-guide/);
+  assert.match(joined,/data-home-tab="joined" aria-current="page">[^]*Joined <span>1<\/span>/);
+  assert.equal((joined.match(/data-home-tab=/g)||[]).length,2);
 });
