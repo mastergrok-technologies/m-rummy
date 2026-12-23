@@ -53,6 +53,28 @@ test('Inactive tables advance deadlines and settle once without changing another
     rummy_tables_view($s, 'a', $codes[0]); $points = $s['users']['a']['points'];
     rummy_tables_view($s, 'a', $codes[0]); same($s['users']['a']['points'], $points); same($points, 10100);
 });
+test('Home polls carry the current balance after a win settles on a table that is not open', function() {
+    $s = tables_store(); $code = tables_add($s, 'a');
+    rummy_join($s['rooms'][$code], 'b', 'Player b', ''); rummy_start($s['rooms'][$code], 'a', array_keys($s['users']));
+    $_GET = [];
+    $home = rummy_handle($s, tables_config(), 'tables', 'GET', []);
+    same($home['active'], null); same($home['account']['points'], 10000); same($home['account']['wins'], 0);
+    // The opponent drops on their own device; the winner is still on the home page.
+    rummy_drop($s['rooms'][$code], 'b');
+    $home = rummy_handle($s, tables_config(), 'tables', 'GET', []);
+    same($home['active'], null);
+    same($home['account']['id'], 'a'); same($home['account']['username'], 'user_a'); same($home['account']['name'], 'Player a');
+    same($home['account']['points'], 10100); same($home['account']['wins'], 1); same($home['account']['roundsPlayed'], 1);
+    // Cheap: balance and stats only, never the ledger or credentials.
+    foreach (['history', 'historyTotal', 'passwordHash', 'createdAt'] as $key) check(!array_key_exists($key, $home['account']), $key);
+    $loser = rummy_tables_view($s, 'b');
+    same($loser['account']['points'], 10000); same($loser['account']['wins'], 0); same($loser['account']['roundsPlayed'], 1);
+    // The room view's account is the same summary, so polling a table also stays cheap.
+    $room = rummy_room_view($s, $s['rooms'][$code], 'a');
+    same($room['account'], $home['account']);
+    // Sessions without an account get no balance.
+    same(rummy_tables_view($s, 'guest-session')['account'], null);
+});
 test('Commands, card identity and version checks remain scoped to their table', function() {
     $s = tables_store(); $a = tables_add($s, 'a'); $b = tables_add($s, 'a');
     foreach ([$a, $b] as $code) { rummy_join($s['rooms'][$code], 'b', 'Player b', ''); rummy_start($s['rooms'][$code], 'a', array_keys($s['users'])); }

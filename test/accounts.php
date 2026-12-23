@@ -97,4 +97,26 @@ test('Finished rounds retain only own penalty facts in the account ledger', func
     $before = $s['pointEvents']; rummy_settle($s, $r); same($s['pointEvents'], $before);
     unset($s['rooms'][$r['code']]); same(rummy_profile($s, 'p1', 0, 'loss')['history'][0], $event);
 });
+test('Account summary matches the profile balance and stats without reading the ledger', function() {
+    $s = account_store(2); rummy_set_avatar($s, 'p0', 4);
+    $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', '');
+    rummy_start($r, 'p0', array_keys($s['users'])); rummy_drop($r, 'p1'); rummy_settle($s, $r);
+    $summary = rummy_account_summary($s, 'p0'); $profile = rummy_profile($s, 'p0');
+    same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed']);
+    foreach (array_keys($summary) as $key) same($summary[$key], $profile[$key]);
+    same($summary['points'], 10100); same($summary['wins'], 1); same($summary['avatar'], 4);
+    same(rummy_account_summary($s, 'p1')['avatar'], null); same(rummy_account_summary($s, 'p1')['roundsPlayed'], 1);
+    same(rummy_account_summary($s, 'unknown'), null);
+    // An empty ledger cannot change it: the balance lives on the user record.
+    $s['pointEvents'] = []; same(rummy_account_summary($s, 'p0'), $summary);
+});
+test('Practice rounds settle as ineligible so results can explain why no points were paid', function() {
+    $s = account_store(1); $r = rummy_create('p0', 'Player'); rummy_bot($r, 'p0'); rummy_start($r, 'p0', array_keys($s['users']));
+    rummy_finish($r, 0, [], 'last-player'); rummy_settle($s, $r);
+    same($r['result']['pointsAward']['eligible'], false); same($r['result']['pointsAward']['amount'], 0);
+    $s = account_store(2); $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_bot($r, 'p0');
+    rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r);
+    same($r['result']['pointsAward']['eligible'], true); same($r['result']['pointsAward']['amount'], 0);
+    same($r['result']['pointsAward']['winner'], $r['players'][2]['id']);
+});
 echo "\n$passed account, rewards, and migration tests passed.\n";
