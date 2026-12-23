@@ -58,6 +58,8 @@ export function gameplayGuidance(room, selected) {
   const card = picked.length === 1 ? picked[0] : null;
   const base = { selectedCard: card, selectedCount: picked.length, canDiscard: false };
   if (room.status !== 'playing') return { ...base, step: 'finished', title: 'Round complete', detail: 'Review the results or wait for the next deal.' };
+  if (me?.eliminated) return { ...base, step: 'watching', title: 'You’re out of this game', detail: 'Your total reached the pool limit. Watch the rest of the game, or leave the table.' };
+  if (me?.spectator) return { ...base, step: 'watching', title: 'Sitting out this tie-break', detail: 'Only the tied players play this deal. The game ends when one of them has the lowest total.' };
   if (me?.dropped) return { ...base, step: 'watching', title: 'You are watching this round', detail: 'You will rejoin when the next round starts.' };
   if (room.turn !== room.me) return { ...base, step: 'waiting', title: `${room.players.find(player => player.id === room.turn)?.name || 'Another player'} is playing`, detail: 'You can select and arrange your cards while you wait.' };
   if (room.phase === 'draw') return { ...base, step: 'draw', title: 'Your turn · Draw one card', detail: 'Choose the closed deck or an eligible card from the open deck.' };
@@ -79,4 +81,38 @@ export function roundOutcome(state) {
   const own=state.result.scores.find(score=>score.id===state.me);
   const award=state.result.pointsAward;
   return {won:state.result.winner===state.me,dropped:!!own?.dropped,penalty:own?.penalty??null,total:own?.total??null,reward:award?.eligible&&award.winner===state.me?award.amount:0};
+}
+/** Drop confirmation sentence. In pool, a drop that reaches the limit puts you out of the game. */
+export function dropConsequence(state) {
+  const me = state?.players?.find(player => player.id === state.me), cost = dropCost(state, me?.turns);
+  if (state?.mode === 'pool' && me) {
+    const total = (Number(me.total) || 0) + cost, target = Number(state.target) || 101;
+    return total >= target ? `You’ll take ${cost} points, reach ${total} of ${target} and be out of this game.` : `You’ll take ${cost} points (${total} of ${target}) and play the next deal.`;
+  }
+  return `You’ll take ${cost} points and rejoin the next deal.`;
+}
+/** Drop penalty for the current mode: [first, middle] from the server (Pool 201 is 25/50), else 20/40. */
+export function dropCost(state, turns) {
+  const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];
+  return (turns || 0) === 0 ? first : middle;
+}
+/** Groups for the local hand from the server's arrange result, plus a short toast. Only ids from `hand` are kept. */
+export function arrangedGroups(result, hand, wildRank = 0) {
+  const byId = new Map(hand.map(card => [card.id, card]));
+  const titles = { pure: 'Pure sequence', sequence: 'Sequence', set: 'Set' };
+  const groups = (Array.isArray(result?.groups) ? result.groups : []).map(group => {
+    const cards = (group.ids || []).map(id => byId.get(id)).filter(Boolean);
+    // Jokers (printed, or the wild rank outside a pure run) go last; an ace is high only beside natural high cards.
+    const joker = card => card.rank === 0 || (group.type !== 'pure' && card.rank === wildRank);
+    const highAce = group.type !== 'set' && cards.some(card => !joker(card) && card.rank >= 10);
+    const rank = card => joker(card) ? 99 : card.rank === 1 && highAce ? 14 : card.rank;
+    return { ids: cards.sort((a, b) => rank(a) - rank(b)).map(card => card.id), title: titles[group.type] || 'Group', type: group.type };
+  }).filter(group => group.ids.length);
+  const count = type => groups.filter(group => group.type === type).length;
+  const pure = count('pure'), sequences = pure + count('sequence'), sets = count('set');
+  const placed = new Set(groups.flatMap(group => group.ids)), loose = hand.filter(card => !placed.has(card.id)).length;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  let message = `Arranged: ${plural(sequences, 'sequence')}${pure && pure !== sequences ? ` (${pure} pure)` : ''}, ${plural(sets, 'set')}, ${loose} to place`;
+  if (result?.valid && hand.length === 13) message += '. Your 13 cards form a valid declaration.';
+  return { groups: groups.map(({ ids, title }) => ({ ids, title })), message, counts: { pure, sequences, sets, loose } };
 }

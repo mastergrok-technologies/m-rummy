@@ -21,7 +21,9 @@ import { tutorialTopicsMarkup, tutorialPracticeMarkup } from './ui/tutorial.js';
 import { tutorialSteps } from './tutorial.js';
 import { voiceBarMarkup, seatVoiceState } from './ui/voice.js';
 import { createVoice } from './voice.js';
-import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState } from './board-state.js';
+import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState, arrangedGroups, dropConsequence } from './board-state.js';
+import { modePickerMarkup, modeFromKey, normalizeMode, modeBadgeMarkup } from './ui/game-modes.js';
+import { leaderboardMarkup } from './ui/leaderboard.js';
 const app = document.querySelector('#app');
 const suits = { S: '♠', H: '♥', D: '♦', C: '♣', J: '✦' };
 const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
@@ -75,7 +77,7 @@ function exitTableFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => { /* The browser already left. */ });
 }
 const groupKey = room => `mr-groups-${room.code}-${room.round}`;
-const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="show"], [data-action="leave"], #chat-form button';
+const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="newGame"], [data-room-mode], [data-room-deals], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="show"], [data-action="leave"], #chat-form button';
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
 let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null, profileRefreshKey = '';
@@ -209,8 +211,16 @@ function refreshHomeTables() {
   document.querySelector('#home-limit-note').hidden = tables.length < tableLimit;
   updateTableClocks();
 }
+/** The Create table sheet's game mode; sent with the create request, validated by the server. */
+let createChoice = { mode: 'points', target: 0 };
+function renderCreateMode(focusKey = '') {
+  const row = document.querySelector('#new-table-mode-row');
+  row.innerHTML = modePickerMarkup(createChoice, 'create');
+  if (focusKey) row.querySelector(`[data-game-mode="${focusKey}"], [data-game-deals="${focusKey}"]`)?.focus();
+}
 function openTableEntry(entryMode = 'create', code = '') {
   if (busy || connection !== 'connected' || !account || tables.length >= tableLimit) return;
+  createChoice = { mode: 'points', target: 0 }; renderCreateMode();
   document.querySelector('#table-entry-form').reset(); setTableEntryMode(entryMode);
   document.querySelector('#new-table-code').value = code.toUpperCase();
   document.querySelector('#table-entry-error').textContent = '';
@@ -413,7 +423,7 @@ const toolIcon = {
  * Invite, Leave, Standings, How to play and Learn rummy live in the Settings sheet (ui/panels/settings.js), and the
  * joined tables and the call bar's slot move into the gameplay markup (control bar and hand panel). */
 function roomChrome(playing = false) {
-  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1></div>${playing ? '' : `<div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div>`}</div>
+  return `<div class="room-heading"><div><div class="eyebrow">Your private club <span class="connection" id="connection" tabindex="-1">● Connected</span></div><h1>The friends’ table<span class="round-badge">${state.round ? `Round ${state.round}` : 'Waiting room'}</span></h1><div class="mode-badges" data-room-game-mode>${modeBadgeMarkup(state, esc)}</div></div>${playing ? '' : `<div class="button-row"><button class="button secondary small" data-action="invite">${toolIcon.invite}<span class="tool-label">Invite friends</span> <span class="tool-arrow">↗</span></button><button class="icon-button leave-button" data-action="leave" aria-label="Leave table" title="Leave table">${state.status === 'lobby' ? '<img src="/assets/figma/arrow-left.svg" alt="" width="24" height="24">' : '⇥'}</button></div>`}</div>
   ${playing ? '' : '<div id="table-switcher"></div>'}<nav class="board-toolbar" aria-label="Table tools"><button type="button" class="button secondary small" data-home>${toolIcon.home}<span class="tool-label">Home</span></button>${playing ? '' : `<button class="button secondary small tool-learn" data-action="tutorial">${toolIcon.learn}<span class="tool-label">Learn rummy</span></button>`}<button class="button secondary small side-button" data-panel="chat" aria-label="Chat" aria-describedby="chat-unread-description">${toolIcon.chat}<span class="tool-label">Chat</span> <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span></button><span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span><button class="button secondary small tool-view-cards" data-panel="hand" ${!state.hand.length ? 'disabled' : ''}>${toolIcon.view}<span class="tool-label">View cards</span></button>${playing ? '' : `<button class="button secondary small tool-standings" data-panel="standings">${toolIcon.standings}<span class="tool-label">Standings</span></button><button class="button secondary small tool-info" data-panel="information">${toolIcon.info}<span class="tool-label">Table info</span></button>`}<button class="button secondary small side-button" data-panel="settings">${toolIcon.settings}<span class="tool-label">Settings</span></button><button type="button" class="button secondary small tool-refresh" data-action="refresh"><span class="tool-label">Refresh</span>${toolIcon.refresh}</button></nav>${playing ? '' : '<div id="voice-slot" class="voice-slot"></div>'}
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>
 `;
@@ -799,13 +809,13 @@ function syncControls(fresh = false) {
     indicator.textContent = connection === 'connected' ? '● Connected' : connection === 'syncing' ? '● Syncing' : '● Reconnecting';
     indicator.classList.toggle('offline', connection !== 'connected');
   }
-  const arrange = document.querySelector('[data-panel-action="arrange"]');
+  const arrangeButtons = document.querySelectorAll('[data-panel-action="arrange"], [data-action="arrange"]');
   const declarationStatusEl = document.querySelector('#declaration-turn-status');
   if (declarationStatusEl) {
     const text = declarationStatus(state, selected, busy, connection);
     if (declarationStatusEl.textContent !== text) declarationStatusEl.textContent = text;
   }
-  if (arrange) arrange.disabled = blocked || state.status !== 'playing' || !state.hand.length;
+  for (const arrange of arrangeButtons) arrange.disabled = blocked || state.status !== 'playing' || !state.hand.length;
   const dialogSend = document.querySelector('#dialog-chat-send');
   if (dialogSend) dialogSend.disabled = blocked || !chatDraft.trim();
   const counter = document.querySelector('#dialog-chat-count');
@@ -822,14 +832,9 @@ async function action(actionName, extra = {}) {
   try {
     const result = await request('/api/action', { code: state.code, version: state.version, action: actionName, ...extra });
     if (actionName === 'arrange') {
-      groups = result.groups.map(g => {
-        const highAce = g.ids.some(id => state.hand.find(c => c.id === id)?.rank === 13);
-        const rank = c => c.rank === 1 && highAce ? 14 : c.rank || 99;
-        const ids = [...g.ids].sort((a, b) => rank(state.hand.find(c => c.id === a)) - rank(state.hand.find(c => c.id === b)));
-        return { ...g, ids, title: g.type === 'pure' ? 'Pure sequence' : g.type === 'sequence' ? 'Sequence' : 'Set' };
-      });
-      saveGroups(); selected.clear(); renderRoom();
-      toast(result.valid && state.hand.length === 13 ? 'Your 13 cards form a valid declaration.' : 'Grouped your hand. After drawing, select a final discard to declare.');
+      const arranged = arrangedGroups(result, state.hand, state.wildRank);
+      groups = arranged.groups; saveGroups(); selected.clear(); renderRoom();
+      toast(arranged.message, false, true);
     } else if (result.left) {
       const departed = state.code; state = null;
       if (voice?.snapshot().code === departed) voice.leave({ silent: true }); // the server dropped us from its call with the seat
@@ -939,6 +944,8 @@ app.addEventListener('click', async event => {
   }
   if (target.dataset.ungroup !== undefined) { groups.splice(Number(target.dataset.ungroup), 1); saveGroups(); renderRoom(); return; }
   if (target.dataset.remove) return action('removeBot', { playerId: target.dataset.remove });
+  if (target.dataset.roomMode) return action('setMode', modeFromKey(target.dataset.roomMode, { mode: state.mode, target: state.target }));
+  if (target.dataset.roomDeals) return action('setMode', normalizeMode('deals', target.dataset.roomDeals));
   if (target.dataset.draw) return action('draw', { source: target.dataset.draw });
   switch (target.dataset.action) {
     case 'invite': case 'rules': case 'tutorial': case 'leave': tableTool(target.dataset.action); break;
@@ -953,7 +960,11 @@ app.addEventListener('click', async event => {
       groups = groups.map(g => ({ ...g, title: 'Group', ids: g.ids.filter(id => !selected.has(id)) })).filter(g => g.ids.length);
       groups.push({ title: 'Your group', ids: [...selected] }); selected.clear(); saveGroups(); renderRoom(); break;
     }
-    case 'drop': confirm('Sit this round out?', `You’ll take ${state.players.find(p => p.id === state.me).turns === 0 ? 20 : 40} points and rejoin the next deal.`, () => action('drop'), 'drop'); break;
+    case 'drop': confirm('Sit this round out?', dropConsequence(state), () => action('drop'), 'drop'); break;
+    case 'leave':
+      if (state.status === 'playing' && !state.players.find(p => p.id === state.me)?.spectator) toast('Leave after the round ends. You can drop to sit this round out.', true);
+      else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
+      break;
     case 'refresh': if (!polling && !busy) poll(); break;
     case 'show':
       // SHOW HERE is inert until you can declare; tapping it then says why.
@@ -961,6 +972,8 @@ app.addEventListener('click', async event => {
       // falls through: the same declaration flow as the Declare button.
     case 'declare': confirmDeclare(); break;
     case 'discard': await action('discard', { cardId: [...selected][0] }); break;
+    case 'arrange': await action('arrange'); break;
+    case 'newGame': await action('newGame'); break;
     case 'start': case 'addBot':
       if (target.dataset.action === 'start') enterTableFullscreen();
       await action(target.dataset.action); break;
@@ -1242,6 +1255,7 @@ function setTableEntryMode(mode) {
   document.querySelector('#new-table-code-row').hidden = mode !== 'join';
   document.querySelector('#new-table-code').required = mode === 'join';
   document.querySelector('#new-table-access-row').hidden = mode !== 'create';
+  document.querySelector('#new-table-mode-row').hidden = mode !== 'create';
   document.querySelector('#table-entry-submit').textContent = mode === 'create' ? 'Create table' : 'Join table';
   document.querySelector('#tables-dialog-title').textContent = mode === 'create' ? 'Create table' : 'Join table';
   document.querySelector('#table-password-need').textContent = mode === 'create' ? '(optional)' : '(if required)';
@@ -1280,6 +1294,8 @@ document.addEventListener('click', event => {
   if (button.dataset.homeEntry) { openTableEntry(button.dataset.homeEntry); return; }
   if (button.hasAttribute('data-add-table')) openTableEntry('create');
   if (button.dataset.tableMode) setTableEntryMode(button.dataset.tableMode);
+  if (button.dataset.gameMode) { createChoice = modeFromKey(button.dataset.gameMode, createChoice); renderCreateMode(button.dataset.gameMode); }
+  if (button.dataset.gameDeals) { createChoice = normalizeMode('deals', button.dataset.gameDeals); renderCreateMode(button.dataset.gameDeals); }
 });
 function updateInvitePreview() {
   const code = inviteCode(document.querySelector('#new-table-code').value,location.origin);
@@ -1302,7 +1318,7 @@ document.querySelector('#table-entry-form').addEventListener('submit', async eve
       document.querySelector('#new-table-code').setAttribute('aria-invalid','true'); document.querySelector('#new-table-code').focus(); return;
     }
     data.code = code; document.querySelector('#new-table-code').value = code;
-  } else { delete data.code; }
+  } else { delete data.code; data.mode = createChoice.mode; data.target = createChoice.target; }
   if (tableEntryMode === 'join') { delete data.accessKey; enterTableFullscreen(); }
   else fullscreenOffered = false;
   stashTableUi(); tableEpoch++; busy = true; syncControls();
@@ -1454,11 +1470,38 @@ menuDialog.addEventListener('click', event => {
   menuDialog.close();
   if (item === 'account') openProfile('account');
   else if (item === 'history') openProfile('history');
+  else if (item === 'leaderboard') openLeaderboard('week');
   else if (item === 'learn') openLearn();
   else if (item === 'rules') document.querySelector('#rules-dialog').showModal();
   else if (item === 'feedback') showAccountPage('feedback');
   else if (item === 'phone') document.querySelector('#mobile-dialog').showModal();
 });
+/** Leaderboard page: one request per open or tab change; stale replies are ignored. */
+let leaderboardView = { period: 'week', status: 'loading', data: null, error: '' }, leaderboardEpoch = 0;
+function renderLeaderboard() {
+  const content = document.querySelector('#leaderboard-content');
+  const focused = document.activeElement?.dataset.leaderboardPeriod;
+  content.innerHTML = leaderboardMarkup(leaderboardView, esc, number);
+  if (focused) content.querySelector(`[data-leaderboard-period="${focused}"]`)?.focus();
+}
+async function openLeaderboard(period = leaderboardView.period) {
+  if (!account) return;
+  const dialog = document.querySelector('#leaderboard-dialog'), epoch = ++leaderboardEpoch;
+  leaderboardView = { period, status: 'loading', data: null, error: '' }; renderLeaderboard();
+  if (!dialog.open) { dialog.showModal(); document.querySelector('#leaderboard-title').focus(); }
+  try {
+    const data = await request(`/api/leaderboard?period=${encodeURIComponent(period)}`);
+    if (epoch === leaderboardEpoch) { leaderboardView = { period, status: 'ready', data, error: '' }; renderLeaderboard(); }
+  } catch (e) {
+    if (epoch === leaderboardEpoch) { leaderboardView = { period, status: 'error', data: null, error: e.message }; renderLeaderboard(); }
+  }
+}
+document.querySelector('#leaderboard-dialog').addEventListener('click', event => {
+  const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.leaderboardPeriod && button.dataset.leaderboardPeriod !== leaderboardView.period) openLeaderboard(button.dataset.leaderboardPeriod);
+  else if (button.hasAttribute('data-leaderboard-retry')) openLeaderboard(leaderboardView.period);
+});
+document.querySelector('#leaderboard-dialog').addEventListener('close', () => { leaderboardEpoch++; document.querySelector('[data-home-menu]')?.focus(); });
 function lastFeedbackId() {
   try { return sessionStorage.getItem(feedbackKey()) || ''; } catch { return ''; }
 }

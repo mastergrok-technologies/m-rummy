@@ -15,6 +15,10 @@ Every new account starts with **10,000 play points**, granted once. The header s
 | Win against three registered humans | +300 |
 | Lose or drop a round | No deduction |
 | Play only against practice bots | No award and no profile win/round stats |
+| Win a Pool or Deals game against two registered humans | +200 once, when the game ends |
+| Rounds inside a Pool or Deals game | No award until the game ends |
+
+**Pool and Deals games** (see [GAME_MODES.md](GAME_MODES.md)) pay once per game, not per round. The registered humans seated at the game's first deal are captured then. When the game ends, the winner receives `win_points_per_opponent` × (those humans − 1), and every other captured human gets a 0-amount game record. `roundsPlayed` counts the game once, and `wins` counts once for the winner. Event IDs are `game:<gameId>:<userId>`, so repeated polls never pay twice. Round results inside a game say "Points are paid when the game ends."; the final results reuse the same credited / practice / bot-winner lines.
 
 Round results always say what happened to play points: the credited amount for a paid win; "Practice round: no play points" when fewer than two registered players were dealt in (for example bot-only practice); and "a practice bot won this round" when an eligible round went to a bot. Players who earned nothing also see "Your play points: No change".
 

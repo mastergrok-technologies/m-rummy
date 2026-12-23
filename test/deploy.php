@@ -192,5 +192,30 @@ test('Nested subdomain deployment binds private code and preserves the main webs
     unlink($public . '/app.js'); symlink($domain . '/public_html/index.php', $public . '/app.js');
     rejects(fn() => install_release($root, $stage, 'https://rummy.example.com', $sha, $public), 'symlink');
 });
+test('A forced deploy rewinds a pool or deals game by the cancelled deal, so it never ends early', function() {
+    $now = (int)(microtime(true) * 1000);
+    $first = rummy_create('p0', 'Host', '', 'deals', 2); rummy_join($first, 'p1', 'Friend', ''); rummy_start($first, 'p0');
+    $deals = rummy_create('p0', 'Host', '', 'deals', 2); rummy_join($deals, 'p1', 'Friend', ''); rummy_start($deals, 'p0');
+    rummy_drop($deals, 'p1'); rummy_start($deals, 'p0'); same($deals['game']['deal'], 2);
+    $pool = rummy_create('p0', 'Host', '', 'pool', 101);
+    rummy_join($pool, 'p1', 'Friend', ''); rummy_join($pool, 'p2', 'Asha', ''); rummy_start($pool, 'p0');
+    $pool['players'][1]['total'] = 100; rummy_drop($pool, 'p1'); rummy_drop($pool, 'p2');
+    rummy_start($pool, 'p0'); same($pool['game']['deal'], 2);
+    $state = ['rooms' => ['FIRST' => $first, 'DEALS' => $deals, 'POOL' => $pool]];
+    same(deploy_cancel_rounds($state, $now), 3);
+    // A game cancelled on its first deal never started.
+    same([$state['rooms']['FIRST']['status'], $state['rooms']['FIRST']['game']], ['lobby', null]);
+    same([$state['rooms']['DEALS']['game']['deal'], $state['rooms']['DEALS']['game']['over']], [1, false]);
+    same([$state['rooms']['POOL']['game']['deal'], $state['rooms']['POOL']['players'][1]['eliminated']], [1, 1]);
+    // Re-dealing replays the cancelled deal: deals 2 still plays two deals.
+    $deals = $state['rooms']['DEALS'];
+    rummy_start($deals, 'p0'); same([$deals['game']['deal'], $deals['game']['over']], [2, false]);
+    rummy_drop($deals, 'p1');
+    same([$deals['game']['deal'], $deals['game']['over']], [2, true]);
+    $pool = $state['rooms']['POOL'];
+    rummy_start($pool, 'p0'); same($pool['game']['deal'], 2);
+    same([$pool['players'][1]['spectator'], count($pool['players'][1]['hand'])], [true, 0]);
+});
+
 echo "\n$passed deployment safety tests passed.\n";
 

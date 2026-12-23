@@ -14,16 +14,43 @@ function rummy_name(mixed $value): string {
     return implode('', array_slice($chars, 0, 24));
 }
 function rummy_player(string $id, string $name, bool $bot = false): array {
-    return ['id' => $id, 'name' => $name, 'bot' => $bot, 'hand' => [], 'dropped' => false, 'penalty' => 0, 'total' => 0, 'turns' => 0];
+    return ['id' => $id, 'name' => $name, 'bot' => $bot, 'hand' => [], 'dropped' => false, 'penalty' => 0, 'total' => 0, 'turns' => 0,
+        'spectator' => false, 'eliminated' => 0, 'sitOut' => false];
+}
+/** Points (default), Pool 101/201 and Deals 2/3/6. See docs/GAME_MODES.md. */
+const RUMMY_MODES = ['points' => [0], 'pool' => [101, 201], 'deals' => [2, 3, 6]];
+function rummy_mode(mixed $mode, mixed $target): array {
+    if ($mode === null || $mode === '' || $mode === 'points') return ['points', 0];
+    rummy_require(is_string($mode) && array_key_exists($mode, RUMMY_MODES), 'Choose Points, Pool or Deals.');
+    if (is_string($target) && preg_match('/^[0-9]{1,3}$/D', $target)) $target = (int)$target;
+    rummy_require(is_int($target) && in_array($target, RUMMY_MODES[$mode], true), $mode === 'pool' ? 'Choose Pool 101 or Pool 201.' : 'Choose 2, 3 or 6 deals.');
+    return [$mode, $target];
+}
+function rummy_mode_label(string $mode, int $target): string {
+    return $mode === 'pool' ? "Pool $target" : ($mode === 'deals' ? "Deals · $target deals" : 'Points rummy');
+}
+/** Idempotent defaults for rooms and seats saved before game modes existed. */
+function rummy_room_upgrade(array &$room): void {
+    $room['mode'] ??= 'points'; $room['target'] ??= 0;
+    if (!array_key_exists('game', $room)) $room['game'] = null;
+    foreach ($room['players'] as &$p) { $p['spectator'] ??= false; $p['eliminated'] ??= 0; $p['sitOut'] ??= false; } unset($p);
+}
+/** A pool or deals game has been dealt and has no winner yet. */
+function rummy_game_active(array $room): bool {
+    return ($room['mode'] ?? 'points') !== 'points' && !empty($room['game']) && empty($room['game']['over']);
+}
+function rummy_drop_penalties(array $room): array {
+    return ($room['mode'] ?? 'points') === 'pool' && ($room['target'] ?? 0) === 201 ? [25, 50] : [20, 40];
 }
 function rummy_log(array &$room, string $text): void {
     array_unshift($room['activity'], ['id' => bin2hex(random_bytes(8)), 'text' => $text, 'time' => rummy_now()]);
     $room['activity'] = array_slice($room['activity'], 0, 40);
     $room['updatedAt'] = rummy_now(); $room['version']++;
 }
-function rummy_create(string $id, mixed $name, mixed $password = ''): array {
+function rummy_create(string $id, mixed $name, mixed $password = '', mixed $mode = null, mixed $target = null): array {
     rummy_require(is_string($password) && strlen($password) <= 200, 'Room password is too long.');
-    return [
+    [$mode, $target] = rummy_mode($mode, $target);
+    return ['mode' => $mode, 'target' => $target, 'game' => null,
         'code' => strtoupper(bin2hex(random_bytes(6))), 'host' => $id, 'status' => 'lobby', 'round' => 0, 'version' => 0,
         'createdAt' => rummy_now(), 'updatedAt' => rummy_now(),
         'passwordHash' => $password !== '' ? password_hash(hash('sha256', $password), PASSWORD_DEFAULT) : '',
@@ -41,6 +68,7 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password): voi
     rummy_require(is_string($password) && strlen($password) <= 200, 'Incorrect room password.');
     rummy_require(!$room['passwordHash'] || password_verify(hash('sha256', $password), $room['passwordHash']), 'Incorrect room password.');
     rummy_require($room['status'] !== 'playing', 'This round has started. Join after the round ends.');
+    rummy_require(!rummy_game_active($room), 'A game is in progress at this table. Join after it ends.');
     rummy_require(count($room['players']) < 6, 'This table is full.');
     $p = rummy_player($id, rummy_name($name)); $room['players'][] = $p;
     rummy_log($room, $p['name'] . ' joined the table.');
@@ -48,6 +76,7 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password): voi
 function rummy_bot(array &$room, string $id): void {
     rummy_require($room['host'] === $id, 'Only the host can add practice bots.');
     rummy_require($room['status'] !== 'playing', 'Wait until the round ends.');
+    rummy_require(!rummy_game_active($room), 'Add practice bots between games.');
     rummy_require(count($room['players']) < 6, 'This table is full.');
     $number = 1 + count(array_filter($room['players'], fn($p) => $p['bot']));
     $p = rummy_player('bot-' . bin2hex(random_bytes(8)), "Bot $number", true);
@@ -57,18 +86,34 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $winP
     rummy_require($room['host'] === $id, 'Only the host can deal a round.');
     rummy_require($room['status'] !== 'playing', 'A round is already in progress.');
     rummy_require(count($room['players']) >= 2, 'Invite a friend or add a practice bot first.');
+    $mode = $room['mode'] ?? 'points';
+    if ($mode !== 'points') {
+        rummy_require(empty($room['game']['over']), 'This game is over. Start a new game to play again.');
+        if (empty($room['game'])) rummy_game_begin($room, $accountIds, $winPoints);
+    }
+    // Eliminated pool players and deals players outside a tie watch this deal.
+    foreach ($room['players'] as &$p) $p['spectator'] = $mode !== 'points' && ($p['eliminated'] || $p['sitOut']); unset($p);
+    rummy_require(count(array_filter($room['players'], fn($p) => !$p['spectator'])) >= 2, 'At least two players must still be in the game.');
     $room['roundId'] = bin2hex(random_bytes(16));
     $room['rewardParticipants'] = array_values(array_map(fn($p) => $p['id'], array_filter($room['players'], fn($p) => !$p['bot'] && in_array($p['id'], $accountIds, true))));
     $room['winPointsPerOpponent'] = $winPoints;
     $room['pointsSettled'] = false;
     $room['stock'] = rummy_shuffle(rummy_deck()); $room['discard'] = []; $room['indicator'] = array_pop($room['stock']);
     $room['wildRank'] = $room['indicator']['rank'] ?: 1;
-    foreach ($room['players'] as &$p) { $p['hand'] = []; $p['dropped'] = false; $p['penalty'] = 0; $p['turns'] = 0; } unset($p);
-    for ($i = 0; $i < 13; $i++) foreach ($room['players'] as &$p) $p['hand'][] = array_pop($room['stock']); unset($p);
+    // Spectators count as dropped, so turn order and the last-player rule skip them.
+    foreach ($room['players'] as &$p) { $p['hand'] = []; $p['dropped'] = $p['spectator']; $p['penalty'] = 0; $p['turns'] = 0; } unset($p);
+    for ($i = 0; $i < 13; $i++) {
+        foreach ($room['players'] as &$p) { if (!$p['spectator']) $p['hand'][] = array_pop($room['stock']); }
+        unset($p);
+    }
     $room['discard'][] = array_pop($room['stock']); $room['round']++; $room['status'] = 'playing';
-    $room['turn'] = ($room['round'] - 1) % count($room['players']); $room['phase'] = 'draw'; $room['result'] = null; $room['drawnOpen'] = null;
+    $room['turn'] = ($room['round'] - 1) % count($room['players']);
+    while ($room['players'][$room['turn']]['spectator']) $room['turn'] = ($room['turn'] + 1) % count($room['players']);
+    $room['phase'] = 'draw'; $room['result'] = null; $room['drawnOpen'] = null;
     $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? 1800 : RUMMY_TURN_MS);
-    rummy_log($room, 'Round ' . $room['round'] . ' dealt. ' . $room['players'][$room['turn']]['name'] . ' plays first.');
+    if ($mode !== 'points') $room['game']['deal']++;
+    $label = $mode === 'points' ? 'Round ' . $room['round'] : ($mode === 'deals' ? 'Deal ' . $room['game']['deal'] . ($room['game']['tiebreak'] ? ' (tie-break)' : ' of ' . $room['target']) : rummy_mode_label($mode, $room['target']) . ' deal ' . $room['game']['deal']);
+    rummy_log($room, $label . ' dealt. ' . $room['players'][$room['turn']]['name'] . ' plays first.');
 }
 function rummy_actor(array $room, string $id, string $phase): int {
     rummy_require($room['status'] === 'playing', 'No round in progress.');
@@ -107,6 +152,7 @@ function rummy_discard(array &$room, string $id, mixed $cardId): void {
 function rummy_finish(array &$room, int $winner, array $groups = [], string $reason = 'declaration'): void {
     $scores = [];
     foreach ($room['players'] as $i => &$p) {
+        if (!empty($p['spectator'])) continue;
         $penalty = $i === $winner ? 0 : ($p['dropped'] ? $p['penalty'] : rummy_analyze($p['hand'], $room['wildRank'])['penalty']);
         $p['total'] += $penalty;
         $scores[] = ['id' => $p['id'], 'name' => $p['name'], 'penalty' => $penalty, 'total' => $p['total'], 'dropped' => $p['dropped'], 'hand' => $p['hand']];
@@ -116,6 +162,88 @@ function rummy_finish(array &$room, int $winner, array $groups = [], string $rea
     array_unshift($room['history'], ['round' => $room['round'], 'winner' => $p['name'], 'scores' => array_map(fn($s) => ['name' => $s['name'], 'penalty' => $s['penalty'], 'total' => $s['total']], $scores)]);
     $room['history'] = array_slice($room['history'], 0, 20);
     rummy_log($room, $p['name'] . ' won round ' . $room['round'] . ($reason === 'last-player' ? ' as the last player at the table!' : ' with a valid declaration!'));
+    if (($room['mode'] ?? 'points') !== 'points' && !empty($room['game'])) rummy_game_after_deal($room);
+}
+/** First deal of a pool or deals game: fresh totals and the play-points snapshot. */
+function rummy_game_begin(array &$room, array $accountIds, int $winPoints): void {
+    foreach ($room['players'] as &$p) { $p['total'] = 0; $p['eliminated'] = 0; $p['sitOut'] = false; } unset($p);
+    $room['game'] = ['id' => bin2hex(random_bytes(16)), 'deal' => 0, 'over' => false, 'tiebreak' => false, 'tied' => [],
+        'participants' => array_values(array_map(fn($p) => $p['id'], array_filter($room['players'], fn($p) => !$p['bot'] && in_array($p['id'], $accountIds, true)))),
+        'perOpponent' => $winPoints, 'eliminations' => [], 'winner' => null, 'winnerName' => '', 'reason' => '', 'standings' => [],
+        'settled' => false, 'award' => null];
+}
+/** Eliminations, the deals count and tie-breaks, after each finished deal. */
+function rummy_game_after_deal(array &$room): void {
+    $deal = $room['game']['deal'];
+    if ($room['mode'] === 'pool') {
+        foreach ($room['players'] as &$p) {
+            if ($p['spectator'] || $p['eliminated'] || $p['total'] < $room['target']) continue;
+            $p['eliminated'] = $deal;
+            $room['game']['eliminations'][] = ['id' => $p['id'], 'name' => $p['name'], 'deal' => $deal, 'total' => $p['total']];
+        } unset($p);
+        foreach ($room['game']['eliminations'] as $out) if ($out['deal'] === $deal) rummy_log($room, $out['name'] . ' reached ' . $out['total'] . ' and is out of the game.');
+        $standing = array_values(array_filter($room['players'], fn($p) => !$p['eliminated']));
+        if (count($standing) <= 1) rummy_game_end($room, $standing[0] ?? null, 'last-standing');
+        return;
+    }
+    if ($deal < $room['target']) return;
+    $contenders = array_values(array_filter($room['players'], fn($p) => !$p['spectator']));
+    $low = min(array_column($contenders, 'total'));
+    $tied = array_values(array_filter($contenders, fn($p) => $p['total'] === $low));
+    if (count($tied) === 1) { rummy_game_end($room, $tied[0], $room['game']['tiebreak'] ? 'tiebreak' : 'lowest-total'); return; }
+    $ids = array_column($tied, 'id');
+    foreach ($room['players'] as &$p) $p['sitOut'] = !in_array($p['id'], $ids, true); unset($p);
+    $room['game']['tiebreak'] = true; $room['game']['tied'] = $ids;
+    rummy_log($room, implode(' and ', array_column($tied, 'name')) . " are tied on $low. They play an extra deal.");
+}
+function rummy_game_end(array &$room, ?array $winner, string $reason): void {
+    $players = $room['players'];
+    $wid = $winner['id'] ?? null;
+    // Winner first, then players still in the game, then later eliminations; lower totals rank higher.
+    usort($players, fn($a, $b) => [(int)($a['id'] !== $wid), (int)($a['eliminated'] > 0), -$a['eliminated'], $a['total']]
+        <=> [(int)($b['id'] !== $wid), (int)($b['eliminated'] > 0), -$b['eliminated'], $b['total']]);
+    $room['game']['over'] = true; $room['game']['winner'] = $wid; $room['game']['winnerName'] = $winner['name'] ?? '';
+    $room['game']['reason'] = $reason; $room['game']['endedAt'] = rummy_now();
+    $room['game']['standings'] = array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'bot' => $p['bot'], 'total' => $p['total'], 'eliminated' => $p['eliminated']], $players);
+    rummy_log($room, $winner ? $winner['name'] . ' won the ' . rummy_mode_label($room['mode'], $room['target']) . ' game!' : 'The game ended without a winner.');
+}
+/** After a contender leaves between deals: the last one left wins the game. */
+function rummy_game_departure(array &$room): void {
+    if (!rummy_game_active($room) || $room['status'] === 'playing') return;
+    $standing = array_values(array_filter($room['players'], fn($p) => !$p['eliminated'] && !$p['sitOut']));
+    if (count($standing) <= 1) rummy_game_end($room, $standing[0] ?? null, 'last-standing');
+}
+/** Host only, after a pool or deals game ends: clear totals and return to the waiting room. */
+function rummy_new_game(array &$room, string $id): void {
+    rummy_require($room['host'] === $id, 'Only the host can start a new game.');
+    rummy_require(($room['mode'] ?? 'points') !== 'points' && !empty($room['game']['over']) && $room['status'] !== 'playing', 'Finish the current game first.');
+    foreach ($room['players'] as &$p) {
+        $p['hand'] = []; $p['dropped'] = false; $p['penalty'] = 0; $p['total'] = 0; $p['turns'] = 0;
+        $p['spectator'] = false; $p['eliminated'] = 0; $p['sitOut'] = false;
+    } unset($p);
+    $room['game'] = null; $room['status'] = 'lobby'; $room['result'] = null; $room['deadline'] = 0;
+    $room['stock'] = []; $room['discard'] = []; $room['indicator'] = null; $room['wildRank'] = 0; $room['phase'] = 'draw'; $room['drawnOpen'] = null;
+    rummy_log($room, 'A new ' . rummy_mode_label($room['mode'], $room['target']) . ' game is ready. Totals are back to zero.');
+}
+/** Host only, in the waiting room before a game's first deal. */
+function rummy_set_mode(array &$room, string $id, mixed $mode, mixed $target): void {
+    rummy_require($room['host'] === $id, 'Only the host can change the game mode.');
+    rummy_require($room['status'] === 'lobby', 'Change the mode in the waiting room, before the first deal.');
+    rummy_require(!rummy_game_active($room), 'Change the mode between games.');
+    [$mode, $target] = rummy_mode($mode, $target);
+    if ($mode === ($room['mode'] ?? 'points') && $target === ($room['target'] ?? 0)) return;
+    $room['mode'] = $mode; $room['target'] = $target; $room['game'] = null;
+    rummy_log($room, 'Game mode set to ' . rummy_mode_label($mode, $target) . '.');
+}
+/** The requester's own hand only, grouped by the exact solver. Read-only: no version change. */
+function rummy_arrange(array $room, string $id): array {
+    $i = rummy_find($room, $id); rummy_require($i !== null, 'Join this room first.');
+    $hand = $room['players'][$i]['hand'];
+    rummy_require(count($hand) > 0, 'You have no cards to arrange yet.');
+    $result = rummy_analyze($hand, $room['wildRank']);
+    $count = fn(string $type) => count(array_filter($result['groups'], fn($g) => $g['type'] === $type));
+    return ['groups' => $result['groups'], 'loose' => $result['loose'], 'valid' => $result['valid'], 'deadwood' => $result['deadwood'],
+        'counts' => ['pure' => $count('pure'), 'sequence' => $count('sequence'), 'set' => $count('set'), 'loose' => count($result['loose'])]];
 }
 function rummy_declare(array &$room, string $id, mixed $cardId): void {
     $i = rummy_actor($room, $id, 'discard');
@@ -131,22 +259,27 @@ function rummy_drop(array &$room, string $id): void {
     rummy_require($room['status'] === 'playing', 'No round in progress.');
     $i = rummy_find($room, $id); rummy_require($i !== null && !$room['players'][$i]['dropped'], 'You are already out of this round.');
     rummy_require(!($room['turn'] === $i && $room['phase'] === 'discard'), 'Discard before dropping.');
-    $room['players'][$i]['dropped'] = true; $room['players'][$i]['penalty'] = $room['players'][$i]['turns'] === 0 ? 20 : 40;
+    [$first, $middle] = rummy_drop_penalties($room);
+    $room['players'][$i]['dropped'] = true; $room['players'][$i]['penalty'] = $room['players'][$i]['turns'] === 0 ? $first : $middle;
     rummy_log($room, $room['players'][$i]['name'] . ' dropped for ' . $room['players'][$i]['penalty'] . ' points.');
     $active = array_keys(array_filter($room['players'], fn($p) => !$p['dropped']));
     if (count($active) === 1) rummy_finish($room, $active[0], [], 'last-player');
     elseif ($room['turn'] === $i) rummy_next($room);
 }
 function rummy_leave(array &$room, string $id): void {
-    rummy_require($room['status'] !== 'playing', 'You can leave after the round ends. Drop to sit this round out.');
-    $i = rummy_find($room, $id); rummy_require($i !== null, 'You are not seated here.');
+    $i = rummy_find($room, $id);
+    // Spectators (out of a pool game, or outside a deals tie) may leave mid-deal.
+    rummy_require($room['status'] !== 'playing' || ($i !== null && !empty($room['players'][$i]['spectator'])), 'You can leave after the round ends. Drop to sit this round out.');
+    rummy_require($i !== null, 'You are not seated here.');
     rummy_voice_remove($room, $id);
     $p = array_splice($room['players'], $i, 1)[0];
+    if ($room['status'] === 'playing' && $i < $room['turn']) $room['turn']--;
     if ($room['host'] === $id) {
         $humans = array_values(array_filter($room['players'], fn($p) => !$p['bot']));
         $room['host'] = $humans[0]['id'] ?? null;
     }
     rummy_log($room, $p['name'] . ' left the table.');
+    rummy_game_departure($room);
 }
 function rummy_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
@@ -188,5 +321,14 @@ function rummy_public(array $room, string $id): array {
         'phase' => $room['phase'], 'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'drawnOpen' => $turnId === $id ? $room['drawnOpen'] : null,
         'result' => $room['result'], 'history' => $room['history'], 'activity' => array_slice($room['activity'], 0, 15),
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
+        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => rummy_drop_penalties($room),
+        'game' => rummy_game_public($room['game'] ?? null),
     ];
+}
+/** Public game progress: no participant snapshot or internal IDs beyond seats already shown. */
+function rummy_game_public(?array $game): ?array {
+    if (!$game) return null;
+    return ['deal' => $game['deal'], 'over' => $game['over'], 'tiebreak' => $game['tiebreak'], 'tied' => $game['tied'],
+        'winner' => $game['winner'], 'winnerName' => $game['winnerName'], 'reason' => $game['reason'],
+        'standings' => $game['standings'], 'eliminations' => $game['eliminations'], 'award' => $game['award']];
 }

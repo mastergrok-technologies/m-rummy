@@ -1,4 +1,5 @@
-/** Pure waiting-room renderer: seats, host actions, invite and table chat. */
+import { modePickerMarkup, modeLabel, modeDescription } from './game-modes.js';
+/** Pure waiting-room renderer: seats, host actions, game mode, invite and table chat. */
 export function waitingRoomMarkup(state, chatDraft, chrome, escapeHtml, avatarForPlayer) {
   const esc = escapeHtml;
   const seatAvatar = avatarForPlayer;
@@ -7,6 +8,7 @@ export function waitingRoomMarkup(state, chatDraft, chrome, escapeHtml, avatarFo
   return `${chrome}
     <div class="waiting-layout"><section class="waiting-table" aria-labelledby="waiting-title">
       <div class="waiting-summary"><span class="eyebrow">Your private table</span><span class="waiting-count">${state.players.length} / 6 seated</span></div>
+      <section class="waiting-mode" aria-label="Game mode" data-waiting-mode="${esc(state.mode || 'points')}">${host ? modePickerMarkup({ mode: state.mode, target: state.target }, 'room') : `<p class="fg-label">Game mode</p><p class="waiting-mode-label"><strong>${esc(modeLabel(state.mode, state.target))}</strong></p><p class="game-mode-help">${esc(modeDescription(state.mode, state.target))}</p>`}</section>
       <div class="waiting-intro"><img class="waiting-emblem" src="/assets/figma/waiting-loader.svg" alt="" width="56" height="56"><h2 id="waiting-title">Players are getting ready</h2><p>${host ? 'Invite your friends, or add a practice bot. You choose when to deal.' : 'Your seat is saved. Invite friends while you wait for the host to deal.'}</p><div class="waiting-progress" role="progressbar" aria-label="Seats filled" aria-valuemin="0" aria-valuemax="6" aria-valuenow="${state.players.length}" aria-valuetext="${state.players.length} of 6 seats filled; the host can deal with 2 or more players"><span style="width:${state.players.length / 6 * 100}%"></span></div></div>
       <div class="waiting-seats" role="group" aria-label="Table seats">${Array.from({ length: 6 }, (_, i) => {
         const player = state.players[i];

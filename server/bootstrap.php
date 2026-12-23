@@ -32,7 +32,9 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
         $tables[] = ['code' => $code, 'version' => $room['version'], 'round' => $room['round'],
             'status' => $room['status'], 'phase' => $room['phase'], 'deadline' => $room['deadline'],
             'yourTurn' => $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id,
-            'dropped' => $me['dropped'], 'playerCount' => count($room['players'])];
+            'dropped' => $me['dropped'], 'playerCount' => count($room['players']),
+            'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0,
+            'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over'])];
         if ($code === $selected) $active = $code;
         unset($room);
     }
@@ -170,6 +172,12 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(is_string($filter), 'Choose a valid history filter.');
         return rummy_profile($store, $id, $offset, $filter);
     }
+    if ($route === 'leaderboard') {
+        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see the leaderboard.', 401);
+        if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
+        rummy_limit($store, "leaderboard:$id", 30);
+        return rummy_leaderboard($store, $id, $_GET['period'] ?? 'week');
+    }
     if ($route === 'tables' && $method === 'GET') {
         $selected = $_GET['code'] ?? '';
         rummy_require(is_string($selected) && ($selected === '' || preg_match('/^[A-Fa-f0-9]{12}$/D', $selected)), 'Invalid selected table.');
@@ -193,7 +201,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         if ($key !== '' && (!is_string($input['accessKey'] ?? null) || !hash_equals($key, $input['accessKey']))) throw new RummyApiError('Enter the host access code to create a table.', 403);
         rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
         rummy_require(count($store['rooms']) < $config['max_rooms'], 'Server is full. Please try later.');
-        $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '');
+        $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '', $input['mode'] ?? null, $input['target'] ?? null);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
         return rummy_room_view($store, $room, $id, $config);
@@ -218,7 +226,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     $action = $input['action'] ?? '';
     if ($action === 'arrange') {
         rummy_limit($store, "arrange:$id", 12);
-        return rummy_analyze($room['players'][rummy_find($room, $id)]['hand'], $room['wildRank']);
+        return rummy_arrange($room, $id);
     }
     if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
     if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
@@ -227,15 +235,21 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         case 'addBot': rummy_bot($room, $id); break;
         case 'removeBot':
             rummy_require($room['host'] === $id && $room['status'] !== 'playing', 'Only the host can remove bots between rounds.');
+            // A bot still in a pool or deals game is a contender: removing it could hand the host the game.
+            rummy_require(!rummy_game_active($room), 'Remove practice bots between games.');
             $i = is_string($input['playerId'] ?? null) ? rummy_find($room, $input['playerId']) : null;
             rummy_require($i !== null && $room['players'][$i]['bot'], 'Practice bot not found.');
             array_splice($room['players'], $i, 1); rummy_log($room, 'Practice bot removed.'); break;
+        case 'newGame': rummy_new_game($room, $id); break;
+        case 'setMode': rummy_set_mode($room, $id, $input['mode'] ?? null, $input['target'] ?? null); break;
         case 'draw': rummy_draw($room, $id, $input['source'] ?? null); break;
         case 'discard': rummy_discard($room, $id, $input['cardId'] ?? null); break;
         case 'declare': rummy_declare($room, $id, $input['cardId'] ?? null); break;
         case 'drop': rummy_drop($room, $id); break;
         case 'leave':
             rummy_leave($room, $id);
+            // Settle first: leaving can end a game, even when the last human walks away.
+            rummy_settle($store, $room);
             if (!array_filter($room['players'], fn($p) => !$p['bot'])) unset($store['rooms'][$code]);
             return ['left' => true];
         case 'chat':
@@ -270,7 +284,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
         if ($method === 'POST') {

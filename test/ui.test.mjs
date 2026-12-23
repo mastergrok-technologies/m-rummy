@@ -39,7 +39,8 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
         if (path === '/api/join' && input.password !== 'friends') return route.fulfill({ status: 400, json: { error: 'Incorrect room password.' } });
         const code = path === '/api/join' ? input.code : 'CCCCCC123456';
         if (rooms.size >= 3) return route.fulfill({ status: 400, json: { error: 'You can join up to 3 tables.' } });
-        const next = { ...structuredClone(room), code, status: 'lobby', phase: 'draw', round: 0, version: 1, hand: [], messages: [], players: [room.players[0]] };
+        const next = { ...structuredClone(room), code, status: 'lobby', phase: 'draw', round: 0, version: 1, hand: [], messages: [], players: [room.players[0]], mode: input.mode || 'points', target: input.target || 0, game: null };
+        if (path === '/api/create') requests.push({ create: input });
         rooms.set(code, next); return route.fulfill({ json: { ...next, serverTime: Date.now() } });
       }
       if (path === '/api/action') {
@@ -49,6 +50,10 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
         if (input.action === 'leave') { rooms.delete(input.code); return route.fulfill({ json: { left: true } }); }
         if (input.action === 'chat' && rejectChat) { rejectChat = false; return route.fulfill({ status: 400, json: { error: 'Chat is temporarily unavailable.' } }); }
         if (input.action === 'declare') return route.fulfill({ status: 400, json: { error: 'Your hand needs a pure sequence.' } });
+        // Arrange is read-only on the server: a grouping of your own hand, no version change.
+        if (input.action === 'arrange') return route.fulfill({ json: entry.arrange || { valid: false, deadwood: 0, groups: [{ type: 'pure', ids: ['card-0', 'card-1', 'card-2'] }, { type: 'sequence', ids: ['card-3', 'card-4', 'card-5', 'card-6'] }, { type: 'set', ids: ['card-7', 'card-8', 'card-9'] }], loose: ['card-10', 'card-11', 'card-12'] } });
+        if (input.action === 'setMode') { target.mode = input.mode; target.target = input.target; }
+        if (input.action === 'newGame') { target.status = 'lobby'; target.game = null; target.result = null; target.hand = []; target.players.forEach(p => { p.total = 0; p.eliminated = 0; }); }
         if (input.action === 'addBot') target.players.push({ id: `bot-${target.players.length}`, name: 'Practice bot', bot: true, total: 0, count: 0, turns: 0 });
         if (input.action === 'removeBot') target.players = target.players.filter(p => p.id !== input.playerId);
         if (input.action === 'start') { target.status = 'playing'; target.round = (target.round || 0) + 1; target.result = null; target.phase = 'draw'; target.drawnOpen = null; target.deadline = Date.now() + 60000; target.hand = hand; }
@@ -1169,8 +1174,8 @@ test('the side menu opens from the hamburger, traps focus, closes on Esc and bac
   await page.locator('#menu-dialog[open]').waitFor();
   assert.equal(await burger.getAttribute('aria-expanded'), 'true');
   assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
-  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
-  assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Leaderboard|Wallet|Responsible/i);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Wallet|Responsible/i);
   for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
   // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.
   await page.locator('[data-menu="sign-out"]').focus(); await page.keyboard.press('Tab');
@@ -1542,8 +1547,8 @@ test('uncertain suggestion save retains the draft and recovers the same receipt 
 
 test('local groups stay scoped to a table and Group appears only for two or more selected cards', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
-  assert.equal(await page.locator('.hand-tools button').count(),1);
-  for (const action of ['arrange','undo-arrangement','clear-selection']) assert.equal(await page.locator(`[data-action="${action}"]`).count(),0);
+  assert.equal(await page.locator('.hand-tools button').count(),2);
+  for (const action of ['undo-arrangement','clear-selection']) assert.equal(await page.locator(`[data-action="${action}"]`).count(),0);
   await page.locator('[data-card="card-0"]').click(cardTap);
   assert.equal(await page.locator('[data-action="group"]').count(),0);
   for(const id of ['card-1','card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
@@ -3241,3 +3246,157 @@ test('an ICE restart fetches fresh relay credentials when the old ones are about
   await a.page.waitForFunction(() => window.__voicePeers?.().bob === 'connected', null, { timeout: 30000 });
   assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
 });
+
+// Game modes, Arrange and the leaderboard (docs/GAME_MODES.md).
+const modeShots = process.env.MODE_SCREENSHOT_DIR;
+const modeShot = async (page, name, locator) => { if (modeShots) { await mkdir(modeShots, { recursive: true }); await (locator || page).screenshot({ path: resolve(modeShots, `${name}.png`), ...(locator ? {} : { fullPage: false }) }); } };
+const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open]')].every(d => d.scrollWidth <= d.clientWidth + 1));
+
+for (const [width, height] of [[390, 844], [320, 640]]) {
+  test(`create table with a game mode at ${width}px`, async t => {
+    const { page, requests, rooms, errors } = await fixture(t, { width, height });
+    await page.locator('[data-add-table]').first().click();
+    await page.locator('#tables-dialog[open]').waitFor();
+    assert.equal(await page.locator('[data-game-mode="points"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-game-deals]').count(), 0);
+    await page.locator('[data-game-mode="pool-201"]').click();
+    assert.equal(await page.locator('[data-game-mode="pool-201"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await page.locator('#game-mode-help').innerText(), /Reach 201/);
+    await page.locator('[data-game-mode="deals"]').click(); await page.locator('[data-game-deals="6"]').click();
+    assert.equal(await page.locator('[data-game-deals="6"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await noOverflow(page), true);
+    for (const box of await page.locator('.game-mode-picker button').evaluateAll(b => b.map(x => x.getBoundingClientRect().height))) assert.ok(box >= 44, `pill ${box}px`);
+    if (width === 390) await modeShot(page, 'create-sheet-mode-pills');
+    // Join hides the mode choice; Create brings it back unchanged.
+    await page.locator('[data-table-mode="join"]').click(); assert.equal(await page.locator('#new-table-mode-row').isHidden(), true);
+    await page.locator('[data-table-mode="create"]').click(); assert.equal(await page.locator('[data-game-deals="6"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('#table-entry-submit').click();
+    await page.locator('.waiting-page').waitFor();
+    assert.deepEqual(requests.find(r => r.create).create.mode, 'deals'); assert.equal(requests.find(r => r.create).create.target, 6);
+    assert.equal(rooms.get('CCCCCC123456').mode, 'deals');
+    assert.match(await page.locator('.mode-badges').innerText(), /Deals · 6/);
+    assert.equal(await page.locator('[data-room-deals="6"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[data-room-mode="pool-101"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-room-mode="pool-101"]')?.getAttribute('aria-pressed') === 'true');
+    assert.deepEqual(requests.filter(r => r.action === 'setMode').map(r => [r.mode, r.target]), [['pool', 101]]);
+    assert.equal(await noOverflow(page), true);
+    assert.deepEqual(errors, []);
+  });
+}
+
+for (const [width, height] of [[390, 844], [844, 390]]) test(`Arrange applies the server suggestion to local groups at ${width}x${height}`, async t => {
+  const { page, requests, errors } = await fixture(t, { width, height });
+  await page.locator('[data-action="arrange"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.hand-group').length === 4);
+  assert.deepEqual(await page.locator('.hand-group .group-heading span').allInnerTexts(), ['Pure sequence', 'Sequence', 'Set', 'Ungrouped']);
+  assert.match(await page.locator('#toast').innerText(), /Arranged: 2 sequences \(1 pure\), 1 set, 3 to place/);
+  const sent = requests.filter(r => r.action === 'arrange');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem('mr-groups-ABCDEF123456-1'))).map(g => g.title), ['Pure sequence', 'Sequence', 'Set']);
+  await modeShot(page, width > height ? 'arrange-result-landscape' : 'arrange-result');
+  assert.equal(await noOverflow(page), true);
+  assert.deepEqual(errors, []);
+});
+
+test('sideways pool table keeps the mode banner, the Out seat, Arrange and the Drop cost on screen', async t => {
+  const players = [{ id: 'me', name: 'Me', total: 30, turns: 0, count: 13, eliminated: 0 }, { id: 'other', name: 'Friend', total: 72, count: 13, eliminated: 0 }, { id: 'third', name: 'Asha', total: 214, count: 0, eliminated: 2, spectator: true, dropped: true }];
+  const { page, errors } = await fixture(t, { width: 844, height: 390 }, false, { mode: 'pool', target: 201, round: 4, players, dropPenalties: [25, 50],
+    game: { deal: 4, over: false, tiebreak: false, tied: [], eliminations: [{ id: 'third', name: 'Asha', deal: 2, total: 214 }], standings: [] } });
+  for (const [selector, text] of [['[data-header-mode]', /^Pool 201 · Deal 4$/], ['[data-player-seat="third"] [data-seat-status="out"]', /^Out · 214$/], ['.control-bar [data-action="drop"]', /Drop · 25/], ['[data-action="arrange"]', /Arrange/]]) {
+    assert.equal(await page.locator(selector).isVisible(), true, selector);
+    assert.match(await page.locator(selector).innerText(), text);
+  }
+  assert.deepEqual(await hitMisses(page.locator('[data-action="arrange"]')), []);
+  assert.equal(await noOverflow(page), true);
+  await modeShot(page, 'pool-table-landscape');
+  assert.deepEqual(errors, []);
+});
+
+test('pool table banner, deal progress, game-over results and Start a new game', async t => {
+  const players = [{ id: 'me', name: 'Me', total: 30, turns: 0, count: 13, eliminated: 0 }, { id: 'other', name: 'Friend', total: 72, count: 13, eliminated: 0 }, { id: 'third', name: 'Asha', total: 104, count: 0, eliminated: 2, spectator: true, dropped: true }];
+  const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 }, false, { mode: 'pool', target: 101, round: 3, players, dropPenalties: [20, 40],
+    game: { deal: 3, over: false, tiebreak: false, tied: [], eliminations: [{ id: 'third', name: 'Asha', deal: 2, total: 104 }], standings: [] } });
+  // The Figma top banner names the mode and deal; the knocked-out seat reads "Out · 104"; Drop shows its cost.
+  assert.equal(await page.locator('[data-header-mode]').innerText(), 'Pool 101 · Deal 3');
+  assert.equal(await page.locator('[data-header-mode]').isVisible(), true);
+  assert.equal(await page.locator('[data-player-seat="third"] [data-seat-status="out"]').innerText(), 'Out · 104');
+  assert.equal(await page.locator('[data-player-seat="third"] [data-seat-status="out"]').isVisible(), true);
+  assert.match(await page.locator('.control-bar [data-action="drop"]').innerText(), /Drop · 20/);
+  assert.equal(await page.locator('.control-bar [data-action="arrange"], .hand-tools [data-action="arrange"]').first().isVisible(), true);
+  await modeShot(page, 'pool-table-banner');
+  await open(page, 'Table info');
+  assert.match(await page.locator('#game-dialog').innerText(), /Game mode\s+Pool 101/);
+  await close(page);
+  // Friend reaches 101: game over.
+  Object.assign(room, { status: 'finished', version: room.version + 1, players: [players[0], { ...players[1], total: 112, eliminated: 3 }, players[2]],
+    result: { winner: 'me', winnerName: 'Me', reason: 'declaration', groups: [], scores: [{ id: 'me', name: 'Me', penalty: 0, total: 30, hand: [] }, { id: 'other', name: 'Friend', penalty: 40, total: 112, hand: [] }], pointsAward: { winner: 'me', amount: 200, eligible: true, perOpponent: 100, game: true } },
+    game: { deal: 3, over: true, winner: 'me', winnerName: 'Me', reason: 'last-standing', tiebreak: false, tied: [],
+      standings: [{ id: 'me', name: 'Me', total: 30, eliminated: 0 }, { id: 'other', name: 'Friend', total: 112, eliminated: 3 }, { id: 'third', name: 'Asha', total: 104, eliminated: 2 }],
+      eliminations: [{ id: 'third', name: 'Asha', deal: 2, total: 104 }, { id: 'other', name: 'Friend', deal: 3, total: 112 }], award: { winner: 'me', amount: 200, eligible: true, game: true } } });
+  await page.locator('[data-game-over]').waitFor();
+  assert.match(await page.locator('[data-game-over]').innerText(), /Me wins the game[^]*Out in deal 3[^]*Out in deal 2/);
+  assert.match(await page.locator('.results').innerText(), /\+200 play points credited to Me’s profile for winning the game/);
+  assert.equal(await page.locator('.results [data-action="start"]').count(), 0);
+  assert.equal(await noOverflow(page), true);
+  await page.locator('[data-game-over]').scrollIntoViewIfNeeded();
+  await modeShot(page, 'pool-game-over-results', page.locator('.results'));
+  await page.locator('[data-action="newGame"]').click();
+  await page.locator('.waiting-page').waitFor();
+  assert.ok(requests.some(r => r.action === 'newGame'));
+  assert.deepEqual(errors, []);
+});
+
+test('deals tie results explain the extra deal among the tied players', async t => {
+  const players = [{ id: 'me', name: 'Me', total: 40, turns: 0, count: 13 }, { id: 'other', name: 'Friend', total: 40, count: 13 }, { id: 'third', name: 'Asha', total: 75, count: 13, sitOut: true }];
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { mode: 'deals', target: 3, round: 3, status: 'finished', players,
+    game: { deal: 3, over: false, tiebreak: true, tied: ['me', 'other'], eliminations: [], standings: [] },
+    result: { winner: 'other', winnerName: 'Friend', reason: 'declaration', groups: [], scores: players.map(p => ({ id: p.id, name: p.name, penalty: p.id === 'other' ? 0 : 20, total: p.total, hand: [] })), pointsAward: { winner: 'other', amount: 0, eligible: true, deferred: true } } });
+  await page.locator('[data-game-progress]').waitFor();
+  assert.match(await page.locator('[data-game-progress]').innerText(), /Tie on the lowest total: Me and Friend play an extra deal/);
+  assert.match(await page.locator('.results').innerText(), /Points are paid when the game ends/);
+  assert.match(await page.locator('.results [data-action="start"]').innerText(), /Deal next round/);
+  assert.equal(await noOverflow(page), true);
+  await page.locator('[data-game-progress]').scrollIntoViewIfNeeded();
+  await modeShot(page, 'deals-tie-results', page.locator('.results'));
+  assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[390, 844], [320, 640]]) {
+  test(`leaderboard tabs, medals and your row at ${width}px`, async t => {
+    const { page, errors } = await accountFixture(t, { width, height });
+    const boards = {
+      week: { period: 'week', entries: [1, 2, 3, 4, 5].map(rank => ({ rank, name: ['Priya Sharma', 'Rahul', 'Me', 'Anil Kumar Venkataraman', 'Divya'][rank - 1], avatar: rank % 5 || null, earned: 1500 - rank * 200, wins: 8 - rank, you: rank === 3 })), me: { rank: 3, name: 'Me', avatar: null, earned: 900, wins: 5, you: true } },
+      all: { period: 'all', entries: Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, name: `Player ${i + 1}`, avatar: (i % 5) + 1, earned: 9000 - i * 300, wins: 40 - i, you: false })), me: { rank: 27, name: 'Me', avatar: null, earned: 400, wins: 2, you: true } },
+    };
+    const asked = []; let failNext = false;
+    await page.route('http://rummy.test/api/leaderboard*', async route => {
+      const period = new URL(route.request().url()).searchParams.get('period'); asked.push(period);
+      if (failNext) { failNext = false; return route.fulfill({ status: 503, json: { error: 'The server is busy. Try again shortly.' } }); }
+      await new Promise(r => setTimeout(r, 150));
+      return route.fulfill({ json: boards[period] });
+    });
+    await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+    await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="leaderboard"]').click();
+    await page.locator('#leaderboard-dialog[open]').waitFor();
+    await page.locator('.leaderboard-row').first().waitFor();
+    assert.equal(await page.locator('[data-leaderboard-period="week"]').getAttribute('aria-current'), 'page');
+    assert.deepEqual(await page.locator('.leaderboard-rank[class*=medal-]').evaluateAll(els => els.map(e => e.className.split('medal-')[1])), ['gold', 'silver', 'bronze']);
+    assert.equal(await page.locator('.leaderboard-row[aria-current="true"]').count(), 1);
+    assert.match(await page.locator('.leaderboard-row[aria-current="true"]').innerText(), /Me\s*You/);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'leaderboard-week');
+    await page.locator('[data-leaderboard-period="all"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-leaderboard-period="all"]').getAttribute('aria-current') === 'page' && document.querySelectorAll('.leaderboard-list .leaderboard-row').length === 21);
+    assert.match(await page.locator('.leaderboard-own').innerText(), /27[^]*Me[^]*You/);
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.leaderboardPeriod), 'all');
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'leaderboard-all-time');
+    failNext = true; await page.locator('[data-leaderboard-period="week"]').click();
+    await page.locator('.leaderboard-error').waitFor();
+    assert.match(await page.locator('.leaderboard-error').innerText(), /server is busy/);
+    await page.locator('[data-leaderboard-retry]').click(); await page.locator('.leaderboard-row').first().waitFor();
+    assert.deepEqual(asked, ['week', 'all', 'week', 'week']);
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('#leaderboard-dialog').evaluate(d => d.open), false);
+    assert.deepEqual(errors, []);
+  });
+}
