@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = false, initial = {}, entry = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, ...(entry.touch ? { hasTouch: true } : {}) });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   if (entry.init) await page.addInitScript(entry.init, entry.initArg);
   const hand = Array.from({ length: 13 }, (_, i) => ({ id: `card-${i}`, rank: i + 1, suit: 'H' }));
@@ -1579,14 +1579,16 @@ test('local groups stay scoped to a table and Group appears only for two or more
 const groupIds = (page, key) => page.locator(`.hand-scroll [data-group="${key}"] [data-card]`).evaluateAll(els => els.map(el => el.dataset.card));
 const center = async locator => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
 const pressCard = async (page, id) => { const box = await page.locator(`[data-card="${id}"]`).boundingBox(); await page.mouse.move(box.x + cardTap.position.x, box.y + cardTap.position.y); await page.mouse.down(); };
+// A mouse drag starts once the card has moved more than 8px.
+const liftCard = async (page, id) => { const box = await page.locator(`[data-card="${id}"]`).boundingBox(); await pressCard(page, id); await page.mouse.move(box.x + cardTap.position.x, box.y + cardTap.position.y - 14, { steps: 2 }); };
 const makeGroup = async (page, ids) => { for (const id of ids) await page.locator(`[data-card="${id}"]`).click(cardTap); await page.locator('[data-action="group"]').click(); };
 
 test('dragging a card onto another group moves it', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844});
   await makeGroup(page,['card-0','card-1','card-2']); await makeGroup(page,['card-3','card-4']);
   assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']);
-  // Long-press, then carry the card to group 1.
-  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  // Pull the card out of the fan, then carry it to group 1.
+  await liftCard(page,'card-0');
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
   assert.equal(await page.locator('body > .drag-ghost').count(),1);
   assert.equal(await page.locator('.new-group-zone').isVisible(),true);
@@ -1595,12 +1597,13 @@ test('dragging a card onto another group moves it', async t => {
   assert.equal(await page.locator('[data-group="1"].drop-target').count(),1);
   await page.mouse.up();
   assert.deepEqual(await groupIds(page,'0'),['card-1','card-2']);
-  assert.deepEqual(await groupIds(page,'1'),['card-3','card-4','card-0']);
+  // The card lands where the marker was: between the two cards under the pointer.
+  assert.deepEqual(await groupIds(page,'1'),['card-3','card-0','card-4']);
   assert.equal(await page.locator('.drag-ghost').count(),0);
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
   assert.equal(await page.locator('.new-group-zone').isVisible(),false);
   assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'false');
-  assert.match(await page.evaluate(code=>sessionStorage.getItem(`mr-groups-${code}-1`),room.code),/"card-3","card-4","card-0"/);
+  assert.match(await page.evaluate(code=>sessionStorage.getItem(`mr-groups-${code}-1`),room.code),/"card-3","card-0","card-4"/);
   // A quick vertical pull starts a drag without waiting; the trailing zone makes a new group.
   await pressCard(page,'card-5');
   const box=await page.locator('[data-card="card-5"]').boundingBox();
@@ -1614,7 +1617,7 @@ test('dragging a card onto another group moves it', async t => {
   assert.equal(requests.length,0); assert.deepEqual(errors,[]);
 });
 
-test('a short tap selects and a horizontal swipe scrolls without dragging', async t => {
+test('a short tap selects, and a sideways mouse pull drags instead of selecting', async t => {
   const {page,requests,errors}=await fixture(t,{width:390,height:844});
   await open(page,'Settings'); await page.getByLabel('Spread out hand cards').check(); await close(page);
   const hand=page.locator('.hand-scroll');
@@ -1622,15 +1625,18 @@ test('a short tap selects and a horizontal swipe scrolls without dragging', asyn
   await page.locator('[data-card="card-0"]').click(cardTap);
   assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'true');
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
-  const before=await hand.evaluate(el=>el.scrollLeft);
-  await pressCard(page,'card-2');
-  const box=await page.locator('[data-card="card-2"]').boundingBox();
-  await page.mouse.move(box.x+cardTap.position.x-80,box.y+cardTap.position.y+4,{steps:4});
-  assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
-  await page.waitForTimeout(300);
+  // A held mouse press without movement is still a tap.
+  await pressCard(page,'card-2'); await page.waitForTimeout(300);
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
   await page.mouse.up();
-  assert.equal(await hand.evaluate(el=>el.scrollLeft)>before,true);
+  assert.equal(await page.locator('[data-card="card-2"]').getAttribute('aria-pressed'),'true');
+  await page.locator('[data-card="card-2"]').click(cardTap);
+  // A sideways pull of more than 8px lifts the card (touch scrolls the hand instead; see the touch tests).
+  await pressCard(page,'card-2');
+  const box=await page.locator('[data-card="card-2"]').boundingBox();
+  await page.mouse.move(box.x+cardTap.position.x+12,box.y+cardTap.position.y+2,{steps:3});
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
+  await page.keyboard.press('Escape'); await page.mouse.up();
   assert.equal(await page.locator('.drag-ghost').count(),0);
   assert.equal(await page.locator('[data-card="card-2"]').getAttribute('aria-pressed'),'false');
   assert.equal(await page.locator('[data-card="card-0"]').getAttribute('aria-pressed'),'true');
@@ -1646,7 +1652,7 @@ test('a drag lost to a hidden page or a cancelled pointer is aborted and a new d
     assert.equal(await page.locator('.drag-ghost').count(),0); assert.equal(await page.locator('#player-hand-panel.dragging').count(),0);
   };
   // The page is hidden mid-drag; the release never arrives.
-  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  await liftCard(page,'card-0');
   const target=await center(page.locator('[data-group="1"]'));
   await page.mouse.move(target.x,target.y,{steps:6});
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
@@ -1655,22 +1661,22 @@ test('a drag lost to a hidden page or a cancelled pointer is aborted and a new d
   await page.evaluate(()=>{ delete document.hidden; });
   await page.mouse.up(); await unchanged();
   // A cancelled pointer mid-drag also cleans up.
-  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  await liftCard(page,'card-1');
   assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,pointerType:'mouse',bubbles:true})));
   await unchanged();
   await page.mouse.up(); await unchanged();
   // A drag left over from another pointer is dropped, not completed, when a new pointer starts.
-  await pressCard(page,'card-2'); await page.waitForTimeout(300);
+  await liftCard(page,'card-2');
   await page.evaluate(()=>document.querySelector('[data-card="card-5"]').dispatchEvent(new PointerEvent('pointerdown',{pointerId:77,pointerType:'touch',bubbles:true,clientX:1,clientY:1})));
   assert.equal(await page.locator('.drag-ghost').count(),0);
   await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:77,pointerType:'touch',bubbles:true})));
   await page.mouse.up(); await unchanged();
   // A fresh drag still starts and completes.
   await page.waitForTimeout(400);
-  await pressCard(page,'card-0'); await page.waitForTimeout(300);
+  await liftCard(page,'card-0');
   await page.mouse.move(target.x,target.y,{steps:6}); await page.mouse.up();
-  assert.deepEqual(await groupIds(page,'1'),['card-3','card-4','card-0']);
+  assert.deepEqual(await groupIds(page,'1'),['card-3','card-0','card-4']);
   assert.equal(requests.length,0); assert.deepEqual(errors,[]);
 });
 
@@ -1678,7 +1684,7 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
   test(`hand drag keeps the phone table in view at ${width}x${height}`, async t => {
     const {page,errors}=await fixture(t,{width,height});
     await makeGroup(page,['card-0','card-1','card-2']);
-    await pressCard(page,'card-4'); await page.waitForTimeout(300);
+    await liftCard(page,'card-4');
     assert.equal(await page.locator('#player-hand-panel.dragging').count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     for (const selector of ['.deck-area [data-draw="stock"]','.hand-scroll','.new-group-zone','[data-action="discard"]','[data-action="declare"]']) {
@@ -1696,14 +1702,14 @@ test('drop outside or on own group leaves arrangement intact', async t => {
   await makeGroup(page,['card-0','card-1','card-2']);
   const before=async()=>{assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']);assert.equal(await groupIds(page,'loose').then(ids=>ids.length),10);};
   // Dropped on the decks.
-  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  await liftCard(page,'card-1');
   const deck=await center(page.locator('.deck-area'));
   await page.mouse.move(deck.x,deck.y,{steps:6}); await page.mouse.up(); await before();
   // Held and released in place: no move, and the release is a slow tap that selects the card.
   await pressCard(page,'card-1'); await page.waitForTimeout(300); await page.mouse.up(); await before();
   assert.equal(await page.locator('[data-card="card-1"]').getAttribute('aria-pressed'),'true');
   // Escape aborts while over another group.
-  await pressCard(page,'card-1'); await page.waitForTimeout(300);
+  await liftCard(page,'card-1');
   const loose=await center(page.locator('[data-group="loose"]'));
   await page.mouse.move(loose.x,loose.y,{steps:6}); await page.keyboard.press('Escape');
   assert.equal(await page.locator('.drag-ghost').count(),0);
@@ -2722,7 +2728,7 @@ for (const [width, height] of [[844, 390], [667, 375]]) {
 }
 
 const dragTo = async (page, id, target) => {
-  await pressCard(page, id); await page.waitForTimeout(300);
+  await liftCard(page, id);
   const point = await center(target); await page.mouse.move(point.x, point.y, { steps: 6 });
 };
 test('dropping a card on SHOW HERE opens the declare confirm', async t => {
@@ -3400,3 +3406,247 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
     assert.deepEqual(errors, []);
   });
 }
+
+// ---------- Drag to arrange and discard, sound and vibration ----------
+const dragShots = process.env.DRAG_SCREENSHOT_DIR;
+const dragShot = async (page, name) => { if (dragShots) { await mkdir(dragShots, { recursive: true }); await page.screenshot({ path: resolve(dragShots, `${name}.png`) }); } };
+// Real touch input through the DevTools protocol: Chrome turns it into touch and pointer events, and scrolls natively.
+async function touchDrag(page, from, to, { hold = 260, steps = 8 } = {}) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: Math.round(p.x), y: Math.round(p.y) }] : [] });
+  await touch('touchStart', from); await page.waitForTimeout(hold);
+  let at = from;
+  const moveTo = async target => { for (let i = 1; i <= steps; i++) await touch('touchMove', { x: at.x + (target.x - at.x) * i / steps, y: at.y + (target.y - at.y) * i / steps }); at = target; };
+  if (to) await moveTo(to);
+  return { moveTo, end: () => touch('touchEnd'), cancel: () => touch('touchCancel') };
+}
+const cardPoint = async (page, id, dx = cardTap.position.x, dy = cardTap.position.y) => { const box = await page.locator(`.hand-scroll [data-card="${id}"]`).boundingBox(); return { x: box.x + dx, y: box.y + dy }; };
+// The right-hand edge of a group's last card: a drop there lands after it.
+const groupEnd = async (page, key) => { const box = await page.locator(`.hand-scroll [data-group="${key}"] [data-card]`).last().boundingBox(); return { x: box.x + box.width - 6, y: box.y + box.height / 2 }; };
+const nextPoll = async (page, room, change = () => {}) => { change(); room.version++; await page.waitForTimeout(1500); };
+
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  test(`touch drag reorders a group and the order survives a poll and a reload at ${width}x${height}`, async t => {
+    const { page, room, requests, errors } = await fixture(t, { width, height }, false, {}, { touch: true });
+    await makeGroup(page, ['card-0', 'card-1', 'card-2']);
+    assert.deepEqual(await groupIds(page, '0'), ['card-0', 'card-1', 'card-2']);
+    // Hold card-0 and lift it, then carry it past card-2: the lifted card follows and the marker sits after card-2.
+    // Targets are measured after the lift, once the + zone for a new group has appeared.
+    const from = await cardPoint(page, 'card-0'), drag = await touchDrag(page, from, { x: from.x, y: from.y - 16 }, { steps: 2 });
+    await drag.moveTo(await groupEnd(page, '0'));
+    assert.equal(await page.locator('#player-hand-panel.dragging').count(), 1);
+    assert.equal(await page.locator('body > .drag-ghost').count(), 1);
+    assert.equal(await page.locator('.drop-marker:not([hidden])').count(), 1);
+    await dragShot(page, `mid-drag-${width}x${height}`);
+    await drag.end();
+    assert.deepEqual(await groupIds(page, '0'), ['card-1', 'card-2', 'card-0']);
+    assert.equal(await page.locator('.drag-ghost, .drop-marker').count(), 0);
+    // A poll with a new table version redraws the hand in the same order, and so does a reload.
+    await nextPoll(page, room, () => room.messages.push({ id: 'p1', name: 'Friend', playerId: 'other', text: 'hi', time: Date.now() }));
+    assert.deepEqual(await groupIds(page, '0'), ['card-1', 'card-2', 'card-0']);
+    await page.reload(); await page.locator('#connection').waitFor(); await page.locator('.hand-scroll [data-group="0"]').waitFor();
+    assert.deepEqual(await groupIds(page, '0'), ['card-1', 'card-2', 'card-0']);
+    assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+  });
+
+  test(`touch drag to the open pile discards that card once during your discard phase at ${width}x${height}`, async t => {
+    const { page, requests, errors } = await fixture(t, { width, height }, false, {}, { touch: true });
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    const pile = await center(page.locator('.open-pile'));
+    const drag = await touchDrag(page, await cardPoint(page, 'card-5'), pile);
+    assert.equal(await page.locator('.open-pile.discard-ready.drop-target').count(), 1);
+    await dragShot(page, `discard-target-${width}x${height}`);
+    await drag.end();
+    await page.waitForFunction(() => !document.querySelector('[data-card="card-5"]'));
+    const discards = requests.filter(r => r.action === 'discard');
+    assert.equal(discards.length, 1); assert.equal(discards[0].cardId, 'card-5');
+    assert.deepEqual(requests.map(r => r.action), ['draw', 'discard']);
+    assert.equal(await page.locator('.drag-ghost, .drag-return, .discard-ready').count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('a touch tap selects without dragging, and an early touch move scrolls instead of lifting the card', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { touch: true });
+  await page.touchscreen.tap(...Object.values(await cardPoint(page, 'card-3')));
+  await page.locator('[data-card="card-3"][aria-pressed="true"]').waitFor();
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(), 0);
+  // Moving at once (no hold) never lifts the card.
+  const from = await cardPoint(page, 'card-6');
+  const swipe = await touchDrag(page, from, { x: from.x - 60, y: from.y }, { hold: 20 });
+  assert.equal(await page.locator('#player-hand-panel.dragging, .drag-ghost').count(), 0);
+  await swipe.end();
+  assert.equal(await page.locator('[data-card="card-6"]').getAttribute('aria-pressed'), 'false');
+  // A hold released without moving is a tap.
+  const hold = await touchDrag(page, await cardPoint(page, 'card-7'), null, { hold: 300 });
+  assert.equal(await page.locator('[data-card="card-7"].drag-armed').count(), 1);
+  await hold.end();
+  await page.locator('[data-card="card-7"][aria-pressed="true"]').waitFor();
+  assert.equal(await page.locator('[data-card="card-3"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.drag-ghost, .drag-armed').count(), 0);
+  assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+});
+
+test('drag moves a card into another group at a position and out to Ungrouped, which keeps its order', async t => {
+  const { page, room, requests, errors } = await fixture(t, { width: 1280, height: 900 });
+  await makeGroup(page, ['card-0', 'card-1', 'card-2']); await makeGroup(page, ['card-3', 'card-4']);
+  // Into group 1, before card-3.
+  await liftCard(page, 'card-1');
+  const before = await cardPoint(page, 'card-3', 2, 30);
+  await page.mouse.move(before.x, before.y, { steps: 8 });
+  assert.equal(await page.locator('[data-group="1"].drop-target').count(), 1);
+  await page.mouse.up();
+  assert.deepEqual(await groupIds(page, '0'), ['card-0', 'card-2']);
+  assert.deepEqual(await groupIds(page, '1'), ['card-1', 'card-3', 'card-4']);
+  // Out to Ungrouped, at the front.
+  await liftCard(page, 'card-4');
+  const front = await cardPoint(page, 'card-5', 2, 30);
+  await page.mouse.move(front.x, front.y, { steps: 8 }); await page.mouse.up();
+  assert.deepEqual(await groupIds(page, '1'), ['card-1', 'card-3']);
+  assert.deepEqual((await groupIds(page, 'loose')).slice(0, 3), ['card-4', 'card-5', 'card-6']);
+  // Reordering Ungrouped sticks through a poll and a reload.
+  await liftCard(page, 'card-5');
+  const late = await cardPoint(page, 'card-12', 2, 30);
+  await page.mouse.move(late.x, late.y, { steps: 10 }); await page.mouse.up();
+  const loose = ['card-4', 'card-6', 'card-7', 'card-8', 'card-9', 'card-10', 'card-11', 'card-5', 'card-12'];
+  assert.deepEqual(await groupIds(page, 'loose'), loose);
+  await nextPoll(page, room);
+  assert.deepEqual(await groupIds(page, 'loose'), loose);
+  await page.reload(); await page.locator('.hand-scroll [data-group="loose"]').waitFor();
+  assert.deepEqual(await groupIds(page, 'loose'), loose);
+  assert.deepEqual(await groupIds(page, '1'), ['card-1', 'card-3']);
+  assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+});
+
+test('a drag to the open pile when discarding is not legal sends nothing and the card snaps back', async t => {
+  const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { touch: true });
+  const pile = await center(page.locator('.open-pile'));
+  // Your turn, but you have not drawn yet.
+  let drag = await touchDrag(page, await cardPoint(page, 'card-2'), pile);
+  assert.equal(await page.locator('.open-pile.discard-ready, .open-pile.drop-target').count(), 0);
+  await drag.end();
+  assert.equal(await page.locator('.drag-ghost').count(), 0);
+  assert.equal(await page.locator('[data-card="card-2"]').count(), 1);
+  // Not your turn.
+  await nextPoll(page, room, () => { room.turn = 'other'; room.phase = 'discard'; });
+  drag = await touchDrag(page, await cardPoint(page, 'card-2'), pile);
+  assert.equal(await page.locator('.open-pile.discard-ready').count(), 0);
+  await drag.end();
+  // The card you just took from the open pile cannot go straight back.
+  await nextPoll(page, room, () => { room.turn = 'me'; room.phase = 'discard'; room.drawnOpen = 'card-2'; });
+  drag = await touchDrag(page, await cardPoint(page, 'card-2'), pile);
+  assert.equal(await page.locator('.open-pile.discard-ready').count(), 0);
+  await drag.end();
+  assert.deepEqual(await page.locator('.hand-scroll [data-card]').evaluateAll(els => els.map(el => el.dataset.card)), room.hand.map(c => c.id));
+  assert.deepEqual(requests, []); assert.deepEqual(errors, []);
+});
+
+test('a poll arriving mid-drag keeps the lifted card and the drag still drops', async t => {
+  const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 });
+  await makeGroup(page, ['card-0', 'card-1', 'card-2']); await makeGroup(page, ['card-3', 'card-4']);
+  await liftCard(page, 'card-0');
+  await page.evaluate(() => { document.querySelector('.hand-scroll [data-card="card-0"]').dataset.marked = 'yes'; });
+  const end = await groupEnd(page, '1');
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  // A new table version arrives (chat and the turn passes) while the card is still held.
+  await nextPoll(page, room, () => { room.turn = 'other'; room.messages.push({ id: 'mid', name: 'Friend', playerId: 'other', text: 'still here', time: Date.now() }); });
+  assert.equal(await page.locator('body > .drag-ghost').count(), 1);
+  assert.equal(await page.locator('#player-hand-panel.dragging').count(), 1);
+  assert.equal(await page.locator('.hand-scroll [data-card="card-0"].drag-source[data-marked="yes"]').count(), 1, 'the held card is the same element');
+  assert.match(await page.locator('#turn-guide-title').innerText(), /Friend is playing/, 'the rest of the table updated');
+  await page.mouse.move(end.x + 1, end.y, { steps: 2 }); await page.mouse.up();
+  assert.deepEqual(await groupIds(page, '1'), ['card-3', 'card-4', 'card-0']);
+  assert.equal(await page.locator('[data-marked]').count(), 0, 'the hand is redrawn after the drop');
+  assert.equal(await page.locator('.drag-ghost, #player-hand-panel.dragging').count(), 0);
+  assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+});
+
+test('Sound and Vibration toggles persist and Test sound plays', async t => {
+  const init = () => { window.__soundLog = []; };
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { init });
+  await open(page, 'Settings');
+  const soundBox = page.getByLabel('Sound', { exact: true }), vibrationBox = page.getByLabel('Vibration', { exact: true });
+  assert.equal(await soundBox.isChecked(), true); assert.equal(await vibrationBox.isChecked(), true);
+  await page.locator('[data-action="test-sound"]').click();
+  assert.deepEqual(await page.evaluate(() => window.__soundLog), ['turn']);
+  await dragShot(page, 'settings-sound-vibration');
+  await soundBox.uncheck(); await vibrationBox.uncheck();
+  await page.reload(); await page.locator('#connection').waitFor();
+  await open(page, 'Settings');
+  assert.equal(await page.getByLabel('Sound', { exact: true }).isChecked(), false);
+  assert.equal(await page.getByLabel('Vibration', { exact: true }).isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('mr-preferences'))), { sound: false, vibration: false });
+  assert.deepEqual(errors, []);
+});
+
+test('the Vibration toggle is hidden where the browser cannot vibrate', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { init: () => { delete Navigator.prototype.vibrate; } });
+  await open(page, 'Settings');
+  assert.equal(await page.getByLabel('Sound', { exact: true }).count(), 1);
+  assert.equal(await page.locator('[data-preference="vibration"]').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('the turn-start chime and vibration fire once per real turn start, never on polls, reloads or switches', async t => {
+  const init = () => { window.__soundLog = []; window.__vibrations = []; Navigator.prototype.vibrate = function (p) { window.__vibrations.push(p); return true; }; };
+  const { page, room, errors } = await fixture(t, { width: 390, height: 844 }, true, { turn: 'other' }, { init });
+  const log = () => page.evaluate(() => window.__soundLog.filter(cue => cue !== 'tick'));
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await log(), []);
+  // Your turn starts: one chime and one vibration, and repeated polls add nothing.
+  await nextPoll(page, room, () => { room.turn = 'me'; room.deadline = Date.now() + 60000; });
+  assert.deepEqual(await log(), ['turn']);
+  assert.deepEqual(await page.evaluate(() => window.__vibrations), [[40, 60, 40]]);
+  await page.waitForTimeout(1300);
+  await nextPoll(page, room);
+  assert.deepEqual(await log(), ['turn']);
+  // Drawing is a card flick, not another turn start; discarding passes the turn.
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+  await page.locator('[data-card="card-0"]').click(cardTap); await page.locator('[data-action="discard"]').click();
+  await page.waitForFunction(() => !document.querySelector('[data-card="card-0"]'));
+  assert.deepEqual(await log(), ['turn', 'draw', 'discard']);
+  // Switching to a table where it is already your turn, and back, plays nothing.
+  await page.locator('[data-switch-table="BBBBBB123456"]').click(); await page.waitForURL('**/?room=BBBBBB123456');
+  await page.locator(`[data-switch-table="${room.code}"]`).click(); await page.waitForURL(`**/?room=${room.code}`);
+  await page.waitForTimeout(1300);
+  assert.deepEqual(await log(), ['turn', 'draw', 'discard']);
+  // The next real turn start chimes again; a reload while it is your turn does not.
+  await nextPoll(page, room, () => { room.turn = 'me'; room.phase = 'draw'; room.deadline = Date.now() + 60000; });
+  assert.deepEqual(await log(), ['turn', 'draw', 'discard', 'turn']);
+  await page.reload(); await page.locator('#connection').waitFor(); await page.waitForTimeout(1500);
+  assert.deepEqual(await log(), []);
+  // With Sound off, a turn start is silent.
+  await page.evaluate(() => localStorage.setItem('mr-preferences', JSON.stringify({ sound: false })));
+  await page.reload(); await page.locator('#connection').waitFor();
+  await nextPoll(page, room, () => { room.turn = 'other'; });
+  await nextPoll(page, room, () => { room.turn = 'me'; room.deadline = Date.now() + 60000; });
+  assert.deepEqual(await log(), []);
+  assert.deepEqual(errors, []);
+});
+
+test('the last ten seconds of your turn tick once a second and vibrate once', async t => {
+  const init = () => { window.__soundLog = []; window.__vibrations = []; Navigator.prototype.vibrate = function (p) { window.__vibrations.push(p); return true; }; };
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { deadline: Date.now() + 13000 }, { init });
+  await page.waitForTimeout(6000);
+  const ticks = await page.evaluate(() => window.__soundLog.filter(cue => cue === 'tick').length);
+  assert.ok(ticks >= 2 && ticks <= 4, `ticks in the last seconds: ${ticks}`);
+  assert.deepEqual(await page.evaluate(() => window.__vibrations), [[90]]);
+  assert.deepEqual(errors, []);
+});
+
+test('a poll arriving mid touch drag keeps the held card and the page does not scroll under it', async t => {
+  const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { touch: true });
+  await makeGroup(page, ['card-0', 'card-1', 'card-2']); await makeGroup(page, ['card-3', 'card-4']);
+  const from = await cardPoint(page, 'card-1'), drag = await touchDrag(page, from, { x: from.x, y: from.y - 16 }, { steps: 2 });
+  const scrollY = await page.evaluate(() => scrollY);
+  await nextPoll(page, room, () => { room.messages.push({ id: 'mid', name: 'Friend', playerId: 'other', text: 'hello', time: Date.now() }); });
+  assert.equal(await page.locator('body > .drag-ghost').count(), 1);
+  await drag.moveTo(await groupEnd(page, '1'));
+  assert.equal(await page.locator('[data-group="1"].drop-target').count(), 1);
+  assert.equal(await page.evaluate(() => scrollY), scrollY);
+  await drag.end();
+  assert.deepEqual(await groupIds(page, '0'), ['card-0', 'card-2']);
+  assert.deepEqual(await groupIds(page, '1'), ['card-3', 'card-4', 'card-1']);
+  assert.equal(await page.locator('.drag-ghost, #player-hand-panel.dragging').count(), 0);
+  assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+});

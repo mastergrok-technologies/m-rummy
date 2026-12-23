@@ -440,9 +440,11 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
    under their right-hand neighbour, so every card's exposed edge stays clickable. */
 .hand-scroll .cards .card:focus-visible { z-index: 1; }
 .roomy-cards .hand-scroll .cards .card + .card { margin-left: 4px; }
-/* Drag to regroup. Cards scroll sideways natively; a vertical pull or a long press starts a drag (app.js). */
+/* Drag to arrange (app.js). On touch the hand scrolls sideways and the page up and down as usual; a card held
+   for 180ms is armed, and moving it then starts the drag. A mouse or pen drags after 8px. */
 .hand-scroll { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.hand-scroll .cards .card { touch-action: pan-x; }
+.hand-scroll .cards .card { touch-action: pan-x pan-y; }
+.hand-scroll .cards .card.drag-armed { outline: 2px solid var(--ui-accent); outline-offset: 2px; box-shadow: 0 10px 22px #00000066; }
 .new-group-zone { display: none; }
 #player-hand-panel.dragging .new-group-zone {
   /* Sticky, so the zone stays at the visible right edge even when the hand is wider than the screen. */
@@ -452,7 +454,15 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
 #player-hand-panel.dragging .new-group-zone::before { content: "+"; }
 .hand-group.drop-target, .new-group-zone.drop-target { border-radius: 10px; background: #f2a31b1f; outline: 2px dashed var(--ui-accent); outline-offset: 2px; }
 .hand-scroll .card.drag-source { opacity: .35; }
-.drag-ghost { position: fixed; top: 0; left: 0; z-index: 1000; margin: 0; pointer-events: none; box-shadow: 0 14px 30px #00000080; transition: none; }
+.drag-ghost, .drag-return { position: fixed; top: 0; left: 0; z-index: 1000; margin: 0; pointer-events: none; box-shadow: 0 14px 30px #00000080; transition: none; will-change: transform; }
+/* A drop that changes nothing glides the card home; reduced motion removes it at once (app.js). */
+.drag-return { transition: transform .18s ease-out; }
+/* Where the card will land: a bar between two cards, moved with transforms only. */
+.drop-marker { position: fixed; top: 0; left: 0; z-index: 999; width: 4px; border-radius: 2px; background: var(--ui-accent); box-shadow: 0 0 0 2px #0c2a2ecc, 0 0 12px var(--ui-accent); pointer-events: none; will-change: transform; }
+.drop-marker[hidden] { display: none; }
+/* The open pile takes a dragged card only when you may discard it now. */
+html #app .open-pile.discard-ready { outline: 2px dashed var(--ui-accent); outline-offset: 4px; border-radius: 10px; }
+html #app .open-pile.discard-ready.drop-target { outline: 3px solid #ffd54a; outline-offset: 4px; background: #ffd54a33; box-shadow: 0 0 0 6px #ffd54a40; }
 .hand-placeholder { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 22px; text-align: center; color: var(--night-muted); border: 1.5px dashed var(--night-line); border-radius: 18px; }
 .hand-placeholder span { font-size: 22px; letter-spacing: .4em; color: #cfe6e3; }
 
@@ -2888,3 +2898,6 @@ dialog.fg-page, #profile-dialog.fg-page {
 html #app.gameplay-page .seat.dropped:is(.out, .sitting-out) { opacity: .85; }
 html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: grayscale(.8); }
 #app.gameplay-page .pill-watching { flex: none; padding: 2px 8px; border-radius: 99px; background: #f03a2ee6; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+/* Settings: sound and vibration. */
+.settings-feedback .settings-test-sound { justify-self: start; margin-top: 4px; min-height: 44px; }
