@@ -31,6 +31,12 @@ function deploy_cancel_rounds(array &$state, int $nowMs): int {
         $room['stock'] = []; $room['discard'] = []; $room['indicator'] = null; $room['wildRank'] = 0; $room['turn'] = 0;
         $room['phase'] = 'draw'; $room['deadline'] = 0; $room['drawnOpen'] = null; $room['result'] = null;
         $room['rewardParticipants'] = []; $room['pointsSettled'] = true;
+        // Pool/deals: the cancelled deal was already counted. Rewind it, so the game never ends a deal early;
+        // a game cancelled on its first deal never started.
+        if (is_array($room['game'] ?? null)) {
+            $room['game']['deal'] = max(0, (int)($room['game']['deal'] ?? 0) - 1);
+            if ($room['game']['deal'] === 0) $room['game'] = null;
+        }
         $activity = is_array($room['activity'] ?? null) ? $room['activity'] : [];
         array_unshift($activity, ['id' => bin2hex(random_bytes(8)), 'text' => "Round $round was cancelled for an app update. No points changed.", 'time' => $nowMs]);
         $room['activity'] = array_slice($activity, 0, 40);

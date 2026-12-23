@@ -210,7 +210,7 @@ test('A forced deploy rewinds a pool or deals game by the cancelled deal, so it 
     // Re-dealing replays the cancelled deal: deals 2 still plays two deals.
     $deals = $state['rooms']['DEALS'];
     rummy_start($deals, 'p0'); same([$deals['game']['deal'], $deals['game']['over']], [2, false]);
-    rummy_drop($deals, $deals['players'][$deals['turn']]['id'] === 'p0' ? 'p1' : 'p1');
+    rummy_drop($deals, 'p1');
     same([$deals['game']['deal'], $deals['game']['over']], [2, true]);
     $pool = $state['rooms']['POOL'];
     rummy_start($pool, 'p0'); same($pool['game']['deal'], 2);
