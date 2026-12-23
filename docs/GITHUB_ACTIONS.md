@@ -134,6 +134,16 @@ After setup, pushes to `main` automatically deploy after syntax checks and relea
 
 Backups are intentionally retained for manual recovery; monitor disk space and remove old private backups yourself once no longer needed. The snapshots contain credentials and points data: never expose or commit them.
 
+## Forcing a deployment during play
+
+To deploy right away without waiting, open **Actions → Check and package → Run workflow** on `main` and tick **Cancel every round in progress and deploy now**. The installer then:
+
+- backs up `state.json` privately, as on every deploy;
+- cancels each round in progress. Cards are cleared, the table returns to its waiting room (the host can deal again), and its activity log says the round was cancelled for an update. No points change, because points and running totals only move when a round finishes;
+- installs the new code.
+
+Normal pushes to `main` never cancel rounds.
+
 ## Failures and recovery
 
 | Failure | Action |
@@ -144,7 +154,7 @@ Backups are intentionally retained for manual recovery; monitor disk space and r
 | Permission denied (publickey) | Authorize the matching `.pub` key on the correct Hostinger account; confirm the username. |
 | Target directory refused | Keep the private site directory outside public_html; set HOSTINGER_PUBLIC_PATH for a nested subdomain. Both configured directories must exist and be real, not symlinks. |
 | PHP CLI too old | Verify `php -v` over SSH and set `HOSTINGER_PHP_BINARY` to the available 8.2+ executable. |
-| A round is still playing | The job waited the full `HOSTINGER_DEPLOY_WAIT_MINUTES` and a round was still live. Finish it (or wait for a quiet moment) and run the workflow again. No code or balances were replaced. |
+| A round is still playing | Use a forced deployment (above) to cancel rounds now, or: the job waited the full `HOSTINGER_DEPLOY_WAIT_MINUTES` and a round was still live. Finish it (or wait for a quiet moment) and run the workflow again. No code or balances were replaced. |
 | Wrong existing `app_origin` | Correct it in private `server/config.php`, or fix `HOSTINGER_APP_URL`. |
 | Code-copy failure | The installer attempts code rollback under the locks; inspect the error and private backup before retrying. |
 | HTTPS/API smoke check failed | Code may already be installed. Check DNS, SSL, PHP logs, `.htaccess`, config, and permissions. The job does not automatically roll back data after an HTTP request may have upgraded it. Staging is retained for diagnosis. |
