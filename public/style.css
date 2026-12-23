@@ -2418,3 +2418,77 @@ body:has(#app.home-page) .site-footer { border-top-color: var(--hm-line); color:
   .home-guide { position: sticky; top: 84px; }
   .home-tab-joined .home-games { grid-column: 1 / -1; }
 }
+
+/* =========================================================================
+   Figma sheets and account pages (Create Game / Join Pool sheets, side menu,
+   My Account, Passbook, Learn Rummy, Suggestion Box). Same palette as the home
+   lobby: navy text, green actions, grey filled fields. Play points only.
+   Phones: bottom sheets with a rounded top, or full-height pages with a back
+   header. From 641px every sheet is a centred dialog of phone width.
+   ========================================================================= */
+:root {
+  --hm-navy: #27245d; --hm-muted: #6e6b8f; --hm-pill: #e9e8f0; --hm-line: #e4e3ee; --hm-field: #ececf1;
+  --hm-green: #1e9a6a; --hm-green-button: #167f56; --hm-green-hover: #116846; --hm-green-soft: #e2f3eb;
+  --hm-red: #f03a2e; --hm-red-button: #d42a1f; --hm-red-soft: #fdeceb; --hm-page: #f1f0f6;
+}
+dialog.fg-sheet {
+  width: min(440px, calc(100vw - 32px)); padding: 0 20px calc(22px + env(safe-area-inset-bottom));
+  border-radius: 20px; color: var(--hm-navy); font-family: var(--ui-font);
+}
+dialog.fg-sheet::backdrop { background: #14123ab3; backdrop-filter: blur(2px); }
+.fg-sheet .dialog-head { justify-content: flex-end; margin: 0 -20px; padding: 10px 10px 0 20px; background: #fff; }
+.fg-sheet .dialog-head .eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fg-sheet .dialog-head .icon-button { background: transparent; color: var(--hm-navy); font-size: 30px; font-weight: 300; }
+.fg-sheet .dialog-head .icon-button:hover { background: var(--hm-pill); }
+.fg-sheet > h2, .fg-sheet .fg-title {
+  margin: -6px 0 10px; font-family: var(--ui-font); font-size: 20px; font-weight: 700; line-height: 1.25; text-align: center; color: var(--hm-navy);
+}
+.fg-sheet p { color: var(--hm-muted); }
+.fg-sheet label, .fg-label {
+  display: block; margin: 16px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--hm-muted);
+}
+.fg-sheet label > span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.fg-sheet :is(input:not([type=checkbox], [type=radio]), select, textarea) {
+  min-height: 48px; border: 1px solid transparent; border-radius: 8px; background: var(--hm-field); color: var(--hm-navy); font-size: 16px;
+}
+.fg-sheet :is(input:not([type=checkbox], [type=radio]), select, textarea):hover { border-color: #d3d2e0; }
+.fg-sheet :is(input:not([type=checkbox], [type=radio]), select, textarea):focus-visible { border-color: var(--hm-navy); box-shadow: 0 0 0 3px #27245d26; background: #fff; }
+.fg-sheet input::placeholder, .fg-sheet textarea::placeholder { color: #85839f; }
+.fg-sheet .password-field button { min-height: 48px; border: 0; border-radius: 8px; background: var(--hm-pill); color: var(--hm-navy); }
+.fg-sheet .account-help, .fg-sheet small { font-size: 13px; color: var(--hm-muted); }
+.fg-sheet .button.primary, .fg-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 10px 20px; border: 0; border-radius: 8px;
+  background: var(--hm-green-button); color: #fff; font-size: 17px; font-weight: 700;
+}
+.fg-sheet .button.primary:hover:not(:disabled), .fg-primary:hover:not(:disabled) { background: var(--hm-green-hover); }
+.fg-sheet .button.primary:disabled, .fg-primary:disabled { background: var(--ui-disabled); color: var(--ui-disabled-text); }
+.fg-outline {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 10px 20px; border-radius: 8px;
+  border: 1.5px solid var(--hm-navy); background: #fff; color: var(--hm-navy); font-size: 17px; font-weight: 700;
+}
+.fg-outline:hover:not(:disabled) { background: var(--hm-pill); }
+/* Segmented choice: a grey track with a green pill for the chosen option. */
+.fg-segment {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 !important; padding: 0 !important; margin: 0 !important;
+  border-radius: 8px !important; background: var(--hm-field) !important; overflow: hidden;
+}
+.fg-segment button, .fg-segment .button {
+  min-width: 0; min-height: 44px !important; padding: 8px 10px; border: 0 !important; border-radius: 8px !important;
+  background: transparent !important; box-shadow: none !important; color: var(--hm-navy) !important; font-size: 15px; font-weight: 600; white-space: normal;
+}
+.fg-segment [aria-pressed=true], .fg-segment [aria-checked=true] { background: var(--hm-green-button) !important; color: #fff !important; }
+.fg-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; padding: 0; list-style: none; }
+.fg-facts li { padding: 3px 10px; border-radius: 99px; background: #fff; border: 1px solid #d9d8e5; font-size: 13px; font-weight: 600; color: var(--hm-navy); }
+
+/* Create / Join sheet */
+#tables-dialog .tables-dialog-hint { margin: 0; font-size: 14px; text-align: center; color: var(--hm-muted) !important; }
+#tables-dialog .tables-dialog-note { margin: 2px 0 0; font-size: 12px; text-align: center; }
+#tables-dialog .invite-preview { margin-top: 6px; font-size: 13px; }
+#tables-dialog .table-setup-summary { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--hm-page); }
+#tables-dialog .table-setup-summary h3 { margin: 0 0 2px; font-size: 14px; color: var(--hm-navy); }
+#tables-dialog .table-setup-summary p { font-size: 13px; }
+#tables-dialog #table-entry-submit { width: 100%; margin-top: 20px; }
+@media (max-width: 640px) {
+  dialog.fg-sheet { width: 100vw; max-width: 100vw; border-radius: 20px 20px 0 0; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
+  .fg-sheet .dialog-head::before { display: none; }
+}

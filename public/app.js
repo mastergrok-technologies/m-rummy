@@ -1182,6 +1182,9 @@ function setTableEntryMode(mode) {
   document.querySelector('#new-table-code').required = mode === 'join';
   document.querySelector('#new-table-access-row').hidden = mode !== 'create';
   document.querySelector('#table-entry-submit').textContent = mode === 'create' ? 'Create table' : 'Join table';
+  document.querySelector('#tables-dialog-title').textContent = mode === 'create' ? 'Create table' : 'Join table';
+  document.querySelector('#table-password-need').textContent = mode === 'create' ? '(optional)' : '(if required)';
+  document.querySelector('#tables-dialog').dataset.mode = mode;
   for (const button of document.querySelectorAll('[data-table-mode]')) button.setAttribute('aria-pressed', String(button.dataset.tableMode === mode));
 }
 document.addEventListener('click', event => {
