@@ -136,4 +136,18 @@ test('The rounds route needs a signed-in GET and validates paging', function() {
     catch (RummyApiError $e) { same($e->status, 405); }
 });
 
+test('The bonus route claims once with a POST of exactly {claim: true}', function() {
+    $s = rounds_store(['a']);
+    $s['sessions']['test-token'] = ['id' => 'a', 'csrf' => 'test-csrf', 'expires' => rummy_now() + 60000, 'accountId' => 'a'];
+    $_COOKIE['mr_session'] = 'test-token'; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'test-csrf'; $_SERVER['HTTP_ORIGIN'] = '';
+    $config = ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1];
+    $_GET = [];
+    try { rummy_handle($s, $config, 'bonus', 'GET', []); check(false, 'GET must be refused.'); } catch (RummyApiError $e) { same($e->status, 405); }
+    rejects(fn() => rummy_handle($s, $config, 'bonus', 'POST', ['claim' => true, 'amount' => 5000]), 'Send a bonus claim');
+    $first = rummy_handle($s, $config, 'bonus', 'POST', ['claim' => true]);
+    same([$first['claimed'], $first['account']['points'], $first['account']['bonus']['available']], [100, 10100, false]);
+    rejects(fn() => rummy_handle($s, $config, 'bonus', 'POST', ['claim' => true]), 'already claimed');
+    same($s['users']['a']['points'], 10100);
+});
+
 echo "$passed round history tests passed\n";

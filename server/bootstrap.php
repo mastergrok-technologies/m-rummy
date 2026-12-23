@@ -172,6 +172,13 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(is_string($filter), 'Choose a valid history filter.');
         return rummy_profile($store, $id, $offset, $filter);
     }
+    if ($route === 'bonus') {
+        if (empty($session['accountId'])) throw new RummyApiError('Sign in to claim your daily bonus.', 401);
+        if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
+        rummy_require($input === ['claim' => true], 'Send a bonus claim.');
+        rummy_limit($store, "bonus:$id", 10);
+        return rummy_claim_bonus($store, $id);
+    }
     if ($route === 'rounds') {
         if (empty($session['accountId'])) throw new RummyApiError('Sign in to see your rounds.', 401);
         if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
@@ -293,7 +300,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];

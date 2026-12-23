@@ -114,16 +114,51 @@ function rummy_account_summary(array $store, string $id): ?array {
     $avatar = $user['avatar'] ?? null;
     return ['id' => $user['id'], 'name' => $user['name'], 'username' => $user['username'],
         'avatar' => is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null,
-        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed']];
+        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed'], 'bonus' => rummy_bonus_status($user)];
+}
+/*
+ * Daily bonus: one claim per India calendar day (midnight IST). Day n of an
+ * unbroken streak pays RUMMY_DAILY_STEP x n, capped from day RUMMY_DAILY_CAP_DAY
+ * on; missing a whole day starts again at day 1.
+ */
+const RUMMY_DAILY_STEP = 100;
+const RUMMY_DAILY_CAP_DAY = 7;
+const RUMMY_IST_OFFSET_MS = 19800000;
+function rummy_ist_day(int $ms): string { return gmdate('Y-m-d', intdiv($ms + RUMMY_IST_OFFSET_MS, 1000)); }
+function rummy_bonus_amount(int $day): int { return RUMMY_DAILY_STEP * max(1, min($day, RUMMY_DAILY_CAP_DAY)); }
+/** What the home card shows: claimable today, the streak, today's and tomorrow's amounts, and the next reset. */
+function rummy_bonus_status(array $user, ?int $now = null): array {
+    $now ??= rummy_now();
+    $today = rummy_ist_day($now); $yesterday = rummy_ist_day($now - 86400000);
+    $last = $user['bonusDay'] ?? null; $streak = (int)($user['bonusStreak'] ?? 0);
+    $claimed = $last === $today;
+    $alive = $claimed || $last === $yesterday;
+    $day = $claimed ? $streak : ($alive ? $streak + 1 : 1);
+    $resetsAt = (intdiv($now + RUMMY_IST_OFFSET_MS, 86400000) + 1) * 86400000 - RUMMY_IST_OFFSET_MS;
+    return ['available' => !$claimed, 'streak' => $alive ? $streak : 0, 'day' => $day, 'amount' => rummy_bonus_amount($day),
+        'nextAmount' => rummy_bonus_amount($day + 1), 'capDay' => RUMMY_DAILY_CAP_DAY, 'resetsAt' => $resetsAt];
+}
+/** Claim today's bonus once; a second claim the same day is refused, so a double tap never pays twice. */
+function rummy_claim_bonus(array &$store, string $id, ?int $now = null): array {
+    $now ??= rummy_now();
+    rummy_require(isset($store['users'][$id]), 'Sign in to claim your daily bonus.');
+    $status = rummy_bonus_status($store['users'][$id], $now);
+    rummy_require($status['available'], 'You already claimed today’s bonus. Come back tomorrow.');
+    $today = rummy_ist_day($now);
+    rummy_credit($store, $id, "daily:$id:$today", $status['amount'], 'daily', ['streak' => $status['day']]);
+    $store['users'][$id]['bonusDay'] = $today; $store['users'][$id]['bonusStreak'] = $status['day'];
+    return ['claimed' => $status['amount'], 'streak' => $status['day'], 'account' => rummy_account_summary($store, $id)];
 }
 function rummy_profile(array $store, string $id, int $offset = 0, string $filter = 'all'): ?array {
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');
-    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog']);
+    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak']);
+    $p['bonus'] = rummy_bonus_status($store['users'][$id]);
     $p['avatar'] = isset($p['avatar']) && is_int($p['avatar']) && $p['avatar'] >= 1 && $p['avatar'] <= 5 ? $p['avatar'] : null;
     $events = array_reverse(array_values(array_filter($store['pointEvents'], fn($event) => $event['userId'] === $id)));
     $p['historyAllTotal'] = count($events);
-    if ($filter !== 'all') $events = array_values(array_filter($events, fn($event) => $event['type'] === $filter));
+    // The Bonus tab ('signup') lists the welcome bonus and daily bonuses.
+    if ($filter !== 'all') $events = array_values(array_filter($events, fn($event) => $event['type'] === $filter || ($filter === 'signup' && $event['type'] === 'daily')));
     $p['historyFilter'] = $filter;
     $p['history'] = array_map(function($event) { unset($event['userId']); return $event; }, array_slice($events, $offset, 20));
     $p['historyTotal'] = count($events); $p['historyOffset'] = $offset;
