@@ -930,3 +930,23 @@ test('the table banner names the mode and the control bar Drop shows the mode co
   const out = { ...pool, players: pool.players.map(p => p.id === pool.me ? { ...p, dropped: true, spectator: true, eliminated: 2, total: 210 } : p) };
   assert.match(gameplayMarkup(out, [], new Set(), '', '', gameplayHelpers), /<span class="pill-watching" role="status" data-spectator-note>Out · watching<\/span>/);
 });
+
+test('settings panel offers Sound, Vibration where supported, and Test sound', () => {
+  const on = settingsPanelMarkup({ code: 'ABC' }, false, { vibrationSupported: true }, '', { esc });
+  assert.match(on, /data-preference="sound"[^>]*checked/);
+  assert.match(on, /data-preference="vibration"[^>]*checked/);
+  assert.match(on, /data-action="test-sound"/);
+  const off = settingsPanelMarkup({ code: 'ABC' }, false, { sound: false, vibration: false, vibrationSupported: true }, '', { esc });
+  assert.doesNotMatch(off, /data-preference="sound"[^>]*checked/);
+  assert.doesNotMatch(off, /data-preference="vibration"[^>]*checked/);
+  assert.doesNotMatch(settingsPanelMarkup({ code: 'ABC' }, false, {}, '', { esc }), /data-preference="vibration"/);
+});
+
+test('gameplay renders ungrouped cards in the stored manual order', () => {
+  const hand = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, rank: i + 2, suit: 'S' }));
+  const state = { code: 'ABC', round: 1, status: 'playing', phase: 'draw', me: 'me', host: 'me', turn: 'me', hand, players: [{ id: 'me', name: 'Me', total: 0 }], indicator: { id: 'w', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 1, topDiscard: null, messages: [], activity: [], history: [] };
+  const card = c => `<button data-card="${c.id}"></button>`;
+  const html = gameplayMarkup(state, [{ ids: ['b'] }], new Set(), '', '', { esc, number: String, card, seatAvatar: () => '', turnText: () => '', ranks: {}, looseOrder: ['d', 'a'] });
+  const loose = html.slice(html.indexOf('data-group="loose"'));
+  assert.deepEqual([...loose.matchAll(/data-card="(\w)"/g)].map(m => m[1]).slice(0, 3), ['d', 'a', 'c']);
+});

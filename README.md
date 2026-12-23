@@ -13,6 +13,8 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).
 - Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
 - Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
+- Drag cards to reorder them within a group or Ungrouped, move them between groups, or drop one on the open pile to discard it on your turn (touch: hold a card briefly, then drag).
+- Hear short table sounds (your turn, draw, discard, mistakes, wins, the last 10 seconds) and feel a vibration when your turn starts, where the phone supports it; turn either off in the table's Settings.
 - Play timed turns with server-side validation and automatic missed-turn handling.
 - See round scores, cumulative penalty points, winning groups, and previous rounds.
 - Deal rematches with a rotating first player and retained scores.

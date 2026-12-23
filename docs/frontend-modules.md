@@ -29,6 +29,8 @@ The browser entry point is `public/app.js`. It owns session state, networking, t
 
 `public/voice.js` is a stateful controller (microphone, peer connections, audio) owned and called only by `app.js`; `public/ui/voice.js` is pure markup and helpers.
 
+`public/sound.js` is a small controller-side helper (Web Audio cues and `navigator.vibrate`) owned and called only by `app.js`; it renders nothing. Hand drag state, listeners and frames stay in `app.js`, and its pure helpers (`moveCardInHand`, `looseCardIds`, `insertionIndex`, `feedbackCues`, `feedbackPreferences`) are in `public/board-state.js`.
+
 ## Rules for further extraction
 
 1. Keep state mutations, event listeners, requests and timers in the controller until they can be moved with focused tests.

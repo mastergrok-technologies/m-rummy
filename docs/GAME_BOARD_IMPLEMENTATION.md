@@ -141,7 +141,8 @@ Deliberate differences:
 - Invite, Leave, Standings, How to play and Learn rummy moved off the table into the Settings sheet
   (same data attributes and handlers). The site header (profile, How to play) is hidden during play.
 - The only hand tool is Sort; Group appears when two or more cards are selected.
-- Cards can be dragged between groups.
+- Cards can be dragged: within a fan, between groups, to Ungrouped, to a new group, and onto the open pile
+  to discard (see "Drag, sound and vibration" below).
 - The sidebar is hidden in landscape and on phones. Chat and settings open from
   side buttons.
 - SHOW HERE declares exactly like the Declare button, including the confirmation.
@@ -151,3 +152,63 @@ Deliberate differences:
 - On short screens (sideways phones) and upright phones the table chips are 44px rings with the
   table number inside and a gold dot on your turn.
 - The best-declaration panel keeps its arrange action.
+
+## Drag, sound and vibration
+
+Front end only: no server, API or rule changes. The drag code and the cue wiring live in `public/app.js`;
+`public/sound.js` is a controller-side helper (Web Audio and `navigator.vibrate`, no rendering) whose
+lifetime app.js owns; the pure helpers are in `public/board-state.js` and unit-tested.
+
+Drag (Pointer Events, so touch, mouse and pen):
+
+- Mouse and pen: the drag starts once the card has moved more than 8px. A press without movement is a tap.
+- Touch: hold a card for 180ms (it is outlined, "armed"), then move it more than 8px. Moving sooner is the
+  browser's own scroll, sideways through the hand or up and down the page (`touch-action: pan-x pan-y` on
+  hand cards). A quick tap, or a hold released without moving, selects as before. Once a card is armed, its
+  own `touchmove` listener and the app's stop the page from scrolling under the finger.
+- While dragging, a lifted copy (`.drag-ghost`, fixed and moved by `transform`) follows the pointer and a
+  `.drop-marker` bar shows the insertion point. Work happens in one `requestAnimationFrame` per move:
+  reads (hit test, card rects) first, then transform writes, so the hand never reflows. Near either end of
+  an overflowing hand it auto-scrolls. With reduced motion (system setting or Reduce motion) the lifted card
+  is not tilted or scaled and a cancelled drop does not glide back.
+- Drops: before or after the card under the pointer, in any group or Ungrouped (`insertionIndex` splits each
+  fanned card at the middle of its visible strip); the `+` zone makes a new group; SHOW HERE keeps its
+  existing declare flow (it selects the card and opens the same confirmation). Escape, a cancelled pointer,
+  a hidden page, rotation or resize cancel the drag; a drop that changes nothing snaps back.
+- Drag to discard: during your discard phase the open pile is outlined (`.discard-ready`) only when that
+  card may be discarded now: the Discard button's rule for one selected card (`gameplayGuidance`), plus the
+  pending-action and connection guards. Dropping there sends exactly the Discard button's request,
+  `action('discard', { cardId })`. At any other time the pile is not a target and the card snaps back.
+  There is no drag-to-declare beyond SHOW HERE's existing behaviour.
+- Order is stored. Groups were already ordered id lists; the manual order of Ungrouped cards is stored
+  beside them (`mr-loose-<code>-<round>` in sessionStorage, written by `saveGroups`). `looseCardIds`
+  rebuilds Ungrouped as the stored order first, then any other ungrouped card in hand order (a draw lands at
+  the end), dropping ids that left the hand. `moveCardInHand` applies a drop. It names the neighbouring
+  card rather than an index, so a drop measured on a slightly stale hand still lands beside the right card,
+  and a missing neighbour falls back to the end of the named group. Sort clears the manual order.
+- Polls during a drag: `renderRoom` still redraws the table, but puts the existing hand panel back in place
+  of the fresh one, so the held card element (and touch delivery to it) survives. The fresh hand is drawn
+  when the drag ends. A change of table, round or screen cancels the drag instead.
+- Keyboard and screen-reader users keep the button flow (tap or Enter to select, then Discard, Group, Sort
+  or Arrange). Drag adds nothing to the accessibility tree; the lifted copy is `aria-hidden`.
+
+Sound and vibration:
+
+- Cues: your turn starts (two-note chime), you draw (soft filtered-noise flick), you discard (lower flick),
+  a table action fails (short low buzz), you win a round or a game (rising arpeggio), and one tick a second
+  through the last 10 seconds of your own turn. Each is synthesised with oscillators and envelopes, at most
+  about 400ms, at a modest volume. No audio files.
+- The AudioContext is created or resumed on your first pointer press or key press (autoplay rules). If Web
+  Audio is missing or blocked, nothing plays and nothing throws.
+- `feedbackCues(previous, next)` decides the turn and win cues from accepted snapshots of the table already
+  shown. A turn is identified by `code:round:deadline` (the server resets the deadline only when a turn
+  starts), so re-renders, repeated polls, a draw within your turn, a reload, or switching to a table where it
+  is already your turn play nothing.
+- Vibration (`navigator.vibrate`, where supported; not iOS Safari): a short pattern when your turn starts and
+  one pulse at 10 seconds left.
+- Settings has **Sound** and **Vibration** toggles, on by default, saved in `mr-preferences` in
+  localStorage like the display preferences. Vibration is hidden where the browser cannot vibrate. **Test
+  sound** plays the turn chime.
+- Test hook: when a page sets `window.__soundLog = []` before the app loads, every cue that plays is pushed
+  onto it (`public/sound.js`). The Playwright suite uses this; normal pages never set it.
+
