@@ -309,6 +309,8 @@ test('round results explain credited, practice and bot-won play points plainly',
   state.players=[...state.players,{id:'bot-1',name:'<Bot>',bot:true}];
   html=finish('bot-1',{winner:'bot-1',eligible:true,amount:0});
   assert.match(html,/data-points-award="none"/);assert.match(html,/a practice bot won/);assert.doesNotMatch(html,/<Bot>/);
+  state.players=state.players.filter(p=>p.id!=='bot-1');html=finish('bot-1',{winner:'bot-1',eligible:true,amount:0});
+  assert.match(html,/a practice bot won/,'still explained after the host removes the winning bot');
   html=finish('other',{winner:'other',eligible:true,amount:100});
   assert.match(html,/credited to &lt;Bot>’s profile/);assert.match(html,/Your play points<\/span><strong>No change/);
   state.result.pointsAward=undefined;assert.equal(pointsLine(state,esc,String),'');

@@ -7,7 +7,7 @@ export function pointsLine(state, esc, number) {
     ? `+${number(award.amount)} play points credited to ${esc(state.result.winnerName)}’s profile`
     : !award.eligible
       ? 'Practice round: no play points. Points are earned only when at least two registered players are dealt in.'
-      : state.players.find(p=>p.id===award.winner)?.bot
+      : String(award.winner || '').startsWith('bot-') || state.players.find(p=>p.id===award.winner)?.bot
         ? 'No play points: a practice bot won this round. Balances are unchanged.'
         : 'No play points for this round. Balances are unchanged.';
   return `<p class="win-points${award.amount ? '' : ' no-points'}" data-points-award="${award.amount ? 'credited' : award.eligible ? 'none' : 'practice'}">${text}</p>`;

@@ -234,6 +234,8 @@ function refreshOpenProfile() {
   if (key === `${profileData.points}:${profileData.wins}:${profileData.roundsPlayed}` || key === profileRefreshKey) return;
   // Never throw away an avatar choice in progress; the figures above are already patched.
   if (dialog.querySelector('.profile-avatar-picker[open]')) return;
+  // Nor collapse a history entry someone is reading; the reload waits until it is closed.
+  if (dialog.querySelector('.profile-event[open]')) return;
   profileRefreshKey = key;
   loadProfile(profileOffset, profileFilter);
 }
