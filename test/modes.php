@@ -385,4 +385,95 @@ test('Table summaries and room views carry the mode', function() {
     same([$view['active']['mode'], $view['active']['target'], $view['active']['game']['deal']], ['deals', 3, 1]);
 });
 
+test('Mode cannot change while a game is in progress, even back in the waiting room', function() {
+    $r = mode_table('pool', 101, 3);
+    rummy_drop($r, 'p1'); rummy_drop($r, 'p2');
+    $r['status'] = 'lobby';   // As after a forced deploy cancels the next deal.
+    rejects(function() use (&$r) { rummy_set_mode($r, 'p0', 'deals', 3); }, 'between games');
+    same([$r['mode'], $r['target']], ['pool', 101]);
+});
+
+test('The host cannot remove practice bots during a game, only between games', function() {
+    $s = modes_store(['a', 'b']);
+    $r = rummy_create('a', 'Player a', '', 'pool', 101); rummy_join($r, 'b', 'Player b', ''); rummy_bot($r, 'a');
+    rummy_start($r, 'a', array_keys($s['users']));
+    $s['rooms'][$r['code']] = $r; $code = $r['code']; $room = &$s['rooms'][$code];
+    $bot = $room['players'][2]['id'];
+    rummy_drop($room, 'b'); rummy_drop($room, $bot);   // a wins deal 1; the game goes on.
+    rummy_settle($s, $room);
+    rejects(function() use (&$s, $code, $bot) { rummy_handle($s, modes_config(), 'action', 'POST', ['code' => $code, 'action' => 'removeBot', 'playerId' => $bot, 'version' => $s['rooms'][$code]['version']]); }, 'between games');
+    same(count($room['players']), 3); same($room['game']['over'], false);
+    set_total($room, 'b', 100); rummy_start($room, 'a', array_keys($s['users']));
+    rummy_drop($room, 'b'); rummy_drop($room, 'a');    // b is out; the bot wins deal 2.
+    same($room['game']['over'], false);
+    rummy_settle($s, $room);
+    // Once the game is over the bot can go.
+    set_total($room, 'a', 100); rummy_start($room, 'a', array_keys($s['users'])); rummy_drop($room, 'a');
+    same($room['game']['over'], true); rummy_settle($s, $room);
+    $view = rummy_handle($s, modes_config(), 'action', 'POST', ['code' => $code, 'action' => 'removeBot', 'playerId' => $bot, 'version' => $room['version']]);
+    same(count($view['players']), 2);
+    unset($room);
+});
+
+test('The last human leaving still settles the game before the room is removed', function() {
+    $s = modes_store(['a', 'b']);
+    $r = rummy_create('a', 'Player a', '', 'pool', 101); rummy_join($r, 'b', 'Player b', ''); rummy_bot($r, 'a');
+    rummy_start($r, 'a', array_keys($s['users']));
+    $s['rooms'][$r['code']] = $r; $code = $r['code']; $room = &$s['rooms'][$code];
+    set_total($room, 'b', 100); rummy_drop($room, 'b'); rummy_drop($room, 'a');   // b out; the bot wins deal 1.
+    rummy_settle($s, $room); rummy_leave($room, 'b');
+    same($room['game']['over'], false);
+    $version = $room['version']; unset($room);
+    // a leaves: the bot is the last player standing, and no human is left at the table.
+    same(rummy_handle($s, modes_config(), 'action', 'POST', ['code' => $code, 'action' => 'leave', 'version' => $version]), ['left' => true]);
+    check(!isset($s['rooms'][$code]));
+    $games = array_values(array_filter($s['pointEvents'], fn($e) => str_starts_with($e['id'], 'game:')));
+    same(array_column($games, 'userId'), ['a', 'b']); same(array_column($games, 'amount'), [0, 0]); same(array_column($games, 'type'), ['loss', 'loss']);
+    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 10000]);
+});
+
+test('The host leaving between deals hands the host role over and the game goes on', function() {
+    $r = mode_table('pool', 101, 3);
+    rummy_drop($r, 'p1'); rummy_drop($r, 'p2');
+    rummy_leave($r, 'p0');
+    same([$r['host'], $r['game']['over'], count($r['players'])], ['p1', false, 2]);
+    rejects(function() use (&$r) { rummy_start($r, 'p0'); }, 'Only the host');
+    rummy_start($r, 'p1'); same([$r['game']['deal'], $r['status']], [2, 'playing']);
+    same(count(seat($r, 'p1')['hand']) + count(seat($r, 'p2')['hand']), 26);
+});
+
+test('A bot declaring on a timeout can end the game, settled by a table poll', function() {
+    $s = modes_store(['a', 'b']);
+    $r = rummy_create('a', 'Player a', '', 'pool', 101); rummy_join($r, 'b', 'Player b', ''); rummy_bot($r, 'a');
+    rummy_start($r, 'a', array_keys($s['users']));
+    $s['rooms'][$r['code']] = $r; $code = $r['code']; $room = &$s['rooms'][$code];
+    // A ready bot and two players about to be knocked out by their deadwood.
+    $room['wildRank'] = 2;
+    $room['players'][2]['hand'] = valid_hand();
+    foreach ([0, 1] as $i) { $room['players'][$i]['hand'] = cards('S13 S10 S7 H13 H10 H7 D13 D10 D7 C13 C10 C7 S4'); $room['players'][$i]['total'] = 30; }
+    $room['turn'] = 2; $room['phase'] = 'draw'; $room['deadline'] = 0;
+    unset($room);
+    $view = rummy_tables_view($s, 'a', $code);
+    $room = $s['rooms'][$code];
+    same([$room['status'], $room['result']['winner'], $room['result']['reason']], ['finished', $room['players'][2]['id'], 'declaration']);
+    same([$room['game']['over'], $room['game']['winner']], [true, $room['players'][2]['id']]);
+    same([seat($room, 'a')['total'], seat($room, 'b')['total']], [110, 110]);
+    same($view['active']['result']['pointsAward'], ['winner' => $room['players'][2]['id'], 'amount' => 0, 'eligible' => true, 'perOpponent' => 100, 'game' => true]);
+    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 10000]);
+    $events = count($s['pointEvents']); rummy_tables_view($s, 'b', $code); same(count($s['pointEvents']), $events);
+});
+
+test('Rejoining after a game ends puts you in the next game and its payout list', function() {
+    $s = modes_store(['a', 'b', 'c']);
+    $code = store_game($s, 'pool', 101, ['a', 'b']);
+    $room = &$s['rooms'][$code];
+    set_total($room, 'b', 100); rummy_drop($room, 'b');
+    same($room['game']['over'], true); rummy_settle($s, $room);
+    rummy_leave($room, 'b'); rummy_join($room, 'c', 'Player c', ''); rummy_join($room, 'b', 'Player b', '');
+    rummy_new_game($room, 'a'); rummy_start($room, 'a', array_keys($s['users']));
+    same($room['game']['participants'], ['a', 'c', 'b']);
+    same(array_map(fn($p) => count($p['hand']), $room['players']), [13, 13, 13]);
+    unset($room);
+});
+
 echo "\n$passed game mode tests passed\n";
