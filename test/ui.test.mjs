@@ -30,7 +30,7 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
       if (path === '/api/tables') {
         const active = rooms.get(new URL(route.request().url()).searchParams.get('code'));
         const tables = [...rooms.values()].map(r => ({ code: r.code, version: r.version, round: r.round, status: r.status, phase: r.phase, deadline: r.deadline, yourTurn: r.turn === r.me, dropped: false, playerCount: r.players.length }));
-        const payload = structuredClone({ tables, active: active ? { ...active, serverTime: Date.now() } : null, tableLimit: 3, serverTime: Date.now() });
+        const payload = structuredClone({ tables, active: active ? { ...active, serverTime: Date.now() } : null, account: room.account, tableLimit: 3, serverTime: Date.now() });
         if (holdPoll) { holdPoll = false; pollStarted?.(); await new Promise(r => { releasePoll = r; }); }
         return route.fulfill({ json: payload });
       }
@@ -1121,6 +1121,8 @@ test('home respects the table cap and resynchronizes before actions after discon
 async function accountFixture(t, viewport) {
   const f = await fixture(t, viewport);
   const profile = { ...f.room.account, id: 'me', username: 'me', avatar: null, wins: 21, roundsPlayed: 21, points: 12100 };
+  // Polls carry the same account the profile endpoint serves, as the server does.
+  f.room.account = { ...profile };
   const events = Array.from({ length: 21 }, (_, i) => ({ id: `event-${i}`, type:'win', round:21-i, room:f.room.code, time:Date.now()-i*1000, amount:100, balance:12100-i*100, opponents:1, match:{winner:'Me',penalty:0,totalPenalty:20,reason:'last-player'} }));
   let failSave = false;
   await f.page.route('http://rummy.test/api/profile*', async route => {
@@ -1172,6 +1174,49 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     assert.deepEqual(errors, []);
   });
 }
+
+test('a tables poll updates the home balance and profile button in place after a win elsewhere', async t => {
+  const f = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true }); const { page } = f;
+  await page.locator('.home-balance').waitFor();
+  assert.match(await page.locator('.home-balance').innerText(), /10,000/);
+  assert.match(await page.locator('#profile-button').innerText(), /10,000 pts/);
+  await page.evaluate(() => { document.querySelector('.home-heading h1').dataset.sentinel = 'kept'; });
+  // A win settles at a table this player is not looking at; only the poll can tell them.
+  f.room.account = { ...f.room.account, points: 10100, wins: 1, roundsPlayed: 1 };
+  await page.waitForFunction(() => document.querySelector('.home-balance [data-account-figure="points"]').textContent === '10,100');
+  await page.waitForFunction(() => document.querySelector('#profile-button').textContent.includes('10,100 pts'));
+  // Patched in place: the page itself was not re-rendered.
+  assert.equal(await page.locator('.home-heading h1').getAttribute('data-sentinel'), 'kept');
+  assert.deepEqual(f.errors, []);
+});
+
+test('the table header balance follows polls without a new table version', async t => {
+  const f = await fixture(t); const { page } = f;
+  await page.locator('.table-header-info').waitFor({ state: 'attached' });
+  assert.match(await page.locator('.table-header-info').textContent(), /10,000 pts/);
+  const version = f.room.version;
+  f.room.account = { ...f.room.account, points: 10300 };
+  await page.waitForFunction(() => document.querySelector('.table-header-info').textContent.includes('10,300 pts'));
+  assert.match(await page.locator('#profile-button').innerText(), /10,300 pts/);
+  assert.equal(f.room.version, version); assert.deepEqual(f.errors, []);
+});
+
+test('an open profile refreshes its balance, stats and history once when a win settles', async t => {
+  const f = await accountFixture(t, { width: 390, height: 844 }); const { page, profile } = f;
+  let profileLoads = 0; page.on('request', request => { if (new URL(request.url()).pathname === '/api/profile' && request.method() === 'GET') profileLoads++; });
+  await page.locator('#profile-button').click();
+  await page.locator('.profile-identity').waitFor();
+  assert.match(await page.locator('.points-total strong').innerText(), /12,100/);
+  await page.waitForTimeout(1500); assert.equal(profileLoads, 1);
+  Object.assign(profile, { points: 12200, wins: 22, roundsPlayed: 22 }); f.room.account = { ...profile };
+  await page.waitForFunction(() => document.querySelector('.points-total strong').textContent === '12,200');
+  await page.waitForFunction(() => document.querySelector('[data-account-figure="wins"]').textContent === '22');
+  assert.equal(await page.locator('[data-account-figure="earned"]').innerText(), '2,200');
+  await page.waitForTimeout(3000);
+  // One history refresh for the new balance, not one per poll.
+  assert.equal(profileLoads, 2); assert.equal(await page.locator('#profile-dialog').evaluate(d => d.open), true);
+  assert.deepEqual(f.errors, []);
+});
 
 test('rejected avatar saves keep the selection and allow a deliberate retry', async t => {
   const f = await accountFixture(t); const {page, profile} = f;
@@ -1556,6 +1601,7 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     await page.getByRole('region',{name:'Your round summary',exact:true}).waitFor();
     assert.match(await page.locator('.personal-round').innerText(),/You won this round/);
     assert.match(await page.locator('.personal-round').innerText(),/Profile points earned\s*\+100/);
+    assert.match(await page.locator('.win-points').innerText(),/\+100 play points credited to Me’s profile/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await waitingScreenshot(page,`round-results-${viewport.width}`);
     await page.locator('[data-review-round]').click();
@@ -1570,6 +1616,18 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     assert.deepEqual(requests.map(r=>r.action),['start']);assert.deepEqual(errors,[]);
   });
 }
+
+test('Round Results show the credited award and explain a practice round that paid nothing',async t=>{
+  const scores=[{id:'me',name:'Me',penalty:0,total:0,hand:[]},{id:'bot-1',name:'Bot 1',penalty:40,total:40,hand:[]}];
+  const {page,errors}=await fixture(t,{width:390,height:844},false,{status:'finished',players:[{id:'me',name:'Me',total:0,turns:0,count:13},{id:'bot-1',name:'Bot 1',bot:true,total:40,count:13}],
+    result:{winner:'me',winnerName:'Me',reason:'last-player',groups:[],scores,pointsAward:{eligible:false,winner:'me',amount:0}}});
+  await page.locator('.win-points').waitFor();
+  assert.match(await page.locator('.win-points').innerText(),/Practice round: no play points/);
+  assert.match(await page.locator('.personal-round').innerText(),/Your play points\s*No change/);
+  assert.equal(await page.locator('.personal-round').innerText().then(text=>/Profile points earned/.test(text)),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
 
 for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1920,height:1080}]){
   test(`Learn Rummy topics and practice preserve the live hand at ${viewport.width}px`,async t=>{

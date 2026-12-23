@@ -37,7 +37,10 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
         unset($room);
     }
     $active = $active !== null ? rummy_room_view($store, $store['rooms'][$active], $id, $config) : null;
-    return ['tables' => $tables, 'active' => $active, 'tableLimit' => RUMMY_TABLE_LIMIT, 'serverTime' => rummy_now()];
+    // Every client polls this, on every page: the balance must follow wins
+    // settled at any table, including ones that are not open on screen.
+    return ['tables' => $tables, 'active' => $active, 'account' => rummy_account_summary($store, $id),
+        'tableLimit' => RUMMY_TABLE_LIMIT, 'serverTime' => rummy_now()];
 }
 function rummy_session_cookie(string $token, array $session, array $config): void {
     setcookie('mr_session', $token, ['expires' => (int)($session['expires'] / 1000), 'path' => '/', 'secure' => $config['secure_cookies'], 'httponly' => true, 'samesite' => 'Strict']);
@@ -63,7 +66,7 @@ function rummy_room_view(array $store, array $room, string $id, array $config = 
         $player['avatar'] = is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null;
     }
     unset($player);
-    return array_merge($view, ['account' => rummy_profile($store, $id),
+    return array_merge($view, ['account' => rummy_account_summary($store, $id),
         'voiceEnabled' => rummy_voice_config($config)['enabled'], 'voice' => rummy_voice_roster($room, rummy_now())]);
 }
 // Call setup only: it never changes the room version, so it cannot invalidate a pending move.

@@ -154,7 +154,15 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   assert.equal(saved.version, chat.body.version); assert.deepEqual(saved.hand, discarded.body.hand); assert.equal(saved.turn, b.id);
   assert.equal(saved.messages.at(-1).text, '<script>alert(1)</script>');
   const finished = await request(b, 'action', { code, action: 'drop', version: saved.version }); assert.equal(finished.body.status, 'finished'); assert.equal(finished.body.result.winner, a.id);
-  assert.equal(finished.body.result.pointsAward.amount, 100);
+  assert.equal(finished.body.result.pointsAward.amount, 100); assert.equal(finished.body.result.pointsAward.eligible, true);
+  // The winner never opened the room after the win: the plain home poll must already carry the new balance.
+  const homePoll = (await request(a, 'tables')).body;
+  assert.equal(homePoll.active, null); assert.equal(homePoll.account.points, 10100);
+  assert.equal(homePoll.account.wins, 1); assert.equal(homePoll.account.roundsPlayed, 1); assert.equal(homePoll.account.id, a.id);
+  assert.equal(homePoll.account.history, undefined); assert.equal(homePoll.account.passwordHash, undefined);
+  const loserPoll = (await request(b, 'tables')).body;
+  assert.equal(loserPoll.account.points, 10000); assert.equal(loserPoll.account.wins, 0); assert.equal(loserPoll.account.roundsPlayed, 1);
+  assert.equal((await request(outsider, 'tables')).body.account, null);
   assert.equal((await request(a, 'profile')).body.points, 10100);
   assert.equal((await request(b, 'profile')).body.points, 10000);
   // Repeated polls and rejected duplicate drops must not pay the same win again.

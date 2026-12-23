@@ -4,7 +4,7 @@
 
 Create an account with a display name, a unique username, and a password. Usernames are case-insensitive and contain 3–24 letters/numbers/underscores. Passwords must be at least 10 characters and at most 128 UTF-8 bytes. The app asks for password confirmation before signup. Keep the username/password safe; this private app does not provide email verification or self-service forgotten-password recovery.
 
-Every new account starts with **10,000 play points**, granted once. The header shows the current balance; tap it to open the profile with wins, human rounds played, points earned, and paginated points history. Signing out or using another device does not reset anything: sign in to the same account. Profile data has no automatic expiry, even after the 30-day session or 24-hour room expiry. Its durability depends on preserving and backing up the private server data directory.
+Every new account starts with **10,000 play points**, granted once. The header shows the current balance; tap it to open the profile with wins, human rounds played, points earned, and paginated points history. The balance stays current on every screen: the table list that every open page polls about every 1.2 seconds carries the account's balance and stats, so the header, the home balance, the table header and an open profile update within a couple of seconds of a win at any table, including a round settled at another table (by an opponent's drop or a practice bot's declaration) while you are elsewhere: another table, the home page or a second device. An open profile reloads its history once when a new round settles, waiting while you have a history entry expanded. Signing out or using another device does not reset anything: sign in to the same account. Profile data has no automatic expiry, even after the 30-day session or 24-hour room expiry. Its durability depends on preserving and backing up the private server data directory.
 
 ## How winning rewards work
 
@@ -15,6 +15,8 @@ Every new account starts with **10,000 play points**, granted once. The header s
 | Win against three registered humans | +300 |
 | Lose or drop a round | No deduction |
 | Play only against practice bots | No award and no profile win/round stats |
+
+Round results always say what happened to play points: the credited amount for a paid win; "Practice round: no play points" when fewer than two registered players were dealt in (for example bot-only practice); and "a practice bot won this round" when an eligible round went to a bot. Players who earned nothing also see "Your play points: No change".
 
 The host may change `win_points_per_opponent` in `server/config.php`, from 1 to 10,000. The default is 100. The configured value and eligible registered human players are captured when the host deals a new round, so changing configuration or registering mid-round does not change that round's payout. Bots and unregistered legacy guest seats never increase the award. A mixed table with two registered humans plus bots awards 100 to a human winner; a bot winner receives no account credit. A last remaining human after other players drop can win and earn points.
 

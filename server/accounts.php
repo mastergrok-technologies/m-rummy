@@ -80,6 +80,18 @@ function rummy_change_username(array &$store, string $id, mixed $username, mixed
     $store['usernames'][$username] = $id;
     $store['users'][$id]['username'] = $username;
 }
+/**
+ * Balance and stats only, for every poll: reads one user record and never
+ * scans the points ledger (rummy_profile does, for the history list).
+ */
+function rummy_account_summary(array $store, string $id): ?array {
+    $user = $store['users'][$id] ?? null;
+    if ($user === null) return null;
+    $avatar = $user['avatar'] ?? null;
+    return ['id' => $user['id'], 'name' => $user['name'], 'username' => $user['username'],
+        'avatar' => is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null,
+        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed']];
+}
 function rummy_profile(array $store, string $id, int $offset = 0, string $filter = 'all'): ?array {
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');

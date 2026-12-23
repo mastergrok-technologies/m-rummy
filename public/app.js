@@ -76,7 +76,7 @@ const groupKey = room => `mr-groups-${room.code}-${room.round}`;
 const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="show"], [data-action="leave"], #chat-form button';
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
-let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null;
+let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null, profileRefreshKey = '';
 let accountPage = null, accountPageEpoch = 0, feedbackDraft = { category: 'idea', message: '', id: null };
 const feedbackKey = () => `mr-feedback-${account?.id || ''}`;
 const number = value => Number(value || 0).toLocaleString('en-IN');
@@ -122,7 +122,7 @@ function accept(next) {
   }
   chatAttention.set(next.code, recentChatState(chatAttention.get(next.code), next.messages, next.me, state?.code === next.code && chatIsRead()));
   state = next; rememberTable(next); clockOffset = next.serverTime - Date.now();
-  setAccount(next.account || null);
+  setAccount(next.account || null); refreshOpenProfile();
   selected = new Set([...selected].filter(id => next.hand.some(c => c.id === id)));
   groups = reconcileGroups(groups, next.hand);
   // Showing another table (switching, creating or joining one) ends the call at the old one.
@@ -206,10 +206,38 @@ function openTableEntry(entryMode = 'create', code = '') {
 }
 function setAccount(next) {
   account = next;
+  // The table header renders from the room snapshot; keep it on the newest balance.
+  if (state && account) state.account = account;
   const button = document.querySelector('#profile-button');
   button.hidden = !account && !state;
-  if (!account) button.textContent = 'Create your profile';
-  if (account) button.innerHTML = `<span class="profile-initial">${avatarSource(account.avatar) ? `<img src="${avatarSource(account.avatar)}" alt="" width="32" height="32">` : esc(account.name.slice(0, 1).toUpperCase())}</span><span><small>Your profile</small><strong>${number(account.points)} pts</strong></span>`;
+  // Polls call this every 1.2 s: rewrite the button only when what it shows changes.
+  const markup = account ? `<span class="profile-initial">${avatarSource(account.avatar) ? `<img src="${avatarSource(account.avatar)}" alt="" width="32" height="32">` : esc(account.name.slice(0, 1).toUpperCase())}</span><span><small>Your profile</small><strong>${number(account.points)} pts</strong></span>` : 'Create your profile';
+  if (button.dataset.markup !== markup) { button.innerHTML = markup; button.dataset.markup = markup; }
+  syncAccountFigures();
+}
+/** Patch every visible balance/stat in place (home badge, table header, open profile). */
+function syncAccountFigures() {
+  if (!account) return;
+  const figures = { points: account.points, wins: account.wins, roundsPlayed: account.roundsPlayed, earned: account.points - 10000 };
+  for (const el of document.querySelectorAll('[data-account-figure]')) {
+    const value = figures[el.dataset.accountFigure];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const text = number(value) + (el.dataset.figureSuffix || '');
+    if (el.textContent !== text) el.textContent = text;
+  }
+}
+/** A win or round settled while the profile is open: reload its history once, keeping the page and filter. */
+function refreshOpenProfile() {
+  const dialog = document.querySelector('#profile-dialog');
+  if (!account || !profileData || !dialog.open || profileBusy || busy) return;
+  const key = `${account.points}:${account.wins}:${account.roundsPlayed}`;
+  if (key === `${profileData.points}:${profileData.wins}:${profileData.roundsPlayed}` || key === profileRefreshKey) return;
+  // Never throw away an avatar choice in progress; the figures above are already patched.
+  if (dialog.querySelector('.profile-avatar-picker[open]')) return;
+  // Nor collapse a history entry someone is reading; the reload waits until it is closed.
+  if (dialog.querySelector('.profile-event[open]')) return;
+  profileRefreshKey = key;
+  loadProfile(profileOffset, profileFilter);
 }
 function renderAuth() {
   document.querySelector('.entry-card').innerHTML = accountFormMarkup(authMode === 'register');
@@ -246,7 +274,7 @@ async function loadProfile(offset = 0, filter = profileFilter) {
   const epoch = ++profileEpoch;
   const dialog = document.querySelector('#profile-dialog'), root = document.querySelector('#profile-content');
   const focus = document.activeElement;
-  const focusFilter = focus?.dataset.historyFilter, focusPage = focus?.dataset.profilePage;
+  const focusFilter = focus?.dataset.historyFilter, focusPage = focus?.dataset.profilePage, focusInProfile = root.contains(focus);
   if (!dialog.open) {
     root.innerHTML = '<p role="status">Loading your account…</p>';
     dialog.showModal();
@@ -259,6 +287,8 @@ async function loadProfile(offset = 0, filter = profileFilter) {
     root.innerHTML = profileMarkup(profile, offset, esc, number, filter);
     if (focusFilter) root.querySelector(`[data-history-filter="${CSS.escape(focusFilter)}"]`)?.focus();
     else if (focusPage) root.querySelector(`[data-profile-page="${CSS.escape(focusPage)}"]`)?.focus();
+    // A background refresh replaced the focused control: keep focus inside the dialog.
+    if (focusInProfile && !dialog.contains(document.activeElement)) dialog.querySelector('[data-close="profile-dialog"]')?.focus();
   } catch (e) {
     if (epoch !== profileEpoch || !dialog.open) return;
     if (!profileData) root.innerHTML = `<p role="alert">${esc(e.message)}</p><button type="button" class="button secondary" data-profile-retry>Try again</button>`;
@@ -507,6 +537,8 @@ function acceptTableList(result) {
   tables = result.tables; tableLimit = result.tableLimit; clockOffset = result.serverTime - Date.now();
   for (const code of turnWarnings.keys()) if (!tables.some(table => table.code === code)) turnWarnings.delete(code);
   for (const code of chatAttention.keys()) if (!tables.some(table => table.code === code)) chatAttention.delete(code);
+  // Every page polls this, so it keeps the balance current after wins at any table.
+  if (result.account) { setAccount(result.account); refreshOpenProfile(); }
   renderTableSwitcher(); refreshHomeTables();
 }
 function tablePicker() {
@@ -1270,7 +1302,7 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
   }
 });
 document.querySelector('#profile-dialog').addEventListener('close', () => {
-  profileEpoch++; profileBusy = false; profileData = null;
+  profileEpoch++; profileBusy = false; profileData = null; profileRefreshKey = '';
 });
 document.querySelector('#profile-dialog').addEventListener('submit', async event => {
   if (event.target.id !== 'avatar-form') return;
@@ -1449,7 +1481,7 @@ async function boot() {
 }
 setInterval(poll, 1200); setInterval(updateClock, 500);
 document.addEventListener('visibilitychange', () => {
-  if (!state && !tables.length) return;
+  if (!account && !state && !tables.length) return;
   if (!document.hidden) setConnection('syncing');
   poll();
 });
