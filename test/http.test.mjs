@@ -163,14 +163,14 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   assert.equal(saved.version, chat.body.version); assert.deepEqual(saved.hand, discarded.body.hand); assert.equal(saved.turn, b.id);
   assert.equal(saved.messages.at(-1).text, '<script>alert(1)</script>');
   const finished = await request(b, 'action', { code, action: 'drop', version: saved.version }); assert.equal(finished.body.status, 'finished'); assert.equal(finished.body.result.winner, a.id);
-  assert.equal(finished.body.result.pointsAward.amount, 100); assert.equal(finished.body.result.pointsAward.eligible, true);
+  assert.equal(finished.body.result.pointsAward.amount, 20); assert.equal(finished.body.result.pointsAward.deltas[b.id], -20); assert.equal(finished.body.result.pointsAward.eligible, true);
   // The winner never opened the room after the win: the plain home poll must already carry the new balance.
   const homePoll = (await request(a, 'tables')).body;
-  assert.equal(homePoll.active, null); assert.equal(homePoll.account.points, 10100);
+  assert.equal(homePoll.active, null); assert.equal(homePoll.account.points, 10020);
   assert.equal(homePoll.account.wins, 1); assert.equal(homePoll.account.roundsPlayed, 1); assert.equal(homePoll.account.id, a.id);
   assert.equal(homePoll.account.history, undefined); assert.equal(homePoll.account.passwordHash, undefined);
   const loserPoll = (await request(b, 'tables')).body;
-  assert.equal(loserPoll.account.points, 10000); assert.equal(loserPoll.account.wins, 0); assert.equal(loserPoll.account.roundsPlayed, 1);
+  assert.equal(loserPoll.account.points, 9980); assert.equal(loserPoll.account.wins, 0); assert.equal(loserPoll.account.roundsPlayed, 1);
   assert.equal((await request(outsider, 'tables')).body.account, null);
   // Leaderboard: accounts only, earned win points, no private fields.
   assert.equal((await request(outsider, 'leaderboard?period=week')).status, 401);
@@ -179,13 +179,13 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   for (const period of ['week', 'all']) {
     const board = await request(b, `leaderboard?period=${period}`);
     assert.equal(board.status, 200); assert.equal(board.body.period, period);
-    assert.deepEqual(board.body.entries, [{ rank: 1, name: 'Sunil', avatar: 3, earned: 100, wins: 1, you: false }]);
+    assert.deepEqual(board.body.entries, [{ rank: 1, name: 'Sunil', avatar: 3, earned: 20, wins: 1, you: false }]);
     assert.deepEqual(board.body.me, { rank: null, name: 'Friend', avatar: null, earned: 0, wins: 0, you: true });
     for (const secret of ['sunil_test', 'friend_test', 'passwordHash', a.id, b.id]) assert.ok(!JSON.stringify(board.body).includes(secret));
   }
   assert.equal((await request(a, 'leaderboard')).body.me.rank, 1);
-  assert.equal((await request(a, 'profile')).body.points, 10100);
-  assert.equal((await request(b, 'profile')).body.points, 10000);
+  assert.equal((await request(a, 'profile')).body.points, 10020);
+  assert.equal((await request(b, 'profile')).body.points, 9980);
   // Repeated polls and rejected duplicate drops must not pay the same win again.
   await request(a, `room?code=${code}`); await request(b, `room?code=${code}`);
   assert.equal((await request(b, 'action', { code, action: 'drop', version: finished.body.version })).status, 400);
@@ -193,7 +193,7 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   const c = await user();
   assert.equal((await request(c, 'login', { username: 'sunil_test', password: 'incorrect-password' })).status, 400);
   const crossDevice = await request(c, 'login', { username: 'SUNIL_TEST', password: 'password-for-test-only' });
-  assert.equal(crossDevice.body.id, a.id); assert.equal(crossDevice.body.room, code); assert.equal(crossDevice.body.account.points, 10100);
+  assert.equal(crossDevice.body.id, a.id); assert.equal(crossDevice.body.room, code); assert.equal(crossDevice.body.account.points, 10020);
   await heartbeat(a, 'a', 0, 2); await heartbeat(c, 'c', 1, 1);
   assert.equal((await request(b, `room?code=${code}`)).body.players.find(p => p.id === a.id).presence, 'online');
 
@@ -201,10 +201,10 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   await request(c, 'logout', { logout: true });
   assert.equal((await request({ ...c, cookie: authenticatedCookie }, 'profile')).status, 401);
   await request(c, 'login', { username: 'sunil_test', password: 'password-for-test-only' });
-  assert.equal(c.account.points, 10100);
+  assert.equal(c.account.points, 10020);
   await stop(); await start();
   const retained = (await request(c, 'profile')).body;
-  assert.equal(retained.points, 10100); assert.equal(retained.historyTotal, 2); assert.equal(retained.wins, 1);
+  assert.equal(retained.points, 10020); assert.equal(retained.historyTotal, 2); assert.equal(retained.wins, 1);
   const rematch = await request(a, 'action', { code, action: 'start', version: finished.body.version }); assert.equal(rematch.body.round, 2); assert.equal(rematch.body.hand.length, 13);
   // Multiple memberships survive a process restart; another account cannot list them.
   const second = await request(a, 'create', { password: '' }), third = await request(a, 'create', { password: '' });

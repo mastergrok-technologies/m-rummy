@@ -24,9 +24,19 @@ test('A finished round is saved once for every registered player dealt in', func
     same(array_keys($s['roundLog']), [$rid]);
     foreach (['a', 'b', 'c'] as $id) same($s['users'][$id]['roundLog'], [$rid]);
     same($s['roundLog'][$rid]['owners'], ['a', 'b', 'c']);
-    same($s['roundLog'][$rid]['award'], ['winner' => 'b', 'amount' => 200]);
+    $pa = $r['result']['scores'][0]['penalty']; $pc = $r['result']['scores'][2]['penalty'];
+    same($s['roundLog'][$rid]['award'], ['winner' => 'b', 'amount' => $pa + $pc, 'deltas' => ['a' => -$pa, 'c' => -$pc, 'b' => $pa + $pc]]);
+    same(rummy_round_list($s, 'a')['rounds'][0]['delta'], -$pa);
     $before = $s; rummy_settle($s, $r); same($s, $before);
     $r['pointsSettled'] = false; rummy_settle($s, $r); same($s['users']['a']['roundLog'], [$rid]);
+});
+
+function seat(array $r, string $id): array { return $r['players'][rummy_find($r, $id)]; }
+test('A saved round from before per-player changes still credits only its winner', function() {
+    same(rummy_round_delta(['winner' => 'a', 'amount' => 100], 'a'), 100);
+    same(rummy_round_delta(['winner' => 'a', 'amount' => 100], 'b'), 0);
+    same(rummy_round_delta(['winner' => 'a', 'amount' => 30, 'deltas' => ['b' => -30, 'a' => 30]], 'b'), -30);
+    same(rummy_round_delta(null, 'a'), 0);
 });
 
 test('Bots are never owners and a bot-only win is still saved for the human', function() {
@@ -46,7 +56,8 @@ test('The list hides hands and account IDs; the detail hides account IDs', funct
     same([$list['total'], $list['offset']], [1, 0]);
     $row = $list['rounds'][0];
     check(!isset($row['scores']) && !isset($row['groups']), 'Summaries carry no hands.');
-    same([$row['won'], $row['winnerName'], $row['earned'], $row['mode'], $row['round']], [false, 'Player a', 0, 'points', 1]);
+    $paid = $r['result']['scores'][1]['penalty'];
+    same([$row['won'], $row['winnerName'], $row['earned'], $row['delta'], $row['mode'], $row['round']], [false, 'Player a', 0, -$paid, 'points', 1]);
     same($row['penalty'], $r['result']['scores'][1]['penalty']);
     $detail = rummy_round_detail($s, 'b', $r['roundId']);
     same(array_column($detail['scores'], 'you'), [false, true]);
@@ -54,7 +65,7 @@ test('The list hides hands and account IDs; the detail hides account IDs', funct
     same(count($detail['scores'][1]['hand']), 13);
     $json = json_encode($detail);
     check(!str_contains($json, '"id":"a"') && !str_contains($json, '"id":"b"'), 'No account IDs in the detail.');
-    same(rummy_round_detail($s, 'a', $r['roundId'])['earned'], 100);
+    same(rummy_round_detail($s, 'a', $r['roundId'])['earned'], $paid);
 });
 
 test('Only a player dealt into a round can open it', function() {
@@ -88,17 +99,18 @@ test('Each player keeps the newest 50 rounds; shared records go when nobody keep
 test('Pool deals are saved one by one and the game win is recorded on the final deal', function() {
     $s = rounds_store(['a', 'b']);
     $r = rummy_create('a', 'Player a', '', 'pool', 101); rummy_join($r, 'b', 'Player b', '');
-    rummy_start($r, 'a', ['a', 'b'], 100); $deal1 = $r['roundId'];
+    rummy_start($r, 'a', ['a', 'b'], 1); $deal1 = $r['roundId'];
     rummy_finish($r, 0, [], 'last-player'); rummy_settle($s, $r);
     same($s['roundLog'][$deal1]['award'], null);
     same([$s['roundLog'][$deal1]['deal'], $s['roundLog'][$deal1]['gameOver']], [1, false]);
-    rummy_start($r, 'a', ['a', 'b'], 100); $deal2 = $r['roundId'];
+    rummy_start($r, 'a', ['a', 'b'], 1); $deal2 = $r['roundId'];
     $r['players'][1]['total'] = 200;
     rummy_finish($r, 0, [], 'last-player'); rummy_settle($s, $r);
     check(!empty($r['game']['over']), 'b is out, so the game is over.');
-    same($s['roundLog'][$deal2]['award'], ['winner' => 'a', 'amount' => 100]);
+    $owed = seat($r, 'b')['total']; check($owed >= 200);
+    same($s['roundLog'][$deal2]['award'], ['winner' => 'a', 'amount' => $owed, 'deltas' => ['b' => -$owed, 'a' => $owed]]);
     $view = rummy_round_list($s, 'a')['rounds'][0];
-    same([$view['deal'], $view['gameOver'], $view['wonGame'], $view['earned'], $view['gameWinnerName']], [2, true, true, 100, 'Player a']);
+    same([$view['deal'], $view['gameOver'], $view['wonGame'], $view['earned'], $view['gameWinnerName']], [2, true, true, $owed, 'Player a']);
     same(rummy_round_list($s, 'b')['rounds'][0]['wonGame'], false);
 });
 

@@ -26,16 +26,18 @@ test('Sign-in restores the stable identity, rejects wrong credentials and never 
     rejects(function() use (&$s) { rummy_verify_login($s, 'unknown_user', 'test-password-long'); }, 'Incorrect');
     same($s['users']['p0']['points'], 10000); same(count($s['pointEvents']), 1);
 });
-test('Human win grants 100 per human opponent; losses keep balance; settlement is idempotent', function() {
+test('Losers pay their round penalty to the winner; settlement is idempotent', function() {
     $s = account_store(3); $r = table(3); rummy_start_after_finish($r, $s);
     rummy_drop($r, 'p1'); rummy_drop($r, 'p2'); rummy_settle($s, $r);
-    same($s['users']['p0']['points'], 10200); same($s['users']['p1']['points'], 10000); same($s['users']['p2']['points'], 10000);
+    same($s['users']['p0']['points'], 10040); same($s['users']['p1']['points'], 9980); same($s['users']['p2']['points'], 9980);
+    same($r['result']['pointsAward']['deltas'], ['p1' => -20, 'p2' => -20, 'p0' => 40]);
+    same($s['pointEvents']['round:' . $r['roundId'] . ':p1']['amount'], -20);
     same($s['users']['p0']['wins'], 1); same($s['users']['p1']['wins'], 0);
-    same($s['users']['p0']['roundsPlayed'], 1); same($r['result']['pointsAward']['amount'], 200);
+    same($s['users']['p0']['roundsPlayed'], 1); same($r['result']['pointsAward']['amount'], 40);
     $before = $s; rummy_settle($s, $r); same($s, $before);
     $r['pointsSettled'] = false; rummy_settle($s, $r); same($s, $before);
 });
-function rummy_start_after_finish(array &$r, array $s, int $points = 100): void {
+function rummy_start_after_finish(array &$r, array $s, int $points = 1): void {
     $r['status'] = 'finished'; rummy_start($r, 'p0', array_keys($s['users']), $points);
 }
 test('Bots do not count as earning opponents and bot-only practice leaves profile stats alone', function() {
@@ -44,17 +46,39 @@ test('Bots do not count as earning opponents and bot-only practice leaves profil
     same($s['users']['p0']['points'], 10000); same($s['users']['p0']['roundsPlayed'], 0); same($s['users']['p0']['wins'], 0);
     same($r['result']['pointsAward']['amount'], 0);
 });
-test('Mixed tables award only for registered humans and snapshot the configured reward at deal', function() {
+test('Mixed tables move points only between registered humans, at the point value snapshotted at deal', function() {
     $s = account_store(2); $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_bot($r, 'p0');
-    rummy_start($r, 'p0', array_keys($s['users']), 250); rummy_finish($r, 0, [], 'last-player'); rummy_settle($s, $r);
-    same($s['users']['p0']['points'], 10250); same($r['result']['pointsAward']['perOpponent'], 250);
+    rummy_start($r, 'p0', array_keys($s['users']), 3); rummy_finish($r, 0, [], 'last-player'); rummy_settle($s, $r);
+    $owed = 3 * $r['result']['scores'][1]['penalty']; check($owed > 0 && $r['result']['scores'][2]['penalty'] > 0, 'Both losers hold penalty cards.');
+    same($s['users']['p0']['points'], 10000 + $owed); same($s['users']['p1']['points'], 10000 - $owed);
+    same($r['result']['pointsAward']['pointValue'], 3); same(array_keys($r['result']['pointsAward']['deltas']), ['p1', 'p0']);
+    same(seat_penalties($r), array_column($r['result']['scores'], 'penalty'));
+});
+function seat_penalties(array $r): array { return array_map(fn($p) => $p['penalty'], $r['players']); }
+test('A loser never pays more than their balance, and the winner gets only what was paid', function() {
+    $s = account_store(2); $s['users']['p1']['points'] = 15;
+    $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_start($r, 'p0', array_keys($s['users']));
+    rummy_drop($r, 'p1'); rummy_settle($s, $r);
+    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10015, 0]);
+    same($r['result']['pointsAward']['deltas'], ['p1' => -15, 'p0' => 15]);
+    rummy_start($r, 'p0', array_keys($s['users'])); rummy_drop($r, 'p1'); rummy_settle($s, $r);
+    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10015, 0]);
+    same($s['pointEvents']['round:' . $r['roundId'] . ':p1']['amount'], 0);
+    rejects(fn() => rummy_credit($s, 'p1', 'overdraw', -1, 'loss'), 'Invalid points award');
+});
+test('Points rooms dealt before the point value existed settle at 1 point per penalty point', function() {
+    $s = account_store(2); $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_start($r, 'p0', array_keys($s['users']));
+    unset($r['pointValue']); $r['winPointsPerOpponent'] = 100;
+    rummy_drop($r, 'p1'); rummy_settle($s, $r);
+    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10020, 9980]);
 });
 test('Unique round IDs keep rematch rewards distinct and a bot winner earns no account credit', function() {
     $s = account_store(2); $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_bot($r, 'p0');
-    rummy_start($r, 'p0', array_keys($s['users'])); $firstId = $r['roundId']; rummy_finish($r, 0); rummy_settle($s, $r);
-    rummy_start($r, 'p0', array_keys($s['users'])); check($r['roundId'] !== $firstId); rummy_finish($r, 0); rummy_settle($s, $r);
-    same($s['users']['p0']['points'], 10200); same($s['users']['p0']['wins'], 2);
-    rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r); same($s['users']['p0']['points'], 10200);
+    rummy_start($r, 'p0', array_keys($s['users'])); $firstId = $r['roundId']; rummy_finish($r, 0); rummy_settle($s, $r); $paid = $r['result']['scores'][1]['penalty'];
+    rummy_start($r, 'p0', array_keys($s['users'])); check($r['roundId'] !== $firstId); rummy_finish($r, 0); rummy_settle($s, $r); $paid += $r['result']['scores'][1]['penalty'];
+    same($s['users']['p0']['points'], 10000 + $paid); same($s['users']['p1']['points'], 10000 - $paid); same($s['users']['p0']['wins'], 2);
+    rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r);
+    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10000 + $paid, 10000 - $paid], 'A bot winner moves no points.');
 });
 test('Profiles expose only their own points history, paginate it, and omit password hashes', function() {
     $s = account_store(2);
@@ -104,7 +128,7 @@ test('Account summary matches the profile balance and stats without reading the 
     $summary = rummy_account_summary($s, 'p0'); $profile = rummy_profile($s, 'p0');
     same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed']);
     foreach (array_keys($summary) as $key) same($summary[$key], $profile[$key]);
-    same($summary['points'], 10100); same($summary['wins'], 1); same($summary['avatar'], 4);
+    same($summary['points'], 10020); same($summary['wins'], 1); same($summary['avatar'], 4);
     same(rummy_account_summary($s, 'p1')['avatar'], null); same(rummy_account_summary($s, 'p1')['roundsPlayed'], 1);
     same(rummy_account_summary($s, 'unknown'), null);
     // An empty ledger cannot change it: the balance lives on the user record.
@@ -118,5 +142,36 @@ test('Practice rounds settle as ineligible so results can explain why no points 
     rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r);
     same($r['result']['pointsAward']['eligible'], true); same($r['result']['pointsAward']['amount'], 0);
     same($r['result']['pointsAward']['winner'], $r['players'][2]['id']);
+});
+test('Your live hand value is private, matches the scorer and updates after each discard', function() {
+    $r = table(3);
+    foreach ($r['players'] as $p) same($p['handValue'], rummy_analyze($p['hand'], $r['wildRank'])['penalty']);
+    $view = rummy_public($r, 'p1');
+    same($view['handValue'], $r['players'][1]['handValue']);
+    foreach ($view['players'] as $p) check(!array_key_exists('handValue', $p) && !array_key_exists('hand', $p), 'No seat carries a hand value.');
+    rummy_draw($r, 'p0', 'stock');
+    same($r['players'][0]['handValue'], rummy_public($r, 'p0')['handValue'], 'A 14-card hand keeps its last 13-card value.');
+    $discard = $r['players'][0]['hand'][0]['id']; rummy_discard($r, 'p0', $discard);
+    same($r['players'][0]['handValue'], rummy_analyze($r['players'][0]['hand'], $r['wildRank'])['penalty']);
+    check($r['players'][0]['handValue'] >= 0 && $r['players'][0]['handValue'] <= 80);
+});
+test('Finished rounds show every seat its real round penalty, not only drops', function() {
+    $r = table(3); rummy_drop($r, 'p2'); rummy_finish($r, 1);
+    foreach ($r['result']['scores'] as $i => $score) same($r['players'][$i]['penalty'], $score['penalty']);
+    same($r['players'][1]['penalty'], 0); same($r['players'][2]['penalty'], 20);
+    same($r['players'][0]['penalty'], rummy_analyze($r['players'][0]['hand'], $r['wildRank'])['penalty']);
+});
+test('A pool player who leaves mid-game still pays their total to the winner', function() {
+    $s = account_store(3);
+    $r = rummy_create('p0', 'Player', '', 'pool', 101); rummy_join($r, 'p1', 'Friend', ''); rummy_join($r, 'p2', 'Third', '');
+    rummy_start($r, 'p0', array_keys($s['users']));
+    rummy_drop($r, 'p1'); rummy_drop($r, 'p2'); rummy_settle($s, $r);   // p0 wins deal 1; p1 and p2 are on 20.
+    rummy_leave($r, 'p2');
+    same($r['game']['departed'], [['id' => 'p2', 'name' => 'Third', 'total' => 20, 'eliminated' => 0, 'left' => true]]);
+    rummy_start($r, 'p0', array_keys($s['users']));
+    $r['players'][1]['total'] = 100; rummy_drop($r, 'p1'); rummy_settle($s, $r);
+    same($r['game']['over'], true);
+    same([$s['users']['p0']['points'], $s['users']['p1']['points'], $s['users']['p2']['points']], [10140, 9880, 9980]);
+    same($s['pointEvents']['game:' . $r['game']['id'] . ':p2']['game']['left'], true);
 });
 echo "\n$passed account, rewards, and migration tests passed.\n";
