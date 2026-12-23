@@ -7,7 +7,7 @@ import { informationPanelMarkup } from '../public/ui/panels/information.js';
 import { settingsPanelMarkup } from '../public/ui/panels/settings.js';
 import { gameplayMarkup } from '../public/ui/gameplay.js';
 import { waitingRoomMarkup } from '../public/ui/waiting-room.js';
-import { profileMarkup } from '../public/ui/profile.js';
+import { profileMarkup, avatarSheetMarkup, passbookDay } from '../public/ui/profile.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountFormMarkup } from '../public/ui/account.js';
@@ -47,15 +47,21 @@ test('profile view shows player stats and safely escapes identity', () => {
   const html = profileMarkup(profile, 0, esc, n => Number(n).toLocaleString('en-US'));
   assert.match(html, /&lt;Alice>/);
   assert.doesNotMatch(html, /<Alice>/);
-  assert.match(html, /Points history/);
-  assert.match(html, /Welcome bonus/);
-  assert.match(html, /data-history="0" disabled/);
+  assert.match(html, /data-profile-view="history"[^>]*>[^]*Points history/);
+  assert.match(html, /data-avatar-sheet[^>]*aria-label="Change avatar"/);
+  assert.match(html, /data-account-view="username" aria-label="Edit username">Edit</);
+  assert.match(html, /data-learn/); assert.match(html, /data-account-view="feedback"/);
   assert.match(html, /id="sign-out"/);
+  assert.doesNotMatch(html, /₹|Add Money|Withdraw|Wallet balance|data-history=/i);
+  const passbook = profileMarkup(profile, 0, esc, n => Number(n).toLocaleString('en-US'), 'all', 'history');
+  assert.match(passbook, /Welcome bonus/);
+  assert.match(passbook, /data-history="0" disabled/);
+  assert.doesNotMatch(passbook, /id="sign-out"/);
 });
 
 test('profile history renders page offsets and escapes room names', () => {
   const profile = { name: 'Alice', username: 'alice', points: 10000, wins: 0, roundsPlayed: 0, historyTotal: 42, history: [{ type: 'win', round: 3, time: '2026-11-01T10:00:00Z', room: '<room>', amount: 50, balance: 10050 }] };
-  const html = profileMarkup(profile, 20, esc, String);
+  const html = profileMarkup(profile, 20, esc, String, 'all', 'history');
   assert.match(html, /data-history="0"/);
   assert.match(html, /data-history="40"/);
   assert.match(html, /&lt;room>/);
@@ -218,7 +224,7 @@ test('home renders private tables, escapes identity and exposes the membership l
 test('home covers waiting, watching, completed and empty memberships', async () => {
   const { homeMarkup, homeTablesMarkup } = await import('../public/ui/home.js');
   const empty = homeMarkup({ name: 'Me', points: 10000 }, [], 3, 'points', esc, String);
-  assert.match(empty, /No tables joined yet/);
+  assert.match(empty, /No joined tables/);
   assert.match(empty, /data-home-entry="create" >/);
   assert.match(empty, /data-home-tab="points" aria-current="page"/);
   const html = homeTablesMarkup([{code: 'A', status: 'lobby', playerCount: 2}, {code: 'B', status: 'playing', dropped: true, playerCount: 6}, {code: 'C', status: 'finished', playerCount: 3}], esc);
@@ -229,14 +235,20 @@ test('profile avatars use a strict local asset allowlist', async () => {
   const { avatarSource } = await import('../public/ui/avatars.js');
   for (const bad of [null, 0, 6, '2', '../other', '<img>', 1.1]) assert.equal(avatarSource(bad), null);
   assert.equal(avatarSource(3), '/assets/figma/avatar-3.svg');
-  const html = profileMarkup({name: 'Me', username: 'me', avatar: 3, points:10000, wins:0, roundsPlayed:0, history:[], historyTotal:0}, 0, esc, String);
-  assert.match(html, /value="3" checked/);
+  const profile = {name: 'Me', username: 'me', avatar: 3, points:10000, wins:0, roundsPlayed:0, history:[], historyTotal:0};
+  const sheet = avatarSheetMarkup(profile);
+  assert.match(sheet, /value="3" checked/); assert.match(sheet, /class="avatar-preview" src="\/assets\/figma\/avatar-3.svg"/);
+  assert.match(sheet, /Update avatar/); assert.equal((sheet.match(/type="radio"/g) || []).length, 5);
+  assert.match(avatarSheetMarkup(profile, 5), /value="5" checked/);
+  assert.match(avatarSheetMarkup({ ...profile, avatar: '<x>' }), /value="1" checked/);
+  assert.match(profileMarkup(profile, 0, esc, String), /class="profile-portrait" src="\/assets\/figma\/avatar-3.svg"/);
+  const html = profileMarkup(profile, 0, esc, String, 'all', 'history');
   assert.match(html, /0–0 of 0/);
   assert.match(html, /No activity in this category/);
 });
 
 test('profile history escapes saved match details and keeps filtered pagination', () => {
-  const html = profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,historyFilter:'win',historyTotal:21,history:[{type:'win',round:2,room:'<room>',time:0,amount:100,balance:10100,opponents:1,match:{winner:'<winner>',penalty:0,totalPenalty:20,reason:'last-player'}}]}, 20, esc, String);
+  const html = profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,historyFilter:'win',historyTotal:21,history:[{type:'win',round:2,room:'<room>',time:0,amount:100,balance:10100,opponents:1,match:{winner:'<winner>',penalty:0,totalPenalty:20,reason:'last-player'}}]}, 20, esc, String, 'win', 'history');
   assert.match(html, /&lt;winner>/);
   assert.match(html, /&lt;room>/);
   assert.doesNotMatch(html, /<winner>|<room>/);
@@ -261,6 +273,8 @@ test('suggestion and receipt views escape draft/result text and expose actual se
   const html = accountPageMarkup('feedback-receipt', {receipt:{id:'abc',message:'<script>alert(1)</script>',category:'idea',time:0}}, esc);
   assert.match(html, /Reference/); assert.match(html, /Your suggestion is saved/);
   assert.doesNotMatch(html, /<script\b/); assert.match(html, /for the host to review/);
+  assert.match(html, /We heard you!/); assert.match(html, /data-feedback-new>Send another suggestion</); assert.match(html, /data-account-home>Go to home</);
+  assert.match(form, /We’d love to hear from you!/); assert.match(form, /placeholder="Write your message here"/); assert.match(form, /Submit suggestion/);
 });
 
 test('gameplay guidance exposes selection recovery and blocks the just-picked open card', () => {
@@ -318,7 +332,7 @@ test('round results explain credited, practice and bot-won play points plainly',
 
 test('balance figures carry patch hooks on home, profile and table header',async()=>{
   const {homeMarkup}=await import('../public/ui/home.js');
-  assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small>play points/);
+  assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small class="visually-hidden">play points/);
   const profile=profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,history:[],historyTotal:0},0,esc,String);
   for(const [figure,value] of [['points','10100'],['wins','1'],['roundsPlayed','2'],['earned','100']]) assert.match(profile,new RegExp(`data-account-figure="${figure}">${value}<`));
   const state=gameplayState();state.account={points:10100};
@@ -576,4 +590,115 @@ test('offer role and seat voice state are deterministic', () => {
   assert.equal(seatVoiceState(new Set(['x']), new Set(), new Set(['x']), 'x'), 'talking');
   assert.equal(seatVoiceState(['x'], [], [], 'x'), 'in');
   assert.equal(seatVoiceState(['x'], [], [], 'y'), '');
+});
+
+test('home cards show seats, status, clock hook and a Play or Open action',async()=>{
+  const {homeTablesMarkup}=await import('../public/ui/home.js');
+  const html=homeTablesMarkup([{code:'<a"b>',status:'playing',yourTurn:true,playerCount:5},{code:'LOBBY',status:'lobby',playerCount:2},{code:'DROP',status:'playing',dropped:true,playerCount:9}],esc);
+  const cards=html.split('<article').slice(1);
+  assert.equal(cards.length,3);
+  assert.match(cards[0],/home-table-urgent/);assert.match(cards[0],/>Play<\/button>/);assert.match(cards[0],/5\/6/);
+  assert.equal((cards[0].match(/class="occupied"/g)||[]).length,5);
+  assert.match(cards[0],/data-table-clock="&lt;a&quot;b>"/);assert.match(cards[0],/data-switch-table="&lt;a&quot;b>"/);
+  assert.doesNotMatch(html,/<a"b>/);
+  assert.match(cards[1],/>Open<\/button>/);assert.match(cards[1],/Waiting for players/);assert.doesNotMatch(cards[1],/home-table-urgent/);
+  // Seat counts are clamped to the six-seat bar; a dropped player watches, so the card is not urgent.
+  assert.equal((cards[2].match(/class="occupied"/g)||[]).length,6);assert.match(cards[2],/Watching/);assert.match(cards[2],/>Open<\/button>/);
+  assert.match(cards[2],/aria-label="Open table 3, DROP"/);
+});
+
+test('home empty state, play record and top bar stay truthful and escaped',async()=>{
+  const {homeMarkup,homeTablesMarkup,homeAvatarMarkup}=await import('../public/ui/home.js');
+  const empty=homeTablesMarkup([],esc);
+  assert.match(empty,/home-empty-none/);assert.match(empty,/<svg[^>]*aria-hidden="true"/);assert.match(empty,/No joined tables/);
+  const html=homeMarkup({name:'<b>Ann</b>',points:10100,wins:3,roundsPlayed:11,avatar:2},[],3,'points',esc,String);
+  for(const [figure,value] of [['points','10100'],['wins','3'],['roundsPlayed','11']]) assert.match(html,new RegExp(`data-account-figure="${figure}">${value}<`));
+  assert.match(html,/Points have no cash value/);
+  assert.doesNotMatch(html,/₹|win big|prize|deposit|add money/i);
+  assert.doesNotMatch(html,/<b>Ann/);assert.match(html,/&lt;b>Ann/);
+  assert.match(html,/class="home-avatar" data-home-profile[^>]*><img src="\/assets\/figma\/avatar-2.svg"/);
+  assert.match(html,/data-home-rules aria-haspopup="dialog" aria-label="Learn Rummy"/);
+  assert.match(html,/data-home-menu aria-label="Open menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="false"/);
+  assert.match(html,/Joined <span hidden>0<\/span>/);
+  assert.match(homeAvatarMarkup({name:'<x',avatar:'../evil'},esc),/^<span>&lt;<\/span>$/);
+  // The joined tab has no play-record strip or guide; both tabs keep one tab bar with the live count.
+  const joined=homeMarkup({name:'Me',points:1},[{code:'A',status:'lobby',playerCount:1}],3,'joined',esc,String);
+  assert.doesNotMatch(joined,/home-stats|home-guide/);
+  assert.match(joined,/data-home-tab="joined" aria-current="page">[^]*Joined <span>1<\/span>/);
+  assert.equal((joined.match(/data-home-tab=/g)||[]).length,2);
+});
+
+test('side menu lists only real features, escapes identity and wires sign out', async () => {
+  const { menuMarkup } = await import('../public/ui/menu.js');
+  const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
+  assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
+  assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
+  assert.doesNotMatch(html, /₹|Refer|Premium|Leaderboard|Wallet|KYC|Responsible/i);
+  assert.match(menuMarkup({ name: 'Ann', username: 'ann', avatar: 99 }, esc), /<span>A<\/span>/);
+});
+
+test('passbook groups entries under date headers with green credits, grey zeros and no minus amounts', () => {
+  const at = (day, hour) => new Date(2026, 10, day, hour).getTime();
+  const history = [
+    { type: 'win', round: 4, room: 'R1', time: at(14, 20), amount: 100, balance: 10300, opponents: 1 },
+    { type: 'loss', round: 3, room: 'R1', time: at(14, 9), amount: 0, balance: 10200, opponents: 1 },
+    { type: 'signup', time: at(12, 8), amount: 10000, balance: 10000 },
+  ];
+  const html = profileMarkup({ name: 'Me', username: 'me', points: 10300, wins: 1, roundsPlayed: 2, history, historyTotal: 3 }, 0, esc, n => Number(n).toLocaleString('en-US'), 'all', 'history');
+  const headers = [...html.matchAll(/<h4 class="passbook-date">([^<]+)<\/h4>/g)].map(m => m[1]);
+  assert.deepEqual(headers, [passbookDay(at(14, 20)).label, passbookDay(at(12, 8)).label]);
+  assert.equal((html.match(/class="passbook-day"/g) || []).length, 2);
+  assert.equal((html.match(/<details class="profile-event/g) || []).length, 3);
+  assert.match(html, /profile-event-win[^]*class="event-amount credit">\+100</);
+  assert.match(html, /profile-event-loss[^]*class="event-amount none">0</);
+  assert.match(html, /profile-event-signup[^]*class="event-amount credit">\+10,000</);
+  assert.doesNotMatch(html, /class="event-amount[^"]*">[−-]|₹|Debited|Wallet/);
+  assert.doesNotMatch(html.replace(/<svg[^]*?<\/svg>/g, ''), /[−-]\d/);
+  // Each round row expands to its detail facts in the bordered box.
+  assert.match(html, /<div class="profile-event-detail"><dl class="profile-event-facts"><dt>Table<\/dt><dd>R1/);
+  assert.equal(passbookDay('not a date').label, 'Date not recorded');
+});
+
+test('game details show one card per player with rank, trophy, round - total, dropped strip and public cards only', async () => {
+  const { roundResultsMarkup, resultHandGroups, resultStandings } = await import('../public/ui/round-results.js');
+  const state = gameplayState(); state.status = 'finished'; state.round = 3;
+  state.players = [...state.players, { id: 'gone', name: 'Gone', total: 40, count: 13 }];
+  // Live hand ids must never reach the results: only result.scores hands are public.
+  state.hand = [{ id: 'LIVE-1', rank: 13, suit: 'S' }];
+  const winnerHand = [{ id: 'h3', rank: 3, suit: 'H' }, { id: 'h4', rank: 4, suit: 'H' }, { id: 'h5', rank: 5, suit: 'H' }, { id: 'jk', rank: 0, suit: 'J' }];
+  state.result = { winner: 'me', winnerName: 'Me', reason: 'declaration', groups: [{ type: 'pure', ids: ['h3', 'h4', 'h5'] }], pointsAward: { winner: 'me', eligible: true, amount: 100 },
+    scores: [
+      { id: 'friend', name: '<Friend>', penalty: 20, total: 25, dropped: false, hand: [{ id: 'd9', rank: 9, suit: 'D' }, { id: 's1', rank: 1, suit: 'S' }, { id: 's12', rank: 12, suit: 'S' }] },
+      { id: 'me', name: 'Me', penalty: 0, total: 0, dropped: false, hand: winnerHand },
+      { id: 'gone', name: 'Gone', penalty: 20, total: 40, dropped: true },
+    ] };
+  const html = roundResultsMarkup(state, gameplayHelpers);
+  const cards = [...html.matchAll(/<li class="game-player([^"]*)"[^>]*data-result-player="([^"]+)">([^]*?)<\/li>/g)].map(m => ({ cls: m[1], id: m[2], body: m[3] }));
+  assert.deepEqual(cards.map(c => c.id), ['me', 'friend', 'gone']);
+  assert.match(cards[0].cls, /winner/); assert.match(cards[0].body, /<span class="game-player-rank">1\.<\/span>/); assert.match(cards[0].body, /aria-label="Round winner"/);
+  assert.match(cards[0].body, />0 - 0</); assert.match(cards[0].body, /Round penalty 0, penalty total 0/);
+  assert.match(cards[1].body, /2\.<\/span> <strong>&lt;Friend><\/strong>/); assert.match(cards[1].body, />20 - 25</); assert.doesNotMatch(cards[1].body, /Round winner|Dropped/);
+  assert.match(cards[2].cls, /dropped/); assert.match(cards[2].body, /2\.<\/span>/, 'equal penalties share a place');
+  assert.match(cards[2].body, /<p class="game-player-dropped">Dropped<\/p>/); assert.doesNotMatch(cards[2].body, /game-player-cards/, 'no hand published, no cards');
+  // Winner groups follow the declaration; leftovers trail; other hands are sorted by suit only.
+  assert.match(cards[0].body, /aria-label="Pure sequence: 3 of hearts, 4 of hearts, 5 of hearts"/);
+  assert.match(cards[0].body, /aria-label="Cards: printed joker"/);
+  assert.deepEqual(resultHandGroups(state.result, state.result.scores[0]).map(g => g.cards.map(c => c.id)), [['s1', 's12'], ['d9']]);
+  assert.deepEqual(resultHandGroups(state.result, { id: 'x' }), []);
+  assert.deepEqual(resultStandings(state.result).map(s => s.rank), [1, 2, 2]);
+  assert.doesNotMatch(html, /LIVE-1|<Friend>|₹/);
+  assert.match(html, /class="game-details-bar"><span class="game-joker"><span class="game-joker-label">Joker<\/span>/);
+  assert.match(html, /aria-label="Round results and player penalties"/);
+  for (const hook of ['data-action="start"', 'data-action="addBot"', 'data-review-round', 'data-results-home', 'data-points-award="credited"']) assert.ok(html.includes(hook), hook);
+});
+
+test('Learn Rummy offers three tutorial cards and the rules, with no video or money', async () => {
+  const { learnMarkup, learnSteps } = await import('../public/ui/learn.js');
+  const { tutorialSteps } = await import('../public/tutorial.js');
+  const html = learnMarkup();
+  assert.deepEqual([...html.matchAll(/data-learn-step="(\d+)"/g)].map(m => Number(m[1])), [learnSteps.scoring, learnSteps.tutorial, learnSteps.sequences]);
+  assert.match(tutorialSteps[learnSteps.scoring].title, /penalty/i); assert.match(tutorialSteps[learnSteps.sequences].title, /sequence/i);
+  assert.match(html, /data-learn-rules/); assert.doesNotMatch(html, /video|₹|watch/i);
 });

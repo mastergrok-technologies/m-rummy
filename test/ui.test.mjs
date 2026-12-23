@@ -257,7 +257,7 @@ test('create and leave affect only one table, and the cap disables Add table', a
   await page.waitForURL('**/?room=CCCCCC123456');
   assert.equal(rooms.size, 3); assert.equal(await page.locator('[data-add-table]').isDisabled(), true);
   await page.locator('[data-action="leave"]').click(); await page.locator('#confirm-yes').click();
-  await page.getByRole('heading', { name: 'Choose your table' }).waitFor();
+  await page.getByRole('heading', { name: 'Joined tables' }).waitFor();
   assert.equal(rooms.size, 2); assert.equal(await page.locator('[data-add-table]').isDisabled(), false);
   await page.locator(`[data-switch-table="${room.code}"]`).click(); await page.waitForURL(`**/?room=${room.code}`);
   assert.equal(await page.locator('.hand-scroll [data-card]').count(), 13);
@@ -278,7 +278,7 @@ test('joining reports password failures in place and retains existing tables', a
 test('expiration removes selected table without silently switching or replaying actions', async t => {
   const { page, room, rooms, requests, errors } = await fixture(t, undefined, true);
   rooms.delete(room.code); await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.getByRole('heading', { name: 'Choose your table' }).waitFor();
+  await page.getByRole('heading', { name: 'Joined tables' }).waitFor();
   assert.equal(await page.locator('.hand-scroll [data-card]').count(), 0);
   await page.locator('[data-switch-table="BBBBBB123456"]').click(); await page.waitForURL('**/?room=BBBBBB123456');
   assert.equal(requests.length, 0); assert.deepEqual(errors, []);
@@ -1053,7 +1053,7 @@ test('home navigation preserves private card selection and local groups when rej
   assert.equal(await page.locator('.home-table').count(), 2);
   assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'page');
   await page.locator('[data-home-tab="points"]').click();
-  await page.locator('.home-intro').waitFor();
+  await page.locator('.home-stats').waitFor();
   await waitingScreenshot(page, 'home-points-mobile');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator(`[data-switch-table="${room.code}"]`).click();
@@ -1065,7 +1065,7 @@ test('home navigation preserves private card selection and local groups when rej
 for (const viewport of [{ width: 360, height: 800 }, { width: 768, height: 1024 }, { width: 1920, height: 1080 }]) {
   test(`empty lobby supports tabs, locally bundled artwork and create/join at ${viewport.width}px`, async t => {
     const { page, rooms, errors } = await fixture(t, viewport, false, {}, { empty: true });
-    await page.getByText('No tables joined yet', { exact: true }).waitFor();
+    await page.getByText('No joined tables', { exact: true }).waitFor();
     await waitingScreenshot(page, `home-points-empty-${viewport.width}`);
     await page.locator('[data-home-tab="joined"]').click();
     assert.equal(await page.locator('.home-table').count(), 0);
@@ -1093,6 +1093,178 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 768, height: 1024 
     assert.deepEqual(errors, []);
   });
 }
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+  test(`Figma home cards, bottom tabs and dock fit ${viewport.width}px with 44px targets`, async t => {
+    const { page, room, rooms, errors } = await fixture(t, viewport, true);
+    rooms.get('BBBBBB123456').turn = 'other';
+    await page.locator('[data-home]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.home-table').length === 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // Cards: your-turn table first, seats filled out of six, Play for a round in progress.
+    const first = page.locator('.home-table').first();
+    assert.match(await first.getAttribute('class'), /home-table-urgent/);
+    assert.equal(await first.locator('h3').innerText(), 'Table 1');
+    assert.equal(await first.locator('.home-seats i').count(), 6);
+    assert.equal(await first.locator('.home-seats i.occupied').count(), 2);
+    assert.equal(await first.locator(`[data-switch-table="${room.code}"]`).innerText(), 'Play');
+    await page.waitForFunction(code => /Your turn · \d+s/.test(document.querySelector(`[data-table-clock="${code}"]`)?.textContent), room.code);
+    // The tab bar is pinned to the bottom edge, with Create/Join right above it.
+    const tabs = await page.locator('.home-tabs').boundingBox(), actions = await page.locator('.home-actions').boundingBox();
+    assert.ok(Math.abs(tabs.y + tabs.height - viewport.height) <= 1, `tab bar at the bottom: ${JSON.stringify(tabs)}`);
+    assert.ok(actions.y + actions.height <= tabs.y + 1, 'actions sit above the tabs');
+    for (const selector of ['[data-home-tab="points"]', '[data-home-tab="joined"]', '[data-home-entry="create"]', '[data-home-entry="join"]', '.home-balance', '.home-avatar', '[data-home-rules]', `[data-switch-table="${room.code}"]`, '[data-home-filter="all"]', '[data-home-filter="your-turn"]', '[data-attention-table]']) {
+      const box = await page.locator(selector).first().boundingBox();
+      assert.ok(box && box.width >= 44 && box.height >= 44, `${selector} is at least 44px: ${JSON.stringify(box)}`);
+    }
+    // Scrolled to the end, the dock never covers the last card.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const last = await page.locator('.home-table').last().boundingBox(), dock = await page.locator('.home-dock').boundingBox();
+    assert.ok(last.y + last.height <= dock.y, `last card clear of the dock: ${JSON.stringify({ last, dock })}`);
+    // Tabs switch in place.
+    await page.locator('[data-home-tab="points"]').click();
+    await page.locator('.home-stats').waitFor();
+    assert.equal(await page.locator('[data-home-tab="points"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'false');
+    assert.equal(await page.locator('.home-filters').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator('[data-home-tab="joined"]').click();
+    await page.locator('.home-filters').waitFor();
+    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('.home-stats').count(), 0);
+    assert.doesNotMatch(await page.locator('.home-page').innerText(), /₹/);
+    await waitingScreenshot(page, `home-figma-joined-${viewport.width}`);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('the empty joined tab shows the clock state and hides filters until a table exists', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true });
+  await page.locator('[data-home-tab="joined"]').click();
+  await page.locator('.home-empty-none svg').waitFor();
+  assert.equal(await page.locator('.home-empty-none strong').innerText(), 'No joined tables');
+  assert.equal(await page.locator('.home-filters').isVisible(), false);
+  assert.equal(await page.locator('#home-turn-attention').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+});
+
+test('the side menu opens from the hamburger, traps focus, closes on Esc and backdrop and returns focus', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+  const burger = page.locator('[data-home-menu]');
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false');
+  await burger.click();
+  await page.locator('#menu-dialog[open]').waitFor();
+  assert.equal(await burger.getAttribute('aria-expanded'), 'true');
+  assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Leaderboard|Wallet|Responsible/i);
+  for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
+  // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.
+  await page.locator('[data-menu="sign-out"]').focus(); await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.close), 'menu-dialog');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.menu), 'sign-out');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  // The close event is dispatched after Escape returns; wait for it rather than racing it.
+  await page.waitForFunction(() => document.querySelector('[data-home-menu]').getAttribute('aria-expanded') === 'false');
+  assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-home-menu')), true);
+  await burger.click(); await page.locator('#menu-dialog[open]').waitFor();
+  await page.mouse.click(380, 400);
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  await burger.click(); await page.locator('[data-menu="account"]').click();
+  await page.locator('.profile-identity').waitFor();
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+});
+
+test('the side menu signs out through the same flow as the profile', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+  await page.locator('[data-menu="sign-out"]').click();
+  await page.locator('#toast', { hasText: 'Signed out' }).waitFor();
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  assert.deepEqual(errors, []);
+});
+
+test('the Joined badge is hidden with no tables', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true });
+  assert.equal(await page.locator('[data-home-tab="joined"] span').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
+  test(`Learn Rummy cards open the tutorial steps and the rules at ${viewport.width}px`, async t => {
+    const { page, errors } = await accountFixture(t, viewport);
+    await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+    await page.locator('[data-menu="learn"]').click();
+    await page.locator('#learn-dialog[open]').waitFor();
+    assert.equal(await page.locator('.learn-card-tile').count(), 3);
+    assert.doesNotMatch(await page.locator('#learn-dialog').innerText(), /video|watch|₹/i);
+    for (const [button, step] of [['Learn penalty scoring', '5'], ['Start the How to play tutorial', '1'], ['Try sets and sequences', '2']]) {
+      await page.getByRole('button', { name: button, exact: true }).click();
+      await page.locator('#tutorial-dialog[open]').waitFor();
+      assert.equal(await page.locator('#tutorial-dialog').getAttribute('data-step'), step);
+      await page.getByRole('button', { name: 'Close tutorial', exact: true }).click();
+      // Closing the tutorial returns to Learn Rummy, which stayed open underneath.
+      assert.equal(await page.locator('#learn-dialog').evaluate(d => d.open), true);
+    }
+    for (const box of await page.locator('#learn-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `learn target ${box}px`);
+    await page.locator('[data-learn-rules]').click(); await page.locator('#rules-dialog[open]').waitFor();
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#learn-dialog').evaluate(d => d.open), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('menu, sheets and account pages never overflow sideways at 320px', async t => {
+  const { page, errors } = await accountFixture(t, { width: 320, height: 640 });
+  const fits = async (id, label) => {
+    await page.locator(`#${id}[open]`).waitFor();
+    const result = await page.evaluate(id => { const d = document.getElementById(id); return { doc: document.documentElement.scrollWidth <= innerWidth, dialog: d.scrollWidth <= d.clientWidth + 1, right: d.getBoundingClientRect().right <= innerWidth + 0.5 }; }, id);
+    assert.deepEqual(result, { doc: true, dialog: true, right: true }, label);
+  };
+  await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+  await page.locator('[data-home-menu]').click(); await fits('menu-dialog', 'menu'); await page.keyboard.press('Escape');
+  for (const entry of ['create', 'join']) { await page.locator(`[data-home-entry="${entry}"]`).click(); await fits('tables-dialog', entry); await page.keyboard.press('Escape'); }
+  await page.locator('[data-home-rules]').click(); await fits('learn-dialog', 'learn'); await page.keyboard.press('Escape');
+  await page.locator('.home-avatar').click(); await page.locator('.profile-identity').waitFor(); await fits('profile-dialog', 'my account');
+  await page.locator('[data-avatar-sheet]').click(); await fits('avatar-dialog', 'avatar'); await page.keyboard.press('Escape');
+  await page.locator('#profile-content [data-account-view="username"]').click(); await fits('account-pages-dialog', 'username'); await page.keyboard.press('Escape');
+  await page.locator('#profile-content [data-profile-view="history"]').click(); await page.locator('.profile-event').first().waitFor();
+  await page.locator('.profile-event summary').first().click(); await fits('profile-dialog', 'passbook');
+  await page.locator('#profile-content [data-history-filter="all"]').waitFor();
+  await page.getByRole('button', { name: 'Back to My Account', exact: true }).click(); await page.locator('#profile-content [data-account-view="feedback"]').click();
+  await fits('account-pages-dialog', 'suggestion');
+  assert.deepEqual(errors, []);
+});
+
+test('home dock opens the create and join flows, the i opens Learn Rummy and the avatar the profile', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click();
+  await page.locator('.home-dock').waitFor();
+  await page.locator('[data-home-entry="create"]').click();
+  await page.locator('#tables-dialog[open]').waitFor();
+  assert.equal(await page.locator('#table-setup-summary').isVisible(), true);
+  assert.equal(await page.locator('#new-table-code-row').isVisible(), false);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-home-entry="join"]').click();
+  await page.locator('#tables-dialog[open]').waitFor();
+  assert.equal(await page.locator('#new-table-code-row').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'new-table-code');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-home-rules]').click();
+  await page.locator('#learn-dialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.home-avatar').click();
+  await page.locator('.profile-identity').waitFor();
+  assert.match(await page.locator('.home-balance').innerText(), /12,100/);
+  assert.deepEqual(errors, []);
+});
 
 test('invite links prefill the shared join form from an empty lobby', async t => {
   const { page } = await fixture(t, undefined, false, {}, { empty: true, invite: 'DDDDDD123456' });
@@ -1144,6 +1316,24 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     const { page, profile, errors } = await accountFixture(t, viewport);
     await page.locator('#profile-button').click();
     await page.locator('.profile-identity').waitFor();
+    assert.equal(await page.locator('#profile-page-title').innerText(), 'My Account');
+    // Change Avatar is a sheet over My Account with a live preview.
+    await page.getByRole('button', {name:'Change avatar',exact:true}).click();
+    await page.locator('#avatar-dialog[open]').waitFor();
+    await page.getByLabel('Avatar 3', {exact:true}).check();
+    assert.match(await page.locator('.avatar-preview').getAttribute('src'), /avatar-3.svg$/);
+    await page.getByRole('button', {name:'Update avatar',exact:true}).click();
+    await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
+    assert.equal(profile.avatar, 3);
+    assert.equal(await page.locator('#avatar-dialog').evaluate(d => d.open), false);
+    await page.locator('#toast.success', {hasText:'Avatar updated successfully'}).waitFor();
+    assert.match(await page.locator('.profile-portrait').getAttribute('src'), /avatar-3.svg$/);
+    // Points history is the Passbook page inside the same dialog; its back arrow returns to My Account.
+    await page.locator('[data-profile-view="history"]').first().click();
+    await page.locator('[data-history-filter="win"]').waitFor();
+    assert.equal(await page.locator('#profile-page-title').innerText(), 'Points history');
+    assert.ok(await page.locator('.passbook-date').count() >= 1, 'entries sit under date headers');
+    assert.match(await page.locator('.event-amount').first().innerText(), /^\+100/);
     await page.locator('[data-history-filter="win"]').click();
     await page.waitForFunction(() => document.querySelector('[data-history-filter="win"]').getAttribute('aria-current') === 'page');
     await page.locator('[data-profile-page="older"]').click();
@@ -1151,20 +1341,15 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     await page.locator('.profile-event summary').click();
     assert.match(await page.locator('.profile-event-detail').innerText(), /Your round penalty/);
     assert.equal(await page.locator('#profile-dialog [data-card]').count(), 0);
-    await page.getByText('Change avatar', {exact:true}).click();
-    await page.getByLabel('Avatar 3', {exact:true}).check();
-    await page.getByRole('button', {name:'Save avatar',exact:true}).click();
-    await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
-    assert.equal(profile.avatar, 3);
-    assert.match(await page.locator('.profile-portrait').getAttribute('src'), /avatar-3.svg$/);
-    assert.equal(await page.locator('[data-history-filter="win"]').getAttribute('aria-current'), 'page');
-    assert.match(await page.locator('.history-pages').innerText(), /21–21/);
     assert.equal(await page.locator('#profile-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
     await page.locator('#profile-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     await waitingScreenshot(page, `account-avatar-history-${viewport.width}`);
     await page.locator('[data-history-filter="loss"]').click();
     await page.getByText('No activity in this category yet. Your completed rounds will appear here.').waitFor();
     assert.match(await page.locator('.history-pages').innerText(), /0–0 of 0/);
+    await page.getByRole('button', {name:'Back to My Account',exact:true}).click();
+    await page.locator('.profile-identity').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.profileView), 'history');
     await page.locator('[data-close="profile-dialog"]').click();
     assert.match(await page.locator('[data-avatar-player="me"]').first().getAttribute('src'), /avatar-3.svg$/);
     await page.reload(); await page.locator('#connection').waitFor();
@@ -1221,14 +1406,16 @@ test('an open profile refreshes its balance, stats and history once when a win s
 test('rejected avatar saves keep the selection and allow a deliberate retry', async t => {
   const f = await accountFixture(t); const {page, profile} = f;
   await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
-  await page.getByText('Change avatar', {exact:true}).click();
+  await page.getByRole('button', {name:'Change avatar',exact:true}).click();
   await page.getByLabel('Avatar 4', {exact:true}).check();
-  f.failSave(); await page.getByRole('button', {name:'Save avatar',exact:true}).click();
+  f.failSave(); await page.getByRole('button', {name:'Update avatar',exact:true}).click();
   await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('Could not confirm'));
   assert.equal(profile.avatar, null);
+  assert.equal(await page.locator('#avatar-dialog').evaluate(d => d.open), true);
+  await page.locator('#toast.error').waitFor();
   assert.equal(await page.getByLabel('Avatar 4', {exact:true}).isChecked(), true);
-  assert.equal(await page.getByRole('button', {name:'Save avatar',exact:true}).isEnabled(), true);
-  await page.getByRole('button', {name:'Save avatar',exact:true}).click();
+  assert.equal(await page.getByRole('button', {name:'Update avatar',exact:true}).isEnabled(), true);
+  await page.getByRole('button', {name:'Update avatar',exact:true}).click();
   await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
   assert.equal(profile.avatar, 4);
 });
@@ -1262,6 +1449,8 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
     await page.locator('[data-account-view="username"]').click();
     await page.getByRole('heading',{name:'Change Username',exact:true}).waitFor();
+    // Change Username is a sheet over My Account, which stays open underneath.
+    assert.equal(await page.locator('#profile-dialog').evaluate(d => d.open), true);
     await page.locator('#new-username').fill('updated_name');
     await page.locator('#rename-password').fill('wrong-password');
     await page.getByRole('button',{name:'Save username',exact:true}).click();
@@ -1274,15 +1463,17 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     assert.equal(profile.username,'updated_name');
     assert.equal(await page.locator('#account-pages-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await waitingScreenshot(page,`username-${viewport.width}`);
-    await page.locator('#account-pages-dialog [data-account-back]').click();
+    await page.locator('#toast.success',{hasText:'Username updated successfully'}).waitFor();
+    await page.locator('[data-close="account-pages-dialog"]').click();
     await page.locator('.profile-handle').filter({hasText:'@updated_name'}).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.dataset.accountView==='username');
     await page.locator('[data-account-view="feedback"]').click();
     await page.getByRole('heading',{name:'Suggestion Box',exact:true}).waitFor();
     await page.locator('#feedback-category').selectOption('issue');
     await page.locator('#feedback-message').fill('<script>alert(1)</script> Improve the table layout.');
     await waitingScreenshot(page,`suggestion-form-${viewport.width}`);
     await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-    await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
     assert.equal(receipts.size,1);
     assert.match(await page.locator('.feedback-receipt blockquote').innerText(),/<script>alert\(1\)<\/script>/);
     assert.equal(await page.locator('.feedback-receipt script').count(),0);
@@ -1291,10 +1482,38 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('[data-feedback-new]').click();
     assert.equal(await page.locator('#feedback-message').inputValue(),'');
     await page.locator('[data-feedback-last]').click();
-    await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
     assert.equal(receipts.size,1); assert.deepEqual(errors,[]);
   });
 }
+
+test('the Suggestion Box opens from the menu and its thank-you state offers another suggestion or home',async t=>{
+  const {page,receipts,errors}=await settingsFixture(t,{width:390,height:844});
+  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+  await page.locator('[data-menu="feedback"]').click();
+  await page.getByRole('heading',{name:'We’d love to hear from you!',exact:true}).waitFor();
+  assert.equal(await page.locator('#feedback-message').getAttribute('placeholder'),'Write your message here');
+  // Opened directly, Back closes the page instead of opening My Account.
+  assert.equal(await page.locator('.account-page-back').getAttribute('aria-label'),'Back');
+  await page.locator('.account-page-back').click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  assert.equal(await page.locator('#profile-dialog').evaluate(d=>d.open),false);
+  await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="feedback"]').click();
+  await page.locator('#feedback-message').fill('More table themes, please.');
+  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
+  assert.equal(receipts.size,1);
+  assert.match(await page.locator('.feedback-receipt').innerText(),/More table themes, please\./);
+  for (const box of await page.locator('.account-page-actions button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().height))) assert.ok(box>=44);
+  await page.getByRole('button',{name:'Send another suggestion',exact:true}).click();
+  assert.equal(await page.locator('#feedback-message').inputValue(),'');
+  await page.locator('[data-feedback-last]').click();
+  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  await page.locator('.home-page').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
 
 test('uncertain suggestion save retains the draft and recovers the same receipt on explicit retry',async t=>{
   const {page,receipts,submissions,uncertainSave}=await settingsFixture(t);
@@ -1306,7 +1525,7 @@ test('uncertain suggestion save retains the draft and recovers the same receipt 
   assert.equal(await page.locator('#feedback-message').inputValue(),'A better table layout.');
   await page.waitForFunction(()=>!document.querySelector('#feedback-form button[type="submit"]').disabled);
   await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-  await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
   assert.equal(receipts.size,1); assert.equal(submissions.length,2); assert.equal(submissions[0].id,submissions[1].id);
 });
 
@@ -1614,6 +1833,30 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     await page.locator('[data-card="card-0"]').waitFor();
     assert.equal(await page.locator('.personal-round').count(),0);
     assert.deepEqual(requests.map(r=>r.action),['start']);assert.deepEqual(errors,[]);
+  });
+}
+
+for (const viewport of [{width:320,height:640},{width:390,height:844},{width:1280,height:800}]) {
+  test(`Game Details cards show ranks, the winner, dropped strips and public cards at ${viewport.width}px`, async t => {
+    const hand = ids => ids.map(([id, rank, suit]) => ({ id, rank, suit }));
+    const result = { winner:'me', winnerName:'Me', reason:'declaration', groups:[{type:'pure',ids:['a','b','c']}], pointsAward:{eligible:true,winner:'me',amount:100},
+      scores:[{id:'me',name:'Me',penalty:0,total:15,dropped:false,hand:hand([['a',3,'H'],['b',4,'H'],['c',5,'H']])},{id:'other',name:'Friend',penalty:20,total:50,dropped:true,hand:hand([['x',9,'S'],['y',2,'D']])}] };
+    const {page,errors}=await fixture(t,viewport,false,{status:'finished',result});
+    await page.locator('.game-details').waitFor();
+    const players = page.locator('.game-player');
+    assert.equal(await players.count(), 2);
+    assert.match(await players.nth(0).innerText(), /^1\.\s*Me/);
+    assert.equal(await players.nth(0).locator('[aria-label="Round winner"]').count(), 1);
+    assert.equal(await players.nth(1).locator('.game-player-dropped').innerText(), 'Dropped');
+    assert.equal(await players.nth(0).locator('.mini-card').count(), 3);
+    assert.equal(await players.nth(1).locator('.mini-card').count(), 2);
+    // Only the finished result's hands are shown: the live hand fixture (13 hearts) never appears here.
+    assert.equal(await page.locator('.game-details .mini-card').count(), 5 + 1, 'five result cards plus the joker');
+    assert.equal(await page.locator('.game-details-bar .game-joker-label').innerText().then(text => text.toUpperCase()), 'JOKER');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
+    const strip = await players.nth(1).locator('.game-player-dropped').boundingBox(), card = await players.nth(1).boundingBox();
+    assert.ok(Math.abs(strip.y + strip.height - (card.y + card.height)) < 2, 'the dropped strip sits on the card edge');
+    assert.deepEqual(errors,[]);
   });
 }
 
