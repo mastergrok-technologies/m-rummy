@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      cancel_rounds:
+        description: Cancel every round in progress and deploy now (no points change)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -53,6 +58,7 @@ jobs:
       HOSTINGER_APP_URL: ${{ vars.HOSTINGER_APP_URL }}
       HOSTINGER_PHP_BINARY: ${{ vars.HOSTINGER_PHP_BINARY || 'php' }}
       HOSTINGER_DEPLOY_WAIT_MINUTES: ${{ vars.HOSTINGER_DEPLOY_WAIT_MINUTES || '30' }}
+      HOSTINGER_CANCEL_ROUNDS: ${{ github.event_name == 'workflow_dispatch' && inputs.cancel_rounds && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
         with:
