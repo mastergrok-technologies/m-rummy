@@ -688,7 +688,8 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     await open(page, 'Settings');
     await page.locator('#game-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await page.locator('[data-settings-panel="lastDeal"]').isDisabled(), true);
-    assert.equal(await page.getByRole('checkbox').count(), 3);
+    // Sound and Vibration, then the three display preferences.
+    assert.equal(await page.getByRole('checkbox').count(), 5);
     assert.match(await page.locator('.settings-option-unavailable').innerText(), /Game Music.*not available/s);
     for (const asset of ['settings-info', 'settings-music', 'settings-cards']) {
       const box = await page.locator(`#game-dialog img[src$="${asset}.svg"]`).boundingBox();

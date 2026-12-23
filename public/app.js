@@ -1144,6 +1144,7 @@ app.addEventListener('pointerdown', event => {
   const source = event.target.closest?.('#player-hand-panel .hand-scroll [data-card]');
   if (!source || source.disabled || cardDrag || !state || (event.pointerType === 'mouse' && event.button !== 0)) return;
   const touch = event.pointerType === 'touch';
+  cardDragEndedAt = -Infinity; // a fresh press owns the next click
   cardDrag = { cardId: source.dataset.card, pointerId: event.pointerId, touch, source, mode: 'pending', x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY };
   if (!touch) return;
   // Touch events stay with the card touched first, so it vetoes scrolling itself once the card is held.
