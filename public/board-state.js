@@ -82,19 +82,30 @@ export function roundOutcome(state) {
   const award=state.result.pointsAward;
   return {won:state.result.winner===state.me,dropped:!!own?.dropped,penalty:own?.penalty??null,total:own?.total??null,reward:award?.eligible&&award.winner===state.me?award.amount:0};
 }
+/** Drop confirmation sentence. In pool, a drop that reaches the limit puts you out of the game. */
+export function dropConsequence(state) {
+  const me = state?.players?.find(player => player.id === state.me), cost = dropCost(state, me?.turns);
+  if (state?.mode === 'pool' && me) {
+    const total = (Number(me.total) || 0) + cost, target = Number(state.target) || 101;
+    return total >= target ? `You’ll take ${cost} points, reach ${total} of ${target} and be out of this game.` : `You’ll take ${cost} points (${total} of ${target}) and play the next deal.`;
+  }
+  return `You’ll take ${cost} points and rejoin the next deal.`;
+}
 /** Drop penalty for the current mode: [first, middle] from the server (Pool 201 is 25/50), else 20/40. */
 export function dropCost(state, turns) {
   const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];
   return (turns || 0) === 0 ? first : middle;
 }
 /** Groups for the local hand from the server's arrange result, plus a short toast. Only ids from `hand` are kept. */
-export function arrangedGroups(result, hand) {
+export function arrangedGroups(result, hand, wildRank = 0) {
   const byId = new Map(hand.map(card => [card.id, card]));
   const titles = { pure: 'Pure sequence', sequence: 'Sequence', set: 'Set' };
   const groups = (Array.isArray(result?.groups) ? result.groups : []).map(group => {
     const cards = (group.ids || []).map(id => byId.get(id)).filter(Boolean);
-    const highAce = cards.some(card => card.rank === 13);
-    const rank = card => card.rank === 1 && highAce ? 14 : card.rank || 99;
+    // Jokers (printed, or the wild rank outside a pure run) go last; an ace is high only beside natural high cards.
+    const joker = card => card.rank === 0 || (group.type !== 'pure' && card.rank === wildRank);
+    const highAce = group.type !== 'set' && cards.some(card => !joker(card) && card.rank >= 10);
+    const rank = card => joker(card) ? 99 : card.rank === 1 && highAce ? 14 : card.rank;
     return { ids: cards.sort((a, b) => rank(a) - rank(b)).map(card => card.id), title: titles[group.type] || 'Group', type: group.type };
   }).filter(group => group.ids.length);
   const count = type => groups.filter(group => group.type === type).length;

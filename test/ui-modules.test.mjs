@@ -835,3 +835,30 @@ test('spectator guidance explains elimination and tie-break sit-outs', async () 
   assert.equal(gameplayGuidance({ ...base, players: [{ id: 'me', dropped: true, spectator: true, eliminated: 0 }, { id: 'f', name: 'F' }] }, new Set()).title, 'Sitting out this tie-break');
   assert.equal(gameplayGuidance({ ...base, players: [{ id: 'me', dropped: true }, { id: 'f', name: 'F' }] }, new Set()).title, 'You are watching this round');
 });
+
+test('drop confirmation copy follows the mode: a pool drop can knock you out', async () => {
+  const { dropConsequence } = await import('../public/board-state.js');
+  const { confirmationDetails } = await import('../public/ui/table-flows.js');
+  const me = (total, turns = 0) => ({ id: 'me', total, turns });
+  const pool = (total, turns) => ({ me: 'me', mode: 'pool', target: 101, dropPenalties: [20, 40], players: [me(total, turns)] });
+  assert.equal(dropConsequence({ me: 'me', players: [me(70)] }), 'You’ll take 20 points and rejoin the next deal.');
+  assert.equal(dropConsequence(pool(60, 0)), 'You’ll take 20 points (80 of 101) and play the next deal.');
+  assert.equal(dropConsequence(pool(61, 2)), 'You’ll take 40 points, reach 101 of 101 and be out of this game.');
+  assert.equal(dropConsequence({ ...pool(180, 0), target: 201, dropPenalties: [25, 50] }), 'You’ll take 25 points, reach 205 of 201 and be out of this game.');
+  assert.equal(dropConsequence({ me: 'me', mode: 'deals', target: 3, players: [me(10)] }), 'You’ll take 20 points and rejoin the next deal.');
+  const details = confirmationDetails({ code: 'A', round: 2, ...pool(90, 1) }, 'drop', null, esc);
+  assert.match(details, /40 penalty points/); assert.match(details, /out of this game/); assert.doesNotMatch(details, /until the next deal/);
+  assert.match(confirmationDetails({ code: 'A', round: 2, me: 'me', players: [me(10)] }, 'drop', null, esc), /watch until the next deal/);
+});
+
+test('arranged runs only count an ace as high next to a natural king', () => {
+  const ace = { id: 'a', rank: 1, suit: 'S' }, two = { id: 'two', rank: 2, suit: 'S' }, wildKing = { id: 'kd', rank: 13, suit: 'D' };
+  const queen = { id: 'q', rank: 12, suit: 'S' }, king = { id: 'k', rank: 13, suit: 'S' };
+  // K♦ is the wild joker here, filling in for 3♠: the run is A-2-(3), not K-A.
+  assert.deepEqual(arrangedGroups({ groups: [{ type: 'sequence', ids: ['kd', 'two', 'a'] }] }, [ace, two, wildKing], 13).groups[0].ids, ['a', 'two', 'kd']);
+  assert.deepEqual(arrangedGroups({ groups: [{ type: 'pure', ids: ['a', 'k', 'q'] }] }, [ace, queen, king], 5).groups[0].ids, ['q', 'k', 'a']);
+  // In a pure run the wild rank plays naturally: Q-K-A with kings wild is still ace high.
+  assert.deepEqual(arrangedGroups({ groups: [{ type: 'pure', ids: ['a', 'k', 'q'] }] }, [ace, queen, king], 13).groups[0].ids, ['q', 'k', 'a']);
+  const joker = { id: 'j', rank: 0, suit: 'J' };
+  assert.deepEqual(arrangedGroups({ groups: [{ type: 'sequence', ids: ['j', 'a', 'q'] }] }, [ace, queen, joker], 5).groups[0].ids, ['q', 'a', 'j']);
+});

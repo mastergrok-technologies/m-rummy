@@ -21,7 +21,7 @@ import { tutorialTopicsMarkup, tutorialPracticeMarkup } from './ui/tutorial.js';
 import { tutorialSteps } from './tutorial.js';
 import { voiceBarMarkup, seatVoiceState } from './ui/voice.js';
 import { createVoice } from './voice.js';
-import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState, arrangedGroups, dropCost } from './board-state.js';
+import { remainingSeconds, reconcileGroups, tableStandings, presencePresentation, moveCardToGroup, gameplayGuidance, recentChatState, arrangedGroups, dropConsequence } from './board-state.js';
 import { modePickerMarkup, modeFromKey, normalizeMode, modeBadgeMarkup } from './ui/game-modes.js';
 import { leaderboardMarkup } from './ui/leaderboard.js';
 const app = document.querySelector('#app');
@@ -822,7 +822,7 @@ async function action(actionName, extra = {}) {
   try {
     const result = await request('/api/action', { code: state.code, version: state.version, action: actionName, ...extra });
     if (actionName === 'arrange') {
-      const arranged = arrangedGroups(result, state.hand);
+      const arranged = arrangedGroups(result, state.hand, state.wildRank);
       groups = arranged.groups; saveGroups(); selected.clear(); renderRoom();
       toast(arranged.message, false, true);
     } else if (result.left) {
@@ -955,7 +955,7 @@ app.addEventListener('click', async event => {
       groups = groups.map(g => ({ ...g, title: 'Group', ids: g.ids.filter(id => !selected.has(id)) })).filter(g => g.ids.length);
       groups.push({ title: 'Your group', ids: [...selected] }); selected.clear(); saveGroups(); renderRoom(); break;
     }
-    case 'drop': confirm('Sit this round out?', `You’ll take ${dropCost(state, state.players.find(p => p.id === state.me).turns)} points and rejoin the next deal.`, () => action('drop'), 'drop'); break;
+    case 'drop': confirm('Sit this round out?', dropConsequence(state), () => action('drop'), 'drop'); break;
     case 'leave':
       if (state.status === 'playing' && !state.players.find(p => p.id === state.me)?.spectator) toast('Leave after the round ends. You can drop to sit this round out.', true);
       else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
