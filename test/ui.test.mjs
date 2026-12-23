@@ -1220,6 +1220,28 @@ for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
   });
 }
 
+test('menu, sheets and account pages never overflow sideways at 320px', async t => {
+  const { page, errors } = await accountFixture(t, { width: 320, height: 640 });
+  const fits = async (id, label) => {
+    await page.locator(`#${id}[open]`).waitFor();
+    const result = await page.evaluate(id => { const d = document.getElementById(id); return { doc: document.documentElement.scrollWidth <= innerWidth, dialog: d.scrollWidth <= d.clientWidth + 1, right: d.getBoundingClientRect().right <= innerWidth + 0.5 }; }, id);
+    assert.deepEqual(result, { doc: true, dialog: true, right: true }, label);
+  };
+  await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+  await page.locator('[data-home-menu]').click(); await fits('menu-dialog', 'menu'); await page.keyboard.press('Escape');
+  for (const entry of ['create', 'join']) { await page.locator(`[data-home-entry="${entry}"]`).click(); await fits('tables-dialog', entry); await page.keyboard.press('Escape'); }
+  await page.locator('[data-home-rules]').click(); await fits('learn-dialog', 'learn'); await page.keyboard.press('Escape');
+  await page.locator('.home-avatar').click(); await page.locator('.profile-identity').waitFor(); await fits('profile-dialog', 'my account');
+  await page.locator('[data-avatar-sheet]').click(); await fits('avatar-dialog', 'avatar'); await page.keyboard.press('Escape');
+  await page.locator('#profile-content [data-account-view="username"]').click(); await fits('account-pages-dialog', 'username'); await page.keyboard.press('Escape');
+  await page.locator('#profile-content [data-profile-view="history"]').click(); await page.locator('.profile-event').first().waitFor();
+  await page.locator('.profile-event summary').first().click(); await fits('profile-dialog', 'passbook');
+  await page.locator('#profile-content [data-history-filter="all"]').waitFor();
+  await page.getByRole('button', { name: 'Back to My Account', exact: true }).click(); await page.locator('#profile-content [data-account-view="feedback"]').click();
+  await fits('account-pages-dialog', 'suggestion');
+  assert.deepEqual(errors, []);
+});
+
 test('home dock opens the create and join flows, the i opens Learn Rummy and the avatar the profile', async t => {
   const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
   await page.locator('[data-home]').click();
