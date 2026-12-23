@@ -126,7 +126,7 @@ test('Account summary matches the profile balance and stats without reading the 
     $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', '');
     rummy_start($r, 'p0', array_keys($s['users'])); rummy_drop($r, 'p1'); rummy_settle($s, $r);
     $summary = rummy_account_summary($s, 'p0'); $profile = rummy_profile($s, 'p0');
-    same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed']);
+    same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed', 'bonus']);
     foreach (array_keys($summary) as $key) same($summary[$key], $profile[$key]);
     same($summary['points'], 10020); same($summary['wins'], 1); same($summary['avatar'], 4);
     same(rummy_account_summary($s, 'p1')['avatar'], null); same(rummy_account_summary($s, 'p1')['roundsPlayed'], 1);
@@ -173,5 +173,44 @@ test('A pool player who leaves mid-game still pays their total to the winner', f
     same($r['game']['over'], true);
     same([$s['users']['p0']['points'], $s['users']['p1']['points'], $s['users']['p2']['points']], [10140, 9880, 9980]);
     same($s['pointEvents']['game:' . $r['game']['id'] . ':p2']['game']['left'], true);
+});
+// 2026-12-23 10:00 IST is 04:30 UTC.
+const BONUS_T0 = 1798000200000;
+test('Daily bonus: once per IST day, +100 per streak day, capped at day 7', function() {
+    same(rummy_ist_day(BONUS_T0), '2026-12-23');
+    same(rummy_ist_day(BONUS_T0 + 13 * 3600000 + 1800000), '2026-12-23', '23:30 IST is still the same day.');
+    same(rummy_ist_day(BONUS_T0 + 14 * 3600000), '2026-12-24', 'Midnight IST starts a new day.');
+    $s = account_store(1);
+    $status = rummy_bonus_status($s['users']['p0'], BONUS_T0);
+    same([$status['available'], $status['streak'], $status['day'], $status['amount'], $status['nextAmount']], [true, 0, 1, 100, 200]);
+    same($status['resetsAt'], BONUS_T0 + 14 * 3600000);
+    $claim = rummy_claim_bonus($s, 'p0', BONUS_T0);
+    same([$claim['claimed'], $claim['streak'], $s['users']['p0']['points']], [100, 1, 10100]);
+    same($s['pointEvents']['daily:p0:2026-12-23']['type'], 'daily');
+    rejects(fn() => rummy_claim_bonus($s, 'p0', BONUS_T0 + 3600000), 'already claimed');
+    same($s['users']['p0']['points'], 10100);
+    $after = rummy_bonus_status($s['users']['p0'], BONUS_T0 + 60000);
+    same([$after['available'], $after['streak'], $after['amount'], $after['nextAmount']], [false, 1, 100, 200]);
+    $paid = [100];
+    for ($d = 1; $d < 9; $d++) $paid[] = rummy_claim_bonus($s, 'p0', BONUS_T0 + $d * 86400000)['claimed'];
+    same($paid, [100, 200, 300, 400, 500, 600, 700, 700, 700]);
+    same($s['users']['p0']['points'], 10000 + array_sum($paid));
+});
+test('Missing a whole IST day restarts the streak at day 1', function() {
+    $s = account_store(1);
+    rummy_claim_bonus($s, 'p0', BONUS_T0); rummy_claim_bonus($s, 'p0', BONUS_T0 + 86400000);
+    same(rummy_bonus_status($s['users']['p0'], BONUS_T0 + 2 * 86400000)['streak'], 2, 'Unclaimed today, the streak is still alive.');
+    $late = rummy_bonus_status($s['users']['p0'], BONUS_T0 + 3 * 86400000);
+    same([$late['streak'], $late['day'], $late['amount']], [0, 1, 100]);
+    same(rummy_claim_bonus($s, 'p0', BONUS_T0 + 3 * 86400000)['claimed'], 100);
+});
+test('Daily bonuses show under the Bonus history tab, never on the leaderboard, and stay private', function() {
+    $s = account_store(2); rummy_claim_bonus($s, 'p0', BONUS_T0);
+    same(array_column(rummy_profile($s, 'p0', 0, 'signup')['history'], 'type'), ['daily', 'signup']);
+    same(rummy_leaderboard($s, 'p0', 'all')['entries'], []);
+    $profile = rummy_profile($s, 'p0');
+    check(!array_key_exists('bonusDay', $profile) && !array_key_exists('bonusStreak', $profile));
+    same($profile['bonus']['available'], rummy_bonus_status($s['users']['p0'])['available']);
+    rejects(fn() => rummy_claim_bonus($s, 'nobody', BONUS_T0), 'Sign in');
 });
 echo "\n$passed account, rewards, and migration tests passed.\n";
