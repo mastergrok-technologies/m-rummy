@@ -70,7 +70,18 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
   await page.locator(entry.empty ? '.home-page' : '#connection').waitFor();
   return { page, room, rooms, requests, errors, rejectNextChat: () => { rejectChat = true; }, holdNextPoll: () => { holdPoll = true; return new Promise(r => { pollStarted = r; }); }, releasePoll: () => releasePoll?.(), setOffline: value => { offline = value; }, hold: () => { hold = true; }, release: () => { hold = false; held?.(); } };
 }
-const open = (page, name) => page.getByRole('button', { name, exact: true }).click();
+// During play the Figma table keeps only Home, Refresh, View cards, Settings and Chat on screen; the other
+// table tools are rows in the Settings sheet. open() taps the on-screen button, or goes through Settings.
+const settingsTools = { 'Standings': '[data-settings-panel="standings"]', 'Table info': '[data-settings-panel="information"]', 'Learn rummy': '[data-action="tutorial"]',
+  'How to play': '[data-action="rules"]', 'My account': '[data-action="account"]', 'Invite friends': '[data-action="invite"]', 'Leave table': '[data-action="leave"]' };
+const openSettingsTool = async (page, name) => { await page.locator('.side-button[data-panel="settings"]').click(); await page.locator(`#game-dialog ${settingsTools[name]}`).click(); };
+// The profile badge leaves the table during play; My account is in Settings there.
+const openAccount = async page => (await page.locator('#profile-button').isVisible()) ? page.locator('#profile-button').click() : openSettingsTool(page, 'My account');
+const open = async (page, name) => {
+  const direct = page.getByRole('button', { name, exact: true });
+  if (settingsTools[name] && !(await direct.count())) return openSettingsTool(page, name);
+  return direct.click();
+};
 // Phone hands fan cards so only each card's left edge is exposed; tap there like a player would.
 const cardTap = { position: { x: 8, y: 24 } };
 // Phones keep the hand on screen during play, so the shortcut is hidden there.
@@ -191,7 +202,7 @@ test('six-step tutorial supports back, finish, revisit and keyboard close', asyn
   }
   assert.equal(await page.locator('#tutorial-dialog').evaluate(d => d.open), false);
   assert.equal(await page.evaluate(() => localStorage.getItem('mr-tutorial-complete')), 'true');
-  await page.locator('#rules-button').click(); await page.locator('#tutorial-button').click();
+  await open(page, 'How to play'); await page.locator('#tutorial-button').click();
   assert.equal(await page.locator('#tutorial-progress').textContent(), 'Step 1 of 6');
   await page.keyboard.press('Escape'); assert.equal(await page.locator('#tutorial-dialog').evaluate(d => d.open), false);
   assert.deepEqual(errors, []);
@@ -298,10 +309,10 @@ test('an older in-flight aggregate poll cannot roll back turn indicators after a
 });
 
 test('presence-only snapshots update seat badges without replacing cards or chat input', async t => {
-  // The sidebar chat input is shown on upright tablets; in landscape play it is hidden and chat opens as a sheet.
+  // The sidebar chat input is hidden during play (chat opens as a sheet) but still holds the draft.
   const { page, room, requests, errors } = await fixture(t, { width: 768, height: 1024 });
   await page.locator('[data-card="card-4"]').click(cardTap);
-  await page.locator('#chat-input').fill('Draft remains'); await page.locator('#chat-input').focus();
+  await typeSidebarDraft(page, 'Draft remains'); await page.locator('[data-card="card-4"]').focus();
   await page.evaluate(() => { window.cardBeforePresence = document.querySelector('[data-card="card-4"]'); window.chatBeforePresence = document.querySelector('#chat-input'); });
   const version = room.version, deadline = room.deadline;
   room.players[0].presence = 'online'; room.players[1].presence = 'away';
@@ -310,7 +321,7 @@ test('presence-only snapshots update seat badges without replacing cards or chat
   assert.equal(await page.evaluate(() => window.cardBeforePresence === document.querySelector('[data-card="card-4"]') && window.chatBeforePresence === document.querySelector('#chat-input')), true);
   assert.equal(await page.locator('[data-card="card-4"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#chat-input').inputValue(), 'Draft remains');
-  assert.equal(await page.locator('#chat-input').evaluate(e => e === document.activeElement), true);
+  assert.equal(await page.locator('[data-card="card-4"]').evaluate(e => e === document.activeElement), true);
   room.players[1].presence = 'offline';
   await page.locator('[data-presence-player="other"][data-presence="offline"]').waitFor();
   room.players[1].presence = 'online';
@@ -475,12 +486,12 @@ for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080
     assert.equal(await page.locator('.seats [data-card]').count(), 0);
     assert.equal(await page.locator('[data-draw="stock"]').isDisabled(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    assert.equal(await page.locator('.seat, .hand-footer .button').evaluateAll(els => els.every(el => {
+    assert.equal(await page.locator('.seat, .control-bar .button').evaluateAll(els => els.every(el => {
       const b = el.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.width > 0 && b.height > 0;
     })), true);
     for (const action of ['discard', 'declare']) {
       const box = await page.locator(`[data-action="${action}"] img`).boundingBox();
-      assert.equal(box.width, 18); assert.equal(box.height, 18);
+      assert.ok(box.width >= 18 && box.width === box.height, `${action} icon is square and at least 18px: ${JSON.stringify(box)}`);
     }
     assert.match(await page.locator('.felt-table').evaluate(el => getComputedStyle(el).backgroundImage), /radial-gradient/);
     if (process.env.UI_SCREENSHOT_DIR) {
@@ -1009,7 +1020,7 @@ test('confirmation, invitation and mobile guide dialogs have accessible headings
   }
   assert.equal(await page.locator('#confirm-dialog').getAttribute('aria-describedby'), 'confirm-text');
   // Invite content is rendered from the live table when the dialog opens.
-  await page.locator('.room-heading [data-action="invite"]').click();
+  await open(page, 'Invite friends');
   assert.equal(await page.locator('#invite-dialog .invite-steps > span').count(), 3);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#invite-dialog').evaluate(d => d.open), false);
@@ -1314,7 +1325,7 @@ async function accountFixture(t, viewport) {
 for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:1920,height:1080}]) {
   test(`account avatar and round history stay usable at ${viewport.width}px`, async t => {
     const { page, profile, errors } = await accountFixture(t, viewport);
-    await page.locator('#profile-button').click();
+    await openAccount(page);
     await page.locator('.profile-identity').waitFor();
     assert.equal(await page.locator('#profile-page-title').innerText(), 'My Account');
     // Change Avatar is a sheet over My Account with a live preview.
@@ -1353,7 +1364,7 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     await page.locator('[data-close="profile-dialog"]').click();
     assert.match(await page.locator('[data-avatar-player="me"]').first().getAttribute('src'), /avatar-3.svg$/);
     await page.reload(); await page.locator('#connection').waitFor();
-    await page.locator('#profile-button').click();
+    await openAccount(page);
     await page.locator('.profile-identity').waitFor();
     assert.match(await page.locator('.profile-portrait').getAttribute('src'), /avatar-3.svg$/);
     assert.deepEqual(errors, []);
@@ -1389,7 +1400,7 @@ test('the table header balance follows polls without a new table version', async
 test('an open profile refreshes its balance, stats and history once when a win settles', async t => {
   const f = await accountFixture(t, { width: 390, height: 844 }); const { page, profile } = f;
   let profileLoads = 0; page.on('request', request => { if (new URL(request.url()).pathname === '/api/profile' && request.method() === 'GET') profileLoads++; });
-  await page.locator('#profile-button').click();
+  await openAccount(page);
   await page.locator('.profile-identity').waitFor();
   assert.match(await page.locator('.points-total strong').innerText(), /12,100/);
   await page.waitForTimeout(1500); assert.equal(profileLoads, 1);
@@ -1405,7 +1416,7 @@ test('an open profile refreshes its balance, stats and history once when a win s
 
 test('rejected avatar saves keep the selection and allow a deliberate retry', async t => {
   const f = await accountFixture(t); const {page, profile} = f;
-  await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
+  await openAccount(page); await page.locator('.profile-identity').waitFor();
   await page.getByRole('button', {name:'Change avatar',exact:true}).click();
   await page.getByLabel('Avatar 4', {exact:true}).check();
   f.failSave(); await page.getByRole('button', {name:'Update avatar',exact:true}).click();
@@ -1446,7 +1457,7 @@ async function settingsFixture(t, viewport) {
 for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:1920,height:1080}]) {
   test(`next account pages support username, suggestions and confirmation at ${viewport.width}px`, async t => {
     const {page,receipts,profile,errors}=await settingsFixture(t,viewport);
-    await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
+    await openAccount(page); await page.locator('.profile-identity').waitFor();
     await page.locator('[data-account-view="username"]').click();
     await page.getByRole('heading',{name:'Change Username',exact:true}).waitFor();
     // Change Username is a sheet over My Account, which stays open underneath.
@@ -1517,7 +1528,7 @@ test('the Suggestion Box opens from the menu and its thank-you state offers anot
 
 test('uncertain suggestion save retains the draft and recovers the same receipt on explicit retry',async t=>{
   const {page,receipts,submissions,uncertainSave}=await settingsFixture(t);
-  await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
+  await openAccount(page); await page.locator('.profile-identity').waitFor();
   await page.locator('[data-account-view="feedback"]').click();
   await page.locator('#feedback-message').fill('A better table layout.');
   uncertainSave(); await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
@@ -1736,7 +1747,8 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
   test(`turn guide and hand actions remain readable at ${viewport.width}px`,async t=>{
     const f=await fixture(t,viewport,false,{deadline:Date.now()+9000});const {page}=f;
     assert.match(await page.locator('#turn-guide-title').innerText(),/Draw one card/);
-    assert.equal(await page.locator('#hand-turn-timing').isVisible(),true);
+    // Your ring in the control bar counts your turn down; the hand footer keeps the same clock for screen readers.
+    assert.ok(Number((await page.locator('.control-bar .timer-ring[data-timer="me"]').innerText()).replace('s',''))<=10);
     assert.ok(Number(await page.locator('#turn-progress').getAttribute('value'))<=10);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     f.hold();await page.locator('[data-draw="stock"]').click();
@@ -1772,8 +1784,9 @@ test('Joined filters retain table numbers and turn attention opens the right gam
   await waitingScreenshot(page,'joined-turn-filter-mobile');
   await page.locator(`[data-attention-table="${room.code}"]`).click();
   await page.locator('[data-card="card-0"]').waitFor();
-  assert.equal(await page.locator(`[data-table-progress="${room.code}"]`).isVisible(),true);
-  assert.equal(await page.locator('[data-table-progress="BBBBBB123456"]').isVisible(),false);
+  // The control bar's chips: the playing table's ring counts down, the waiting table's stays empty.
+  await page.waitForFunction(code=>/^\d+s$/.test(document.querySelector(`[data-table-ring="${code}"]`)?.textContent||''),room.code);
+  assert.equal(await page.locator('[data-table-ring="BBBBBB123456"]').textContent(),'');
   assert.equal(requests.length,0); assert.deepEqual(errors,[]);
 });
 
@@ -1799,8 +1812,8 @@ test('new chat messages respect reading position and count peers with the same n
 
 test('sidebar chat keeps its draft selection and older history through an update',async t=>{
   const messages=Array.from({length:30},(_,i)=>({id:`sidebar-${i}`,playerId:'other',name:'Friend',text:`Sidebar history ${i}`,time:Date.now()+i}));
-  // The sidebar is visible on upright tablets; the landscape Figma table opens chat from its side button instead.
-  const {page,room,errors}=await fixture(t,{width:768,height:1024},false,{messages});
+  // The sidebar shows in the waiting room; during play every size opens chat from the Chat tab instead.
+  const {page,room,errors}=await fixture(t,{width:768,height:1024},false,{messages,status:'lobby',round:0,hand:[]});
   await page.locator('#chat-input').fill('Keep selected words');
   await page.locator('#chat-input').evaluate(el=>el.setSelectionRange(5,13));
   await page.locator('#messages').evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'));});
@@ -2067,7 +2080,7 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
 test('Invite Friends confirms real clipboard writes and selects the correct fallback text',async t=>{
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},false,{hasPassword:true});
   await page.evaluate(()=>{window.copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied.push(text);}}});});
-  await page.locator('[data-action="invite"]').first().click();
+  await open(page, 'Invite friends');
   assert.match(await page.locator('#invite-access-note').textContent(),/Send the room password separately/);
   await page.locator('#copy-invite').click();await page.waitForFunction(()=>document.querySelector('#invite-status').textContent.includes('link copied'));
   await page.locator('#copy-invite-code').click();await page.waitForFunction(()=>document.querySelector('#invite-status').textContent.includes('code copied'));
@@ -2229,7 +2242,7 @@ for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
     await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
     await page.locator('[data-card="drawn"]').click(cardTap);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.hand-scroll', '.show-zone', '[data-action="discard"]', '[data-action="declare"]', '.player-pills', '.table-header-info', '[data-home]', '[data-action="refresh"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '[data-panel="hand"]']) {
+    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.hand-scroll', '.show-zone', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.control-bar', '.control-bar .table-tab', '.control-bar .add-table', '.table-header-info', '[data-home]', '[data-action="refresh"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '[data-panel="hand"]', '[data-action="sort"]']) {
       const box = await page.locator(selector).boundingBox();
       assert.ok(box && box.width > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1, `${selector} in view: ${JSON.stringify(box)}`);
     }
@@ -2241,11 +2254,19 @@ for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
     const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const zone = await page.locator('.show-zone').boundingBox();
     for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
-    assert.equal(await page.locator('.player-pills [data-player-seat]').count(), room.players.length);
+    // The bar is yours alone; each opponent's total, round score and status sit on their seat.
+    assert.equal(await page.locator('.control-bar [data-player-seat]').count(), 1);
+    assert.match(await page.locator('.control-bar .player-pill[data-player-seat="me"]').innerText(), /Current : 0[\s\S]*Total : 98/);
+    assert.equal(await page.locator('.player-pills').count(), 0);
     assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3[\s\S]*10,000 pts/);
     assert.doesNotMatch(await page.locator('#app').innerText(), /₹/);
-    assert.match(await page.locator('.player-pill[data-player-seat="third"] .pill-bubble').innerText(), /Player away/i);
-    assert.match(await page.locator('.player-pill[data-player-seat="fourth"]').innerText(), /Current : 20[\s\S]*Total : 66/);
+    assert.match(await page.locator('.seat[data-player-seat="third"] .pill-bubble').innerText(), /Player away/i);
+    assert.match(await page.locator('.seat[data-player-seat="fourth"] .seat-current').innerText(), /Current : 20/);
+    assert.match(await page.locator('.seat[data-player-seat="fourth"] .seat-score').innerText(), /66 Pts/);
+    // Only ← Home and Refresh in the top bar: no invite, leave, profile, How to play or left tool column.
+    for (const selector of ['.room-heading [data-action="invite"]', '[data-action="leave"]', '.tool-standings', '.tool-info', '.tool-learn'])
+      assert.equal(await page.locator(`#app ${selector}`).count(), 0, `${selector} left the table`);
+    for (const selector of ['#profile-button', '#rules-button']) assert.equal(await page.locator(selector).isVisible(), false, `${selector} hidden`);
     assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
     assert.equal(await page.locator('.timer-ring[data-timer="other"]').innerText(), '');
     assert.match(await page.locator('[data-player-seat="other"] .seat-plate').innerText(), /Friend\s*50 Pts/);
@@ -2273,7 +2294,7 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
     const inView = box => box && box.width > 0 && box.height > 0 && box.y >= 0 && box.y + box.height <= height + 1 && box.x >= 0 && box.x + box.width <= width + 1;
     const portrait = height > width;
     const always = ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '#player-hand-panel .hand-scroll', '[data-action="discard"]', '[data-action="declare"]'];
-    const upright = ['.table-header-info', '[data-home]', '[data-action="refresh"]', '.show-zone', '[data-action="sort"]', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '[data-panel="hand"]', '#rules-button', '[data-action="invite"]', '[data-action="leave"]', '.player-pill[data-player-seat="me"] .timer-ring'];
+    const upright = ['.table-header-info', '[data-home]', '[data-action="refresh"]', '.show-zone', '[data-action="sort"]', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="hand"]', '[data-action="drop"]', '.control-bar .table-tab', '.control-bar .add-table', '.player-pill[data-player-seat="me"] .timer-ring'];
     for (const selector of [...always, ...(portrait ? upright : [])])
       assert.ok(inView(await page.locator(selector).boundingBox()), `${selector} in view: ${JSON.stringify(await page.locator(selector).boundingBox())}`);
     // Every opponent is on screen, or inside a strip that scrolls sideways.
@@ -2292,9 +2313,13 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
       assert.match(await page.locator('.felt-table').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient\(rgb\(183, 122, 69\)/);
       assert.match(await page.locator('.table-header-info').innerText(), /Table ABCDEF123456[\s\S]*Round 3/);
       assert.match(await page.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
-      const pills = await page.locator('.player-pills').evaluate(el => ({ overflow: getComputedStyle(el).overflowX, fits: el.scrollWidth <= el.clientWidth }));
-      assert.ok(pills.fits || /auto|scroll/.test(pills.overflow), `pills fit or scroll: ${JSON.stringify(pills)}`);
-      assert.equal(await page.locator('.player-pill .pill-bubble').first().evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+      assert.equal(await page.locator('.control-bar').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'the control bar fits');
+      assert.equal(await page.locator('.seat .pill-bubble').first().evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+      // One slim top row: ← Home, the header strip and Refresh share it; nothing else sits up there.
+      const home = await page.locator('[data-home]').boundingBox(), header = await page.locator('.table-header-info').boundingBox(), refresh = await page.locator('[data-action="refresh"]').boundingBox();
+      for (const box of [header, refresh]) assert.ok(Math.abs((box.y + box.height / 2) - (home.y + home.height / 2)) <= 2, `top row is one line: ${JSON.stringify(box)}`);
+      const felt = await page.locator('.felt-table').boundingBox();
+      assert.ok(felt.y > home.y + home.height, 'the felt starts under the top row');
       // The decks, View cards and SHOW HERE share one centre row.
       const stock = await page.locator('.deck-area [data-draw="stock"]').boundingBox(), zone = await page.locator('.show-zone').boundingBox();
       assert.ok(Math.abs((stock.y + stock.height / 2) - (zone.y + zone.height / 2)) < 30, 'SHOW HERE beside the decks');
@@ -2303,10 +2328,9 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
       for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
       // Controls that were 44px+ keep a 44px target: real height for play buttons and tabs, a hit area for round tools.
       if (width <= 390) {
-        for (const selector of ['[data-action="drop"]', '[data-action="discard"]', '[data-action="declare"]', '.table-tab', '.table-switcher .add-table'])
+        for (const selector of ['[data-action="drop"]', '[data-action="discard"]', '[data-action="declare"]', '.table-tab', '.table-switcher .add-table', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]'])
           assert.ok((await page.locator(selector).boundingBox()).height >= 44, `${selector} at least 44px tall`);
-        const round = ['[data-home]', '[data-action="refresh"]', '[data-action="invite"]', '[data-action="leave"]', '#rules-button', '[data-panel="chat"]', '[data-panel="settings"]', '[data-panel="standings"]', '[data-panel="information"]', '[data-action="tutorial"]', '.table-switcher .add-table'];
-        if (await page.locator('#profile-button').isVisible()) round.push('#profile-button');
+        const round = ['[data-home]', '[data-action="refresh"]', '.table-tab', '.table-switcher .add-table'];
         for (const selector of round) {
           const misses = await page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
             return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].filter(([px, py]) => !el.contains(document.elementFromPoint(px, py))).map(p => p.map(Math.round).join(',')); });
@@ -2317,7 +2341,13 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
       const add = page.locator('.table-switcher .add-table');
       assert.match(await add.evaluate(el => el.textContent), /\+ Add table \(1\/3\)/);
       assert.equal(await add.evaluate(el => getComputedStyle(el).fontSize), '0px');
-      const addBox = await add.boundingBox(); assert.ok(addBox.x + addBox.width <= (await page.locator('[data-action="tutorial"]').boundingBox()).x, '+ tool fully visible before the round tools');
+      const addBox = await add.boundingBox(); assert.ok(addBox.x + addBox.width <= (await page.locator('.control-bar .player-pill').boundingBox()).x, '+ fully visible before your pill');
+      // Settings and Chat are tabs on the right edge, clear of the centre row's SHOW HERE.
+      for (const tab of ['settings', 'chat']) {
+        const box = await page.locator(`.side-button[data-panel="${tab}"]`).boundingBox();
+        assert.ok(Math.abs(box.x + box.width - width) <= 1, `${tab} tab on the right edge`);
+        assert.equal(overlap(box, zone), false, `${tab} tab clear of SHOW HERE`);
+      }
       // Away seats are never gold: gold marks only the seat whose turn it is.
       const ring = await page.locator('[data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, style: c.borderTopStyle }; });
       assert.notEqual(ring.color, 'rgb(255, 213, 74)'); assert.notEqual(ring.color, 'rgb(245, 165, 36)'); assert.equal(ring.style, 'dashed');
@@ -2345,9 +2375,10 @@ for (const [width, height] of [[360, 740], [390, 844]]) {
       });
       assert.equal(boxes.length, count + 1);
       for (const box of boxes) assert.ok(box.inside && box.scroll, `${box.label} fully inside the switcher`);
-      // The round tools keep their row, clear of the tabs, centred in a 44px band.
-      const nav = await page.locator('.table-switcher').boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
-      assert.ok(tool.y >= nav.y + nav.height, 'tools below the tabs');
+      // The chips share the bar's first row with your pill, never under it.
+      const add = await page.locator('.control-bar .add-table').boundingBox(), pill = await page.locator('.control-bar .player-pill').boundingBox();
+      assert.ok(add.x + add.width <= pill.x + 1, 'chips and + clear of your pill');
+      assert.ok(Math.abs((add.y + add.height / 2) - (pill.y + pill.height / 2)) <= 2, 'chips and pill share a row');
       for (const selector of ['.deck-area [data-draw="stock"]', '#player-hand-panel .hand-scroll', '[data-action="declare"]', '[data-panel="settings"]']) {
         const box = await page.locator(selector).boundingBox();
         assert.ok(box && box.y >= 0 && box.y + box.height <= height + 1, `${selector} in view: ${JSON.stringify(box)}`);
@@ -2364,9 +2395,8 @@ test('upright: an away player whose turn it is keeps a full-strength gold ring',
   await page.locator('.seats [data-player-seat="third"].active').waitFor();
   const ring = await page.locator('.seats [data-player-seat="third"] > .avatar').evaluate(el => { const c = getComputedStyle(el); return { color: c.borderTopColor, filter: c.filter, opacity: c.opacity }; });
   assert.deepEqual(ring, { color: 'rgb(255, 213, 74)', filter: 'none', opacity: '1' });
-  // The tools row sits centred on the tab row.
-  const tab = await page.locator('.table-tab').first().boundingBox(), tool = await page.locator('[data-action="tutorial"]').boundingBox();
-  assert.ok(Math.abs((tab.y + tab.height / 2) - (tool.y + tool.height / 2)) <= 1, `tools centred on tabs: ${tab.y},${tab.height} vs ${tool.y},${tool.height}`);
+  // The player whose turn it is wears the countdown ring on their seat.
+  assert.match(await page.locator('.seats [data-player-seat="third"] .timer-ring').innerText(), /^\d+s$/);
   assert.deepEqual(errors, []);
 });
 
@@ -2381,15 +2411,137 @@ test('landscape keyboard focus never lands on the hidden sidebar', async t => {
   assert.deepEqual(errors, []);
 });
 
-test('pill bubbles let taps through to the hand cards beneath', async t => {
+// Figma 11:79205: the bottom bar is yours. Joined tables and + on the left, your ring and scores, then the play buttons.
+for (const [width, height] of [[1280, 720], [844, 390], [390, 844]]) {
+  test(`the control bar holds your tables, your ring and scores, and the play buttons at ${width}x${height}`, async t => {
+    const { page, requests, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    const bar = page.locator('.control-bar');
+    assert.equal(await bar.locator('[data-switch-table]').count(), 1);
+    assert.equal(await bar.locator('[data-add-table]').count(), 1);
+    assert.match(await bar.locator('.player-pill[data-player-seat="me"]').innerText(), /Current : 0[\s\S]*Total : 98/);
+    assert.match(await bar.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
+    assert.match(await bar.locator('[data-table-ring="ABCDEF123456"]').textContent(), /^\d+s$/);
+    assert.deepEqual(await bar.locator('.bar-actions .button').evaluateAll(els => els.map(el => el.dataset.action)), ['drop', 'discard', 'declare']);
+    // Same legality as before: Discard and Declare wait for a drawn card and one selection.
+    assert.equal(await bar.locator('[data-action="discard"]').isDisabled(), true);
+    assert.equal(await bar.locator('[data-action="declare"]').isDisabled(), true);
+    const barBox = await bar.boundingBox();
+    assert.ok(barBox.y + barBox.height <= height + 1 && barBox.x >= 0 && barBox.x + barBox.width <= width + 1, `bar in view: ${JSON.stringify(barBox)}`);
+    // The bar never covers a hand card's tappable edge.
+    const covered = await page.locator('.hand-scroll [data-card]').evaluateAll(cards => cards.filter(c => { const b = c.getBoundingClientRect(); return !c.contains(document.elementFromPoint(b.left + 8, b.top + 24)); }).map(c => c.dataset.card));
+    assert.deepEqual(covered, []);
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    await page.locator('[data-card="drawn"]').click(cardTap);
+    assert.equal(await bar.locator('[data-action="discard"]').isDisabled(), false);
+    assert.equal(await bar.locator('[data-action="declare"]').isDisabled(), false);
+    await bar.locator('[data-action="declare"]').click();
+    await page.locator('#confirm-dialog[open]').waitFor(); await page.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+    await bar.locator('[data-action="discard"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-player-seat="other"].active'));
+    assert.deepEqual(requests.map(r => r.action), ['draw', 'discard']);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('table chips in the control bar switch tables, show their turn, and + is disabled at the cap', async t => {
+  const { page, room, rooms, errors } = await fixture(t, { width: 1280, height: 720 }, true, { players: figmaPlayers(), round: 3, turn: 'other' });
+  rooms.get('BBBBBB123456').turn = 'me';
+  const chips = page.locator('.control-bar [data-switch-table]');
+  await page.waitForFunction(() => document.querySelectorAll('.control-bar [data-switch-table]').length === 2);
+  await page.locator('.control-bar [data-switch-table="BBBBBB123456"].your-turn').waitFor();
+  assert.equal(await page.locator('.control-bar [data-switch-table="ABCDEF123456"]').getAttribute('aria-current'), 'page');
+  assert.match(await page.locator('[data-table-ring="BBBBBB123456"]').innerText(), /^\d+s$/);
+  assert.equal(await page.locator('.control-bar .add-table').isDisabled(), false);
+  await page.locator('.control-bar [data-switch-table="BBBBBB123456"]').click();
+  await page.locator('.control-bar [data-switch-table="BBBBBB123456"][aria-current="page"]').waitFor();
+  await page.locator('.hand-scroll [data-card]').first().waitFor();
+  assert.match(await page.locator('.hand-scroll').innerText(), /♠/);
+  rooms.set('CCCCCC123456', { ...structuredClone(room), code: 'CCCCCC123456', messages: [] });
+  await page.waitForFunction(() => document.querySelectorAll('.control-bar [data-switch-table]').length === 3);
+  await page.waitForFunction(() => document.querySelector('.control-bar .add-table').disabled);
+  assert.match(await page.locator('.control-bar .add-table').textContent(), /Add table \(3\/3\)/);
+  assert.equal(await chips.count(), 3);
+  assert.deepEqual(errors, []);
+});
+
+test('Settings holds invite, standings, how to play, learn rummy and leave during play', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 844, height: 390 });
+  await page.locator('.side-button[data-panel="settings"]').click();
+  for (const name of ['Invite friends', 'Standings', 'How to play', 'Learn rummy', 'Leave table', 'Info'])
+    assert.equal(await page.locator('#game-dialog .settings-option', { hasText: name }).first().isVisible(), true, `${name} in Settings`);
+  await page.locator('#game-dialog [data-action="invite"]').click();
+  await page.locator('#invite-dialog[open]').waitFor();
+  assert.equal(await page.locator('#game-dialog').evaluate(d => d.open), false);
+  await page.keyboard.press('Escape');
+  await openSettingsTool(page, 'Standings');
+  assert.equal(await page.locator('#game-panel-title').innerText(), 'Table standings');
+  await page.locator('#game-dialog .settings-back').click();
+  assert.equal(await page.locator('#game-panel-title').innerText(), 'Your display settings');
+  await close(page);
+  await openSettingsTool(page, 'How to play'); await page.locator('#rules-dialog[open]').waitFor(); await page.keyboard.press('Escape');
+  await openSettingsTool(page, 'Learn rummy'); await page.locator('#tutorial-dialog[open]').waitFor(); await page.keyboard.press('Escape');
+  // Leaving waits for the round to end, as before; nothing is sent.
+  await openSettingsTool(page, 'Leave table');
+  await page.locator('#toast', { hasText: 'Leave after the round ends' }).waitFor();
+  // Closing Settings leaves no copy of its tools behind in the page.
+  assert.equal(await page.locator('[data-action="leave"]').count(), 0);
+  assert.equal(requests.length, 0); assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[1280, 720], [390, 844]]) {
+  test(`hand groups are tight fans with a clear gap between them at ${width}x${height}`, async t => {
+    const { page, errors } = await fixture(t, { width, height });
+    for (const ids of [[0, 1, 2], [3, 4, 5]]) {
+      for (const i of ids) await page.locator(`[data-card="card-${i}"]`).click(cardTap);
+      await page.locator('[data-action="group"]').click();
+    }
+    assert.equal(await page.locator('.hand-scroll .hand-group').count(), 3);
+    const groups = await page.locator('.hand-scroll .hand-group').evaluateAll(els => els.map(g => [...g.querySelectorAll('[data-card]')].map(c => { const b = c.getBoundingClientRect(); return { left: b.left, right: b.right }; })));
+    for (const cards of groups) for (let i = 1; i < cards.length; i++) assert.ok(cards[i].left < cards[i - 1].right - 4, 'cards in a group overlap like a fan');
+    for (let i = 1; i < groups.length; i++) assert.ok(groups[i][0].left - groups[i - 1].at(-1).right >= 8, `a clear gap between groups ${i} and ${i + 1}`);
+    // Sort still works and keeps every card.
+    await page.locator('[data-action="sort"]').click();
+    assert.equal(await page.locator('.hand-scroll [data-card]').count(), 13);
+    if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `groups-${width}x${height}.png`) });
+    assert.deepEqual(errors, []);
+  });
+}
+
+for (const [width, height] of [[768, 1024], [820, 1180]]) {
+  test(`upright tablets use the Figma board, not the old panels, at ${width}x${height}`, async t => {
+    const { page, errors } = await fixture(t, { width, height }, false, { players: figmaPlayers(), round: 3 });
+    assert.match(await page.locator('.felt-table').evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient\(rgb\(183, 122, 69\)/);
+    assert.equal(await page.locator('[data-player-seat="other"] .seat-plate').evaluate(el => getComputedStyle(el).display), 'grid');
+    for (const selector of ['.sidebar', '.hand-identity', '.turn-guide', '.room-heading', '.site-header'])
+      assert.ok(await page.locator(selector).evaluate(el => { const b = el.getBoundingClientRect(); return b.width <= 1 || b.height <= 1; }), `${selector} is not shown`);
+    for (const selector of ['.control-bar', '.table-header-info', '.show-zone', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '[data-home]', '[data-action="refresh"]'])
+      assert.equal(await page.locator(selector).isVisible(), true, `${selector} shown`);
+    assert.equal(await page.locator('#app [data-panel="standings"], #app [data-action="tutorial"]').count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
+
+for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024]]) {
+  test(`the table never overflows at ${width}x${height}`, async t => {
+    const { page, errors } = await fixture(t, { width, height }, true, { players: figmaPlayers(), round: 3 });
+    await page.waitForFunction(() => document.querySelectorAll('.control-bar [data-switch-table]').length === 2);
+    assert.deepEqual(await page.evaluate(() => ({ x: document.documentElement.scrollWidth <= innerWidth, y: document.documentElement.scrollHeight <= innerHeight })), { x: true, y: true });
+    const off = await page.locator('.control-bar .button, .control-bar .table-tab, .control-bar .player-pill, .board-toolbar .button, .table-header-info, .deck-area, .show-zone, .seat-plate').evaluateAll(els => els
+      .filter(el => el.getClientRects().length).map(el => [el.className, el.getBoundingClientRect()]).filter(([, b]) => b.left < -1 || b.right > innerWidth + 1 || b.top < -1 || b.bottom > innerHeight + 1).map(([name, b]) => `${name} ${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)}`));
+    assert.deepEqual(off, []);
+    if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `table-fit-${width}x${height}.png`) });
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('status bubbles let taps through to what lies beneath', async t => {
   const players = figmaPlayers();
   const { page, errors } = await fixture(t, { width: 844, height: 390 }, false, { players });
-  const bubble = page.locator('.player-pill[data-player-seat="third"] .pill-bubble');
+  const bubble = page.locator('.seat[data-player-seat="third"] .pill-bubble');
   const box = await bubble.boundingBox();
-  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-card]')?.dataset.card || document.elementFromPoint(x, y)?.className, [box.x + box.width / 2, box.y + box.height - 3]);
-  assert.match(String(hit), /^card-\d+$/, `bubble centre resolves to a card: ${hit}`);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
-  await page.locator(`[data-card="${hit}"][aria-pressed="true"]`).waitFor();
+  assert.equal(await bubble.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.pill-bubble'), [box.x + box.width / 2, box.y + box.height / 2]);
+  assert.equal(hit, false, 'the bubble never takes the tap');
   assert.deepEqual(errors, []);
 });
 
@@ -2551,9 +2703,10 @@ for (const [width, height] of [[844, 390], [667, 375]]) {
     const alert = await other.locator('.table-tab-alert').boundingBox();
     assert.ok(alert && alert.width >= 6 && alert.height >= 6, `your-turn cue visible: ${JSON.stringify(alert)}`);
     assert.match(await other.getAttribute('aria-label'), /your turn/);
-    // The strip never covers the felt's key items or the top bar.
-    const strip = await page.locator('.table-switcher').boundingBox();
-    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.show-zone', '.hand-scroll', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '[data-action="sort"]', '.player-pills', '.table-header-info', '[data-home]', '[data-action="refresh"]', '[data-action="leave"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]', '.tool-standings', '.tool-info', '.tool-learn'])
+    // The chips sit in your control bar and never cover the felt, your pill, the play buttons or the top bar.
+    const strip = await page.locator('.table-switcher').boundingBox(), bar = await page.locator('.control-bar').boundingBox();
+    assert.ok(strip.y >= bar.y && strip.y + strip.height <= bar.y + bar.height + 1, 'chips inside the control bar');
+    for (const selector of ['.deck-area [data-draw="stock"]', '[data-draw="discard"]', '.show-zone', '.hand-scroll', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '[data-action="sort"]', '.control-bar .player-pill', '.table-header-info', '[data-home]', '[data-action="refresh"]', '.side-button[data-panel="settings"]', '.side-button[data-panel="chat"]'])
       assert.equal(overlaps(strip, await page.locator(selector).boundingBox()), false, `tabs clear of ${selector}`);
     for (const seat of await page.locator('.seats [data-player-seat]').all()) assert.equal(overlaps(strip, await seat.boundingBox()), false, 'tabs clear of the seats');
     if (process.env.UI_SCREENSHOT_DIR) { await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `figma-${width}x${height}-2tables.png`) }); }
@@ -2612,7 +2765,7 @@ for (const [width, height] of [[390, 844], [844, 390], [667, 375]]) {
 
 test('presence-only snapshots add and clear the Player away bubble', async t => {
   const { page, room, errors } = await fixture(t, { width: 844, height: 390 }, false, { players: figmaPlayers() });
-  const bubble = page.locator('.player-pill[data-player-seat="other"] .pill-bubble');
+  const bubble = page.locator('.seat[data-player-seat="other"] .pill-bubble');
   assert.equal(await bubble.count(), 0);
   const version = room.version;
   room.players[1].presence = 'away';
@@ -2810,7 +2963,7 @@ test('denied microphone shows a toast and sends no voice join', async t => {
 // Everything the call controls must stay clear of on the Figma table, upright and sideways.
 const voiceObstacles = ['.table-header-info', '#table-switcher .table-tab', '#table-switcher .add-table', '.board-toolbar .button', '.room-heading .button',
   '.room-heading .leave-button', '.site-header .profile-button', '#rules-button', '.seat', '.deck-area .card-back', '.open-pile', '.show-zone', '.hand-scroll',
-  '.hand-tools .text-button', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.player-pills'];
+  '.hand-tools .text-button', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.control-bar'];
 /** Problems with the call controls' placement: off screen, under 44px, or overlapping another control or the table. */
 const voiceFit = page => page.evaluate(obstacles => {
   const problems = [], box = el => el.getBoundingClientRect();
