@@ -33,6 +33,9 @@ test('table switcher marks active and urgent tables and escapes room codes', () 
   assert.match(html, /&lt;script>/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /Add table \(2\/3\)/);
+  // Each chip carries a mini timer ring that app.js fills from the table's deadline.
+  assert.match(html, /data-switch-table="ABC123"[^>]*><span class="table-tab-ring" data-table-ring="ABC123" aria-hidden="true"><\/span>/);
+  assert.match(html, /data-table-ring="&lt;script>"/);
 });
 
 test('table picker includes live connection notice and table count', () => {
@@ -153,6 +156,14 @@ test('settings panel reflects available last deal and local preferences', () => 
   assert.match(html, /data-settings-panel="lastDeal"/);
   assert.match(html, /data-preference="roomyCards"[^>]*checked/);
   assert.match(html, /Saved/);
+});
+
+test('settings holds the table tools: invite, standings, how to play, learn rummy and leave', () => {
+  const html = settingsPanelMarkup({ code: 'ABC', status: 'playing' }, false, {}, '', { esc });
+  for (const attr of ['data-action="invite"', 'data-settings-panel="standings"', 'data-action="rules"', 'data-action="tutorial"', 'data-action="leave"', 'data-settings-panel="information"'])
+    assert.match(html, new RegExp(attr));
+  assert.match(html, /Between rounds only/);
+  assert.doesNotMatch(settingsPanelMarkup({ code: 'ABC', status: 'lobby' }, false, {}, '', { esc }), /Between rounds only/);
 });
 
 test('settings panel offers the full-screen toggle', () => {
@@ -533,20 +544,43 @@ test('show zone is enabled only on your turn after drawing with one card selecte
   }
 });
 
-test('player pills render current, total and away bubbles', () => {
+test('the control bar is yours: table switcher slot, your ring and scores, then Drop, Discard and Declare', () => {
   const state = gameplayState();
-  state.players[0].penalty = 0; state.players[1].presence = 'away'; state.players[1].total = 98;
+  state.players[0].penalty = 0; state.players[0].total = 98; state.players[1].presence = 'away';
   state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
   const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
-  const strip = html.match(/<section class="player-pills"[\s\S]*?<\/section>/)?.[0] || '';
-  assert.equal((strip.match(/data-player-seat="/g) || []).length, state.players.length);
-  assert.match(strip, /Current : 20/);
-  assert.match(strip, /Total : 98/);
-  assert.match(strip, /Player away/);
-  assert.match(strip, /<span class="timer-ring" data-timer="me"/);
-  assert.doesNotMatch(strip, /₹/);
+  const bar = html.match(/<section class="control-bar"[\s\S]*?<\/section>/)?.[0] || '';
+  assert.match(bar, /^<section class="control-bar"[^>]*><div id="table-switcher" class="bar-tables"><\/div>/);
+  // Only you: opponents' Current/Total left the bottom bar.
+  assert.equal((bar.match(/data-player-seat="/g) || []).length, 1);
+  assert.match(bar, /class="player-pill self[^"]*" data-player-seat="me"/);
+  assert.match(bar, /<span class="timer-ring" data-timer="me"/);
+  assert.match(bar, /Current : 0<\/span><span>Total : 98/);
+  for (const action of ['drop', 'discard', 'declare']) assert.match(bar, new RegExp(`data-action="${action}"`));
+  assert.match(bar, /data-action="discard" disabled/);
+  assert.doesNotMatch(html, /class="player-pills"/);
+  assert.doesNotMatch(bar, /₹/);
+  // The hand footer no longer repeats the play buttons during play.
+  assert.equal((html.match(/data-action="drop"/g) || []).length, 1);
   const wrong = gameplayMarkup(state, [], new Set(), '', '', { ...gameplayHelpers, wrongDeclare: 'me' });
-  assert.match(wrong.match(/<section class="player-pills"[\s\S]*?<\/section>/)[0], /Wrong declare/);
+  assert.match(wrong.match(/<section class="control-bar"[\s\S]*?<\/section>/)[0], /Wrong declare/);
+});
+
+test('opponent seats carry their turn ring, round score and status bubble during play only', () => {
+  const state = gameplayState();
+  state.players[1].presence = 'away';
+  state.players.push({ id: 'drop', name: 'Dropper', total: 40, penalty: 20, count: 0, dropped: true });
+  const html = gameplayMarkup(state, [], new Set(), '', '', gameplayHelpers);
+  const seat = id => html.match(new RegExp(`<div data-player-seat="${id}"[\\s\\S]*?<span class="player-presence"`))[0];
+  assert.match(seat('friend'), /<span class="timer-ring" data-timer="friend"><\/span>/);
+  assert.match(seat('friend'), /<span class="pill-bubble">Player away<\/span>/);
+  assert.match(seat('drop'), /Current : 20/);
+  assert.doesNotMatch(seat('drop'), /pill-bubble/);
+  const finished = { ...gameplayState(), status: 'finished', result: { reason: 'last-player', winner: 'me', winnerName: 'Me', scores: [{ id: 'me', name: 'Me', penalty: 0, total: 0 }], groups: [] } };
+  const after = gameplayMarkup(finished, [], new Set(), '', '', gameplayHelpers);
+  assert.doesNotMatch(after, /control-bar|data-timer=|seat-current/);
+  // After the round the play buttons stay in the hand footer.
+  assert.match(after, /<div class="hand-footer">[\s\S]*data-action="drop"/);
 });
 
 test('opponent seats carry name plates and no invented dealer badge', () => {

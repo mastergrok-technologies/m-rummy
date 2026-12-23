@@ -8,3 +8,6 @@ server/config.php
 .runtime/
 dist/
 .deploy.lock
+
+# Reference apps and other binaries never belong in the repo
+*.apk
