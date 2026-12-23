@@ -2740,3 +2740,45 @@ dialog.fg-page, #profile-dialog.fg-page {
 @media (min-width: 1100px) {
   .game-details-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Learn Rummy: three promo cards (Figma), each opening a tutorial step. No video exists, so none is shown. */
+#learn-content { display: grid; gap: 14px; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); }
+.learn-cards { display: grid; gap: 14px; }
+.learn-card-tile {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art text" "art action";
+  align-items: center; gap: 8px 14px; min-height: 104px; padding: 16px; border-radius: 8px; color: #fff; box-shadow: 0 4px 12px #27245d1f;
+}
+.learn-card-tile > div { grid-area: text; min-width: 0; }
+.learn-card-tile h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; color: inherit; }
+.learn-kicker { margin: 0 0 2px; font-size: 13px; font-weight: 500; color: inherit !important; opacity: .9; }
+.learn-sub { margin: 4px 0 0; font-size: 12px; color: inherit !important; opacity: .85; }
+.learn-action {
+  grid-area: action; justify-self: end; min-width: 96px; min-height: 44px; padding: 8px 16px; border-radius: 4px; background: #fff;
+  font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 2px 6px #00000026;
+}
+.learn-action:hover { background: #f4f4f8; }
+.learn-action:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.learn-art, .learn-gauge { grid-area: art; display: flex; align-items: center; padding-left: 14px; }
+.learn-card { display: grid; justify-items: start; align-content: start; width: 34px; height: 46px; margin-left: -14px; padding: 3px 0 0 4px; border-radius: 4px; background: #fff; color: #1d1b3a; font-size: 13px; line-height: 1; box-shadow: -2px 1px 4px #00000040; transform: rotate(-8deg); }
+.learn-card + .learn-card { transform: rotate(2deg) translateY(-3px); }
+.learn-card + .learn-card + .learn-card { transform: rotate(12deg) translateY(2px); }
+.learn-card b { font-weight: 800; }
+.learn-card i { font-style: normal; font-size: 15px; }
+.learn-card.red { color: #d42a1f; }
+.learn-tutorial { background: linear-gradient(120deg, #1d9a69, #157a52); }
+.learn-tutorial .learn-action { color: var(--hm-green-button); }
+.learn-sequences { background: linear-gradient(120deg, #1e4fa8, #183c86); }
+.learn-sequences .learn-kicker { color: #f6c343 !important; opacity: 1; }
+.learn-sequences .learn-action { color: #1e4fa8; }
+.learn-scoring { background: #fdf2e4; color: var(--hm-navy); box-shadow: 0 0 0 1px #f2dcc0, 0 4px 12px #27245d14; }
+.learn-scoring .learn-kicker { color: #c0392b !important; font-weight: 700; opacity: 1; }
+.learn-scoring .learn-action { background: var(--hm-navy); color: #fff; }
+.learn-scoring .learn-action:hover { background: #3a3687; }
+.learn-scoring .learn-action:focus-visible { outline-color: var(--hm-navy); }
+.learn-gauge { padding-left: 0; }
+.learn-rules { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 0 14px 0 16px; border-radius: 8px; background: #fff; font-size: 15px; font-weight: 600; color: var(--hm-navy); box-shadow: 0 0 0 1px var(--hm-line); }
+.learn-rules:hover { background: var(--hm-pill); }
+.learn-note { margin: 0; font-size: 13px; text-align: center; color: var(--hm-muted); }
+@media (min-width: 420px) {
+  .learn-card-tile { grid-template-areas: "art text action"; grid-template-columns: auto minmax(0, 1fr) auto; }
+}

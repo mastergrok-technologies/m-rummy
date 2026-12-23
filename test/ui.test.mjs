@@ -1195,7 +1195,32 @@ test('the Joined badge is hidden with no tables', async t => {
   assert.deepEqual(errors, []);
 });
 
-test('home dock opens the create and join flows, the i opens the rules and the avatar the profile', async t => {
+for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
+  test(`Learn Rummy cards open the tutorial steps and the rules at ${viewport.width}px`, async t => {
+    const { page, errors } = await accountFixture(t, viewport);
+    await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+    await page.locator('[data-menu="learn"]').click();
+    await page.locator('#learn-dialog[open]').waitFor();
+    assert.equal(await page.locator('.learn-card-tile').count(), 3);
+    assert.doesNotMatch(await page.locator('#learn-dialog').innerText(), /video|watch|₹/i);
+    for (const [button, step] of [['Learn penalty scoring', '5'], ['Start the How to play tutorial', '1'], ['Try sets and sequences', '2']]) {
+      await page.getByRole('button', { name: button, exact: true }).click();
+      await page.locator('#tutorial-dialog[open]').waitFor();
+      assert.equal(await page.locator('#tutorial-dialog').getAttribute('data-step'), step);
+      await page.getByRole('button', { name: 'Close tutorial', exact: true }).click();
+      // Closing the tutorial returns to Learn Rummy, which stayed open underneath.
+      assert.equal(await page.locator('#learn-dialog').evaluate(d => d.open), true);
+    }
+    for (const box of await page.locator('#learn-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `learn target ${box}px`);
+    await page.locator('[data-learn-rules]').click(); await page.locator('#rules-dialog[open]').waitFor();
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#learn-dialog').evaluate(d => d.open), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('home dock opens the create and join flows, the i opens Learn Rummy and the avatar the profile', async t => {
   const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
   await page.locator('[data-home]').click();
   await page.locator('.home-dock').waitFor();
@@ -1210,7 +1235,7 @@ test('home dock opens the create and join flows, the i opens the rules and the a
   assert.equal(await page.evaluate(() => document.activeElement.id), 'new-table-code');
   await page.keyboard.press('Escape');
   await page.locator('[data-home-rules]').click();
-  await page.locator('#rules-dialog[open]').waitFor();
+  await page.locator('#learn-dialog[open]').waitFor();
   await page.keyboard.press('Escape');
   await page.locator('.home-avatar').click();
   await page.locator('.profile-identity').waitFor();

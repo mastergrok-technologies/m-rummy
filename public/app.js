@@ -2,6 +2,7 @@ import { accountPageMarkup } from './ui/account-pages.js';
 import { avatarSource } from './ui/avatars.js';
 import { homeMarkup, homeTablesMarkup, homeAttentionMarkup, homeAvatarMarkup } from './ui/home.js';
 import { menuMarkup } from './ui/menu.js';
+import { learnMarkup } from './ui/learn.js';
 import { lastDealPanelMarkup } from './ui/panels/last-deal.js';
 import { bestDeclarationPanelMarkup, declarationPanelMarkup, declarationStatus } from './ui/panels/declaration.js';
 import { standingsPanelMarkup } from './ui/panels/standings.js';
@@ -619,8 +620,8 @@ async function restoreTables() {
   else if (!tables.length) landing();
   else tablePicker();
 }
-function showTutorial() {
-  tutorialIndex = 0; tutorialAnswers.clear(); renderTutorial();
+function showTutorial(start = 0) {
+  tutorialIndex = Number.isInteger(start) && tutorialSteps[start] ? start : 0; tutorialAnswers.clear(); renderTutorial();
   document.querySelector('#rules-dialog').close();
   document.querySelector('#tutorial-dialog').showModal();
 }
@@ -1253,8 +1254,8 @@ document.addEventListener('click', event => {
   if (button.hasAttribute('data-home-profile')) { openProfile('account'); return; }
   if (button.hasAttribute('data-learn')) { openLearn(); return; }
   if (button.hasAttribute('data-home-menu')) { openMenu(); return; }
-  // The site header (and its How to play button) is hidden on home; this opens the same rules.
-  if (button.hasAttribute('data-home-rules')) { document.querySelector('#rules-dialog').showModal(); return; }
+  // The site header (and its How to play button) is hidden on home; the "i" opens Learn Rummy, which links the rules.
+  if (button.hasAttribute('data-home-rules')) { openLearn(); return; }
   if (button.dataset.homeEntry) { openTableEntry(button.dataset.homeEntry); return; }
   if (button.hasAttribute('data-add-table')) openTableEntry('create');
   if (button.dataset.tableMode) setTableEntryMode(button.dataset.tableMode);
@@ -1314,7 +1315,7 @@ document.querySelector('#tutorial-dialog').addEventListener('click', event => {
     document.querySelector(`[data-tutorial-answer="${answer}"]`)?.focus({preventScroll:true});
   }
 });
-document.querySelector('#tutorial-button').addEventListener('click', showTutorial);
+document.querySelector('#tutorial-button').addEventListener('click', () => showTutorial());
 document.querySelector('#tutorial-back').addEventListener('click', () => { tutorialIndex = Math.max(0, tutorialIndex - 1); renderTutorial(); document.querySelector('#tutorial-title').focus(); });
 document.querySelector('#tutorial-next').addEventListener('click', () => {
   if (tutorialIndex < tutorialSteps.length - 1) { tutorialIndex++; renderTutorial(); document.querySelector('#tutorial-title').focus(); }
@@ -1403,8 +1404,17 @@ document.querySelector('#avatar-dialog').addEventListener('submit', async event 
     syncControls();
   }
 });
-// Learn Rummy gets its own page later; until then the menu row opens the tutorial.
-function openLearn() { showTutorial(); }
+/** Learn Rummy page: three cards that open tutorial steps over it, plus the house rules. */
+function openLearn() {
+  const dialog = document.querySelector('#learn-dialog'); if (dialog.open) return;
+  const content = document.querySelector('#learn-content'); if (!content.firstChild) content.innerHTML = learnMarkup();
+  dialog.showModal();
+}
+document.querySelector('#learn-dialog').addEventListener('click', event => {
+  const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.learnStep !== undefined) showTutorial(Number(button.dataset.learnStep));
+  else if (button.hasAttribute('data-learn-rules')) document.querySelector('#rules-dialog').showModal();
+});
 function openMenu() {
   const dialog = document.querySelector('#menu-dialog');
   if (!account || dialog.open) return;

@@ -615,7 +615,9 @@ test('home empty state, play record and top bar stay truthful and escaped',async
   assert.doesNotMatch(html,/₹|win big|prize|deposit|add money/i);
   assert.doesNotMatch(html,/<b>Ann/);assert.match(html,/&lt;b>Ann/);
   assert.match(html,/class="home-avatar" data-home-profile[^>]*><img src="\/assets\/figma\/avatar-2.svg"/);
-  assert.match(html,/data-home-rules aria-label="How to play"/);
+  assert.match(html,/data-home-rules aria-haspopup="dialog" aria-label="Learn Rummy"/);
+  assert.match(html,/data-home-menu aria-label="Open menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="false"/);
+  assert.match(html,/Joined <span hidden>0<\/span>/);
   assert.match(homeAvatarMarkup({name:'<x',avatar:'../evil'},esc),/^<span>&lt;<\/span>$/);
   // The joined tab has no play-record strip or guide; both tabs keep one tab bar with the live count.
   const joined=homeMarkup({name:'Me',points:1},[{code:'A',status:'lobby',playerCount:1}],3,'joined',esc,String);
@@ -688,4 +690,13 @@ test('game details show one card per player with rank, trophy, round - total, dr
   assert.match(html, /class="game-details-bar"><span class="game-joker"><span class="game-joker-label">Joker<\/span>/);
   assert.match(html, /aria-label="Round results and player penalties"/);
   for (const hook of ['data-action="start"', 'data-action="addBot"', 'data-review-round', 'data-results-home', 'data-points-award="credited"']) assert.ok(html.includes(hook), hook);
+});
+
+test('Learn Rummy offers three tutorial cards and the rules, with no video or money', async () => {
+  const { learnMarkup, learnSteps } = await import('../public/ui/learn.js');
+  const { tutorialSteps } = await import('../public/tutorial.js');
+  const html = learnMarkup();
+  assert.deepEqual([...html.matchAll(/data-learn-step="(\d+)"/g)].map(m => Number(m[1])), [learnSteps.scoring, learnSteps.tutorial, learnSteps.sequences]);
+  assert.match(tutorialSteps[learnSteps.scoring].title, /penalty/i); assert.match(tutorialSteps[learnSteps.sequences].title, /sequence/i);
+  assert.match(html, /data-learn-rules/); assert.doesNotMatch(html, /video|₹|watch/i);
 });
