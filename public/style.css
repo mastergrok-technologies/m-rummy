@@ -2678,3 +2678,65 @@ dialog.fg-page, #profile-dialog.fg-page {
 #profile-dialog .history-pages .text-button { min-height: 44px; padding: 6px 14px; border-radius: 99px; border: 1px solid #d9d8e5; text-decoration: none; color: var(--hm-navy); }
 #profile-dialog .history-pages .text-button:disabled { color: #a9a7bf; border-color: var(--hm-line); opacity: 1; }
 #profile-dialog[data-view=history] .profile-explainer { padding: 12px 16px; }
+
+/* Game Details (finished round): a light Figma card sheet over the night table.
+   One white card per player (rank, name, trophy, "round - total", public grouped cards),
+   a red Dropped strip, and a bottom bar with the joker. */
+#app .results {
+  gap: 16px; padding: clamp(16px, 3vw, 24px); border: 0; border-radius: 16px; color: var(--hm-navy);
+  background: #f1f0f6 url('/assets/figma/home/suits-pattern.svg') repeat; background-size: 180px; box-shadow: 0 10px 30px #00000040;
+}
+#app .results .eyebrow { color: var(--hm-muted); }
+#app .results .results-title h2 { font-family: var(--ui-font); font-size: clamp(22px, 3vw, 28px); font-weight: 800; line-height: 1.2; color: var(--hm-navy); }
+#app .results .results-title h2 span { color: #f2a31b; }
+#app .results .win-points { color: var(--hm-green-button); }
+#app .results .win-points.no-points { color: var(--hm-muted); }
+#app .results .personal-round { padding: 14px 16px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #27245d0f, 0 2px 8px #27245d14; }
+#app .results .personal-round p span, #app .results .personal-round small { color: var(--hm-muted); }
+#app .results .personal-round strong { font-family: var(--ui-font); font-size: 28px; font-weight: 800; color: var(--hm-navy); }
+.game-details { display: grid; gap: 8px; min-width: 0; }
+.game-details h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--hm-navy); }
+.game-details-head { display: flex; justify-content: space-between; padding: 0 14px; font-size: 13px; color: var(--hm-muted); }
+.game-details-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.game-player { overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #27245d14, 0 2px 6px #27245d0d; }
+.game-player[aria-current=true] { box-shadow: 0 0 0 1.5px #4a90e2, 0 2px 6px #27245d0d; }
+.game-player-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.game-player-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; color: var(--hm-navy); }
+.game-player-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.game-player-name small { flex: none; padding: 1px 7px; border-radius: 99px; background: var(--hm-pill); font-size: 11px; font-weight: 700; color: var(--hm-navy); }
+.game-player-rank { flex: none; font-weight: 600; }
+.game-trophy { flex: none; }
+.game-player-score { flex: none; font-size: 16px; font-weight: 600; color: #4b4880; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.game-player.winner .game-player-score { color: var(--hm-green-button); }
+.game-player-cards { display: flex; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+.game-group { display: inline-flex; padding-left: 12px; }
+.mini-card {
+  display: inline-grid; justify-items: start; align-content: start; width: 26px; height: 34px; margin-left: -12px; padding: 2px 0 0 2px; border-radius: 3px;
+  background: #fff; box-shadow: 0 0 0 1px #d6d4e4, -2px 0 3px #27245d1f; color: #1d1b3a; font-size: 10px; line-height: 1.05; letter-spacing: -.04em;
+}
+.mini-card b { font-weight: 800; }
+.mini-card i { font-style: normal; font-size: 12px; }
+.mini-card.red { color: #d42a1f; }
+.mini-card.joker { color: #7b3fbf; }
+.game-player-dropped { margin: auto -12px -12px; padding: 3px 8px; background: #d9402b; color: #fff !important; font-size: 12px; font-weight: 600; text-align: center; }
+.game-details-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #27245d14; }
+.game-joker { display: inline-flex; align-items: center; gap: 10px; }
+.game-joker .mini-card { margin-left: 0; }
+.game-joker-label { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--hm-muted); }
+.game-details-round { padding: 4px 12px; border-radius: 6px; background: var(--hm-navy); color: #fff; font-size: 13px; font-weight: 700; }
+#app .results .round-next-step { border-top: 1px solid #d9d8e5; }
+#app .results .round-next-step h3 { color: var(--hm-navy); }
+#app .results .round-next-step p { color: var(--hm-muted); }
+#app .results .button { min-height: 46px; border-radius: 8px; font-weight: 700; }
+#app .results .button.primary { background: var(--hm-green-button); border-color: var(--hm-green-button); color: #fff; }
+#app .results .button.primary:hover:not(:disabled) { background: var(--hm-green-hover); border-color: var(--hm-green-hover); }
+#app .results .button.secondary { background: #fff; border: 1.5px solid var(--hm-navy); color: var(--hm-navy); }
+#app .results .button.secondary:hover:not(:disabled) { background: var(--hm-pill); }
+#app .results .button:disabled { background: var(--ui-disabled); border-color: var(--ui-disabled); color: var(--ui-disabled-text); }
+#app .results :focus-visible { outline-color: var(--hm-navy); }
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .results > .game-details { order: 2; }
+}
+@media (min-width: 1100px) {
+  .game-details-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

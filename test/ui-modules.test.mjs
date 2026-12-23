@@ -656,3 +656,36 @@ test('passbook groups entries under date headers with green credits, grey zeros 
   assert.match(html, /<div class="profile-event-detail"><dl class="profile-event-facts"><dt>Table<\/dt><dd>R1/);
   assert.equal(passbookDay('not a date').label, 'Date not recorded');
 });
+
+test('game details show one card per player with rank, trophy, round - total, dropped strip and public cards only', async () => {
+  const { roundResultsMarkup, resultHandGroups, resultStandings } = await import('../public/ui/round-results.js');
+  const state = gameplayState(); state.status = 'finished'; state.round = 3;
+  state.players = [...state.players, { id: 'gone', name: 'Gone', total: 40, count: 13 }];
+  // Live hand ids must never reach the results: only result.scores hands are public.
+  state.hand = [{ id: 'LIVE-1', rank: 13, suit: 'S' }];
+  const winnerHand = [{ id: 'h3', rank: 3, suit: 'H' }, { id: 'h4', rank: 4, suit: 'H' }, { id: 'h5', rank: 5, suit: 'H' }, { id: 'jk', rank: 0, suit: 'J' }];
+  state.result = { winner: 'me', winnerName: 'Me', reason: 'declaration', groups: [{ type: 'pure', ids: ['h3', 'h4', 'h5'] }], pointsAward: { winner: 'me', eligible: true, amount: 100 },
+    scores: [
+      { id: 'friend', name: '<Friend>', penalty: 20, total: 25, dropped: false, hand: [{ id: 'd9', rank: 9, suit: 'D' }, { id: 's1', rank: 1, suit: 'S' }, { id: 's12', rank: 12, suit: 'S' }] },
+      { id: 'me', name: 'Me', penalty: 0, total: 0, dropped: false, hand: winnerHand },
+      { id: 'gone', name: 'Gone', penalty: 20, total: 40, dropped: true },
+    ] };
+  const html = roundResultsMarkup(state, gameplayHelpers);
+  const cards = [...html.matchAll(/<li class="game-player([^"]*)"[^>]*data-result-player="([^"]+)">([^]*?)<\/li>/g)].map(m => ({ cls: m[1], id: m[2], body: m[3] }));
+  assert.deepEqual(cards.map(c => c.id), ['me', 'friend', 'gone']);
+  assert.match(cards[0].cls, /winner/); assert.match(cards[0].body, /<span class="game-player-rank">1\.<\/span>/); assert.match(cards[0].body, /aria-label="Round winner"/);
+  assert.match(cards[0].body, />0 - 0</); assert.match(cards[0].body, /Round penalty 0, penalty total 0/);
+  assert.match(cards[1].body, /2\.<\/span> <strong>&lt;Friend><\/strong>/); assert.match(cards[1].body, />20 - 25</); assert.doesNotMatch(cards[1].body, /Round winner|Dropped/);
+  assert.match(cards[2].cls, /dropped/); assert.match(cards[2].body, /2\.<\/span>/, 'equal penalties share a place');
+  assert.match(cards[2].body, /<p class="game-player-dropped">Dropped<\/p>/); assert.doesNotMatch(cards[2].body, /game-player-cards/, 'no hand published, no cards');
+  // Winner groups follow the declaration; leftovers trail; other hands are sorted by suit only.
+  assert.match(cards[0].body, /aria-label="Pure sequence: 3 of hearts, 4 of hearts, 5 of hearts"/);
+  assert.match(cards[0].body, /aria-label="Cards: printed joker"/);
+  assert.deepEqual(resultHandGroups(state.result, state.result.scores[0]).map(g => g.cards.map(c => c.id)), [['s1', 's12'], ['d9']]);
+  assert.deepEqual(resultHandGroups(state.result, { id: 'x' }), []);
+  assert.deepEqual(resultStandings(state.result).map(s => s.rank), [1, 2, 2]);
+  assert.doesNotMatch(html, /LIVE-1|<Friend>|₹/);
+  assert.match(html, /class="game-details-bar"><span class="game-joker"><span class="game-joker-label">Joker<\/span>/);
+  assert.match(html, /aria-label="Round results and player penalties"/);
+  for (const hook of ['data-action="start"', 'data-action="addBot"', 'data-review-round', 'data-results-home', 'data-points-award="credited"']) assert.ok(html.includes(hook), hook);
+});

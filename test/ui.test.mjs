@@ -1760,6 +1760,30 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
   });
 }
 
+for (const viewport of [{width:320,height:640},{width:390,height:844},{width:1280,height:800}]) {
+  test(`Game Details cards show ranks, the winner, dropped strips and public cards at ${viewport.width}px`, async t => {
+    const hand = ids => ids.map(([id, rank, suit]) => ({ id, rank, suit }));
+    const result = { winner:'me', winnerName:'Me', reason:'declaration', groups:[{type:'pure',ids:['a','b','c']}], pointsAward:{eligible:true,winner:'me',amount:100},
+      scores:[{id:'me',name:'Me',penalty:0,total:15,dropped:false,hand:hand([['a',3,'H'],['b',4,'H'],['c',5,'H']])},{id:'other',name:'Friend',penalty:20,total:50,dropped:true,hand:hand([['x',9,'S'],['y',2,'D']])}] };
+    const {page,errors}=await fixture(t,viewport,false,{status:'finished',result});
+    await page.locator('.game-details').waitFor();
+    const players = page.locator('.game-player');
+    assert.equal(await players.count(), 2);
+    assert.match(await players.nth(0).innerText(), /^1\.\s*Me/);
+    assert.equal(await players.nth(0).locator('[aria-label="Round winner"]').count(), 1);
+    assert.equal(await players.nth(1).locator('.game-player-dropped').innerText(), 'Dropped');
+    assert.equal(await players.nth(0).locator('.mini-card').count(), 3);
+    assert.equal(await players.nth(1).locator('.mini-card').count(), 2);
+    // Only the finished result's hands are shown: the live hand fixture (13 hearts) never appears here.
+    assert.equal(await page.locator('.game-details .mini-card').count(), 5 + 1, 'five result cards plus the joker');
+    assert.equal(await page.locator('.game-details-bar .game-joker-label').innerText().then(text => text.toUpperCase()), 'JOKER');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
+    const strip = await players.nth(1).locator('.game-player-dropped').boundingBox(), card = await players.nth(1).boundingBox();
+    assert.ok(Math.abs(strip.y + strip.height - (card.y + card.height)) < 2, 'the dropped strip sits on the card edge');
+    assert.deepEqual(errors,[]);
+  });
+}
+
 test('Round Results show the credited award and explain a practice round that paid nothing',async t=>{
   const scores=[{id:'me',name:'Me',penalty:0,total:0,hand:[]},{id:'bot-1',name:'Bot 1',penalty:40,total:40,hand:[]}];
   const {page,errors}=await fixture(t,{width:390,height:844},false,{status:'finished',players:[{id:'me',name:'Me',total:0,turns:0,count:13},{id:'bot-1',name:'Bot 1',bot:true,total:40,count:13}],
