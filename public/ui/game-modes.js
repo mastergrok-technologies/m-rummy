@@ -107,3 +107,14 @@ export function gameSummaryMarkup(state, helpers) {
 
 /** Home and table lists: short label from a table summary. */
 export function tableModeLabel(table) { return modeLabel(table?.mode, table?.target); }
+
+/** Practice bot levels (server/bots.php). Bots added before levels existed play as medium. */
+export const botLevels = Object.freeze([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]);
+export const botLevelName = level => (botLevels.find(([key]) => key === level) || botLevels[1])[1];
+/** "Practice bot · Hard" for seat captions. */
+export const botSeatLabel = player => `Practice bot · ${botLevelName(player?.level)}`;
+/** The host's level for the next practice bot: a small segmented control placed beside "+ Practice bot". */
+export function botLevelMarkup(level = 'medium') {
+  const chosen = botLevels.some(([key]) => key === level) ? level : 'medium';
+  return `<div class="bot-level" role="group" aria-label="Practice bot level"><span class="bot-level-label" aria-hidden="true">Bot level</span>${botLevels.map(([key, label]) => `<button type="button" data-bot-level="${key}" aria-pressed="${key === chosen}">${label}</button>`).join('')}</div>`;
+}

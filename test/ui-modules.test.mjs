@@ -1075,3 +1075,21 @@ test('daily bonus card: claimable, claimed and capped states', async () => {
   assert.match(homeMarkup(account, [], 3, 'points', esc, n), /id="home-bonus"><section class="home-bonus/);
   assert.doesNotMatch(homeMarkup(account, [], 3, 'joined', esc, n), /home-bonus/);
 });
+
+test('bot level picker and seat captions', async () => {
+  const { botLevelMarkup, botSeatLabel, botLevelName } = await import('../public/ui/game-modes.js');
+  const pressed = html => [...html.matchAll(/data-bot-level="([a-z]+)" aria-pressed="(true|false)"/g)].map(m => `${m[1]}:${m[2]}`);
+  assert.deepEqual(pressed(botLevelMarkup('hard')), ['easy:false', 'medium:false', 'hard:true']);
+  assert.deepEqual(pressed(botLevelMarkup('<x>')), ['easy:false', 'medium:true', 'hard:false']);
+  assert.deepEqual(pressed(botLevelMarkup()), ['easy:false', 'medium:true', 'hard:false']);
+  assert.equal(botSeatLabel({ bot: true, level: 'easy' }), 'Practice bot · Easy');
+  assert.equal(botSeatLabel({ bot: true }), 'Practice bot · Medium', 'Bots added before levels show as medium.');
+  assert.equal(botLevelName('hard'), 'Hard');
+  const { waitingRoomMarkup } = await import('../public/ui/waiting-room.js');
+  const state = { code: 'ABCDEF123456', host: 'me', me: 'me', status: 'lobby', mode: 'points', target: 0, messages: [], hasPassword: false,
+    players: [{ id: 'me', name: 'Me' }, { id: 'bot-1', name: 'Bot 1', bot: true, level: 'hard' }] };
+  const html = waitingRoomMarkup(state, '', '', esc, () => '', 'easy');
+  assert.match(html, /Practice bot · Hard/); assert.match(html, /data-bot-level="easy" aria-pressed="true"/);
+  assert.doesNotMatch(waitingRoomMarkup({ ...state, host: 'other' }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'Guests never see the picker.');
+  assert.doesNotMatch(waitingRoomMarkup({ ...state, players: Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'A full table hides it.');
+});

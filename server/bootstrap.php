@@ -248,7 +248,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
         case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
-        case 'addBot': rummy_bot($room, $id); break;
+        case 'addBot': rummy_bot($room, $id, $input['level'] ?? 'medium'); break;
         case 'removeBot':
             rummy_require($room['host'] === $id && $room['status'] !== 'playing', 'Only the host can remove bots between rounds.');
             // A bot still in a pool or deals game is a contender: removing it could hand the host the game.

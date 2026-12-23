@@ -54,7 +54,7 @@ async function fixture(t, viewport = { width: 1920, height: 1080 }, multi = fals
         if (input.action === 'arrange') return route.fulfill({ json: entry.arrange || { valid: false, deadwood: 0, groups: [{ type: 'pure', ids: ['card-0', 'card-1', 'card-2'] }, { type: 'sequence', ids: ['card-3', 'card-4', 'card-5', 'card-6'] }, { type: 'set', ids: ['card-7', 'card-8', 'card-9'] }], loose: ['card-10', 'card-11', 'card-12'] } });
         if (input.action === 'setMode') { target.mode = input.mode; target.target = input.target; }
         if (input.action === 'newGame') { target.status = 'lobby'; target.game = null; target.result = null; target.hand = []; target.players.forEach(p => { p.total = 0; p.eliminated = 0; }); }
-        if (input.action === 'addBot') target.players.push({ id: `bot-${target.players.length}`, name: 'Practice bot', bot: true, total: 0, count: 0, turns: 0 });
+        if (input.action === 'addBot') target.players.push({ id: `bot-${target.players.length}`, name: 'Practice bot', bot: true, level: input.level, total: 0, count: 0, turns: 0 });
         if (input.action === 'removeBot') target.players = target.players.filter(p => p.id !== input.playerId);
         if (input.action === 'start') { target.status = 'playing'; target.round = (target.round || 0) + 1; target.result = null; target.phase = 'draw'; target.drawnOpen = null; target.deadline = Date.now() + 60000; target.hand = hand; }
         if (input.action === 'draw') { const drawn = input.source === 'discard' ? target.topDiscard : { id: 'drawn', rank: 2, suit: 'S' }; target.phase = 'discard'; target.drawnOpen = input.source === 'discard' ? drawn.id : null; target.hand = [...target.hand, drawn]; }
@@ -3406,6 +3406,29 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
     await page.locator('[data-leaderboard-retry]').click(); await page.locator('.leaderboard-row').first().waitFor();
     assert.deepEqual(asked, ['week', 'all', 'week', 'week']);
     await page.keyboard.press('Escape'); assert.equal(await page.locator('#leaderboard-dialog').evaluate(d => d.open), false);
+    assert.deepEqual(errors, []);
+  });
+}
+
+// ---------- Practice bot levels (server/bots.php) ----------
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  test(`the host picks a bot level that is sent, shown on the seat and remembered at ${width}x${height}`, async t => {
+    const { page, errors, requests } = await fixture(t, { width, height }, false, { status: 'lobby', round: 0, hand: [], players: [{ id: 'me', name: 'Me', total: 0, turns: 0, count: 0 }] });
+    await page.locator('[data-action="addBot"]').waitFor();
+    assert.deepEqual(await page.locator('[data-bot-level]').evaluateAll(b => b.map(x => [x.dataset.botLevel, x.getAttribute('aria-pressed')])), [['easy', 'false'], ['medium', 'true'], ['hard', 'false']]);
+    await page.locator('[data-bot-level="hard"]').click();
+    assert.equal(await page.locator('[data-bot-level="hard"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => localStorage.getItem('mr-bot-level')), 'hard');
+    await page.locator('[data-action="addBot"]').click();
+    await page.locator('.waiting-seat', { hasText: 'Practice bot · Hard' }).waitFor();
+    assert.deepEqual(requests.filter(r => r.action === 'addBot').map(r => r.level), ['hard']);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'bot-level-waiting', page.locator('.waiting-deal'));
+    await page.reload(); await page.locator('[data-action="addBot"]').waitFor();
+    assert.equal(await page.locator('[data-bot-level="hard"]').getAttribute('aria-pressed'), 'true', 'The choice is remembered on this device.');
+    await page.locator('[data-bot-level="easy"]').click(); await page.locator('[data-action="addBot"]').click();
+    await page.locator('.waiting-seat', { hasText: 'Practice bot · Easy' }).waitFor();
+    assert.deepEqual(requests.filter(r => r.action === 'addBot').map(r => r.level), ['hard', 'easy']);
     assert.deepEqual(errors, []);
   });
 }

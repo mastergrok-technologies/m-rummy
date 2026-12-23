@@ -69,6 +69,9 @@ function feedback(cue) {
 // is cleared on exit, so a request the browser grants after you left is undone, not locked.
 let fullScreenDuringPlay = true, fullscreenOffered = false, fullscreenWanted = false;
 try { fullScreenDuringPlay = localStorage.getItem('mr-fullscreen') !== 'off'; } catch { /* Optional preference. */ }
+// The host's level for the next practice bot, remembered on this device.
+let botLevel = 'medium';
+try { const saved = localStorage.getItem('mr-bot-level'); if (['easy', 'medium', 'hard'].includes(saved)) botLevel = saved; } catch { /* Optional preference. */ }
 // Call only from a tap handler, before any await: browsers require the user's gesture.
 function enterTableFullscreen() {
   if (!fullScreenDuringPlay) return;
@@ -532,7 +535,7 @@ function renderWaitingRoom() {
   const cursor = focused?.selectionStart, cursorEnd = focused?.selectionEnd, chatPosition = sidebarChatPosition(), pageY = scrollY;
   const voiceControl = focusedVoiceControl(focused);
   app.className = 'room-page waiting-page';
-  app.innerHTML = waitingRoomMarkup(state, chatDraft, roomChrome(), esc, seatAvatar);
+  app.innerHTML = waitingRoomMarkup(state, chatDraft, roomChrome(), esc, seatAvatar, botLevel);
   restoreSidebarChat(chatPosition);
   if (focused?.id === 'chat-input') { const input = document.querySelector('#chat-input'); input.focus({preventScroll:true}); input.setSelectionRange(cursor, cursorEnd ?? cursor); }
   else if (focused?.id === 'messages') document.querySelector('#messages').focus({preventScroll:true});
@@ -557,7 +560,7 @@ function renderRoom() {
   const voiceControl = sameView && focusInApp ? focusedVoiceControl(focused) : null;
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status === 'playing'), { esc, number, card, seatAvatar, turnText, ranks, looseOrder, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
+  app.innerHTML = gameplayMarkup(state, groups, selected, chatDraft, roomChrome(state.status === 'playing'), { esc, number, card, seatAvatar, botLevel, turnText, ranks, looseOrder, wrongDeclare: wrongDeclare === `${state.code}:${state.round}` ? state.me : '' });
   const freshHand = keepHand && app.querySelector('#player-hand-panel');
   if (freshHand) {
     freshHand.replaceWith(keepHand); cardDrag.stale = true;
@@ -986,6 +989,12 @@ app.addEventListener('click', async event => {
   if (target.id === 'connection-retry') { if (!busy && !polling && connection !== 'connected') poll(); return; }
   if (target.dataset.panel) { showGamePanel(target.dataset.panel); return; }
   if (target.dataset.voice) { voiceCommand(target.dataset.voice); return; }
+  if (target.dataset.botLevel) {
+    botLevel = ['easy', 'medium', 'hard'].includes(target.dataset.botLevel) ? target.dataset.botLevel : 'medium';
+    try { localStorage.setItem('mr-bot-level', botLevel); } catch { /* Optional preference. */ }
+    for (const button of app.querySelectorAll('[data-bot-level]')) button.setAttribute('aria-pressed', String(button.dataset.botLevel === botLevel));
+    return;
+  }
   if (target.dataset.authMode) { changeAuthMode(target.dataset.authMode); return; }
   if (target.dataset.passwordToggle) {
     const input = document.getElementById(target.dataset.passwordToggle), visible = input.type === 'password';
@@ -1029,9 +1038,8 @@ app.addEventListener('click', async event => {
     case 'discard': await action('discard', { cardId: [...selected][0] }); break;
     case 'arrange': await action('arrange'); break;
     case 'newGame': await action('newGame'); break;
-    case 'start': case 'addBot':
-      if (target.dataset.action === 'start') enterTableFullscreen();
-      await action(target.dataset.action); break;
+    case 'start': enterTableFullscreen(); await action('start'); break;
+    case 'addBot': await action('addBot', { level: botLevel }); break;
   }
 });
 // Invite, How to play, Learn rummy, My account and Leave: from the table chrome between rounds, from the Settings sheet during play.

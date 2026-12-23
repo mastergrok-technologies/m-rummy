@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/rules.php';
+require_once __DIR__ . '/bots.php';
 require_once __DIR__ . '/voice.php';
 const RUMMY_TURN_MS = 60000;
 function rummy_now(): int { return (int) floor(microtime(true) * 1000); }
@@ -77,13 +78,15 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password): voi
     $p = rummy_player($id, rummy_name($name)); $room['players'][] = $p;
     rummy_log($room, $p['name'] . ' joined the table.');
 }
-function rummy_bot(array &$room, string $id): void {
+function rummy_bot(array &$room, string $id, mixed $level = 'medium'): void {
+    rummy_require(is_string($level) && in_array($level, RUMMY_BOT_LEVELS, true), 'Choose an easy, medium or hard bot.');
     rummy_require($room['host'] === $id, 'Only the host can add practice bots.');
     rummy_require($room['status'] !== 'playing', 'Wait until the round ends.');
     rummy_require(!rummy_game_active($room), 'Add practice bots between games.');
     rummy_require(count($room['players']) < 6, 'This table is full.');
     $number = 1 + count(array_filter($room['players'], fn($p) => $p['bot']));
     $p = rummy_player('bot-' . bin2hex(random_bytes(8)), "Bot $number", true);
+    $p['level'] = $level;
     $room['players'][] = $p; rummy_log($room, $p['name'] . ' joined for practice.');
 }
 function rummy_start(array &$room, string $id, array $accountIds = [], int $pointValue = 1): void {
@@ -99,6 +102,7 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $poin
     foreach ($room['players'] as &$p) $p['spectator'] = $mode !== 'points' && ($p['eliminated'] || $p['sitOut']); unset($p);
     rummy_require(count(array_filter($room['players'], fn($p) => !$p['spectator'])) >= 2, 'At least two players must still be in the game.');
     $room['roundId'] = bin2hex(random_bytes(16));
+    $room['pickups'] = [];
     $room['rewardParticipants'] = array_values(array_map(fn($p) => $p['id'], array_filter($room['players'], fn($p) => !$p['bot'] && in_array($p['id'], $accountIds, true))));
     $room['pointValue'] = $pointValue;
     $room['pointsSettled'] = false;
@@ -143,6 +147,8 @@ function rummy_draw(array &$room, string $id, mixed $source): void {
     rummy_require($source !== 'discard' || !rummy_wild($top, $room['wildRank']), 'Jokers cannot be picked from the open deck.');
     $card = array_pop($room[$source]); $room['players'][$i]['hand'][] = $card; $room['phase'] = 'discard';
     $room['drawnOpen'] = $source === 'discard' ? $card['id'] : null;
+    // Open-pile pickups are public at the table; hard bots read them.
+    if ($source === 'discard') $room['pickups'][] = ['id' => $room['players'][$i]['id'], 'card' => $card];
     rummy_log($room, $room['players'][$i]['name'] . ' drew from the ' . ($source === 'stock' ? 'closed' : 'open') . ' deck.');
 }
 function rummy_discard(array &$room, string $id, mixed $cardId): void {
@@ -292,30 +298,14 @@ function rummy_leave(array &$room, string $id): void {
 }
 function rummy_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
-    $id = $room['players'][$room['turn']]['id']; $bot = $room['players'][$room['turn']]['bot'];
+    // A bot plays its own turn: it may drop, pick from the open pile, declare or discard.
+    if ($room['players'][$room['turn']]['bot']) { rummy_bot_turn($room); return true; }
+    $id = $room['players'][$room['turn']]['id'];
     if ($room['phase'] === 'draw') rummy_draw($room, $id, 'stock');
     $hand = $room['players'][$room['turn']]['hand'];
     $eligible = array_values(array_filter($hand, fn($c) => $c['id'] !== $room['drawnOpen']));
-    if ($bot) {
-        // One exact grouping search; then try promising discards first. No
-        // opponent cards or future stock are consulted by the bot.
-        $arranged = rummy_analyze($hand, $room['wildRank']);
-        usort($eligible, function($a, $b) use ($arranged, $room) {
-            $aLoose = in_array($a['id'], $arranged['loose'], true); $bLoose = in_array($b['id'], $arranged['loose'], true);
-            return ((int)$bLoose <=> (int)$aLoose) ?: (rummy_points($b, $room['wildRank']) <=> rummy_points($a, $room['wildRank']));
-        });
-        // If grouping leaves at most one loose card, a valid 13-card finish
-        // can exist. Check each discard to catch longer-run splits as well.
-        if (count($arranged['loose']) <= 1) {
-            foreach ($eligible as $candidate) {
-                $remaining = array_values(array_filter($hand, fn($c) => $c['id'] !== $candidate['id']));
-                if (rummy_analyze($remaining, $room['wildRank'])['valid']) { rummy_declare($room, $id, $candidate['id']); return true; }
-            }
-        }
-        $cardId = $eligible[0]['id'];
-    } else $cardId = $eligible[count($eligible) - 1]['id'];
-    rummy_discard($room, $id, $cardId);
-    if (!$bot) rummy_log($room, "A missed turn was played automatically for " . $room['players'][rummy_find($room, $id)]['name'] . '.');
+    rummy_discard($room, $id, $eligible[count($eligible) - 1]['id']);
+    rummy_log($room, "A missed turn was played automatically for " . $room['players'][rummy_find($room, $id)]['name'] . '.');
     return true;
 }
 function rummy_public(array $room, string $id): array {
