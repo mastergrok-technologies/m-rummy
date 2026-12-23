@@ -11,7 +11,7 @@ import { informationPanelMarkup } from './ui/panels/information.js';
 import { chatPanelMarkup } from './ui/panels/chat.js';
 import { gameplayMarkup } from './ui/gameplay.js';
 import { waitingRoomMarkup } from './ui/waiting-room.js';
-import { profileMarkup } from './ui/profile.js';
+import { profileMarkup, avatarSheetMarkup } from './ui/profile.js';
 import { setupSummary, inviteMarkup, confirmationIntent, confirmationProblem, confirmationDetails } from './ui/table-flows.js';
 import { inviteCode } from './ui/invite.js';
 import { accountFormMarkup, accountValidation } from './ui/account.js';
@@ -78,7 +78,7 @@ const commandSelector = '[data-draw], [data-remove], [data-action="start"], [dat
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
 let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null, profileRefreshKey = '';
-let profileView = 'account';
+let profileView = 'account', accountPageOrigin = 'profile';
 let accountPage = null, accountPageEpoch = 0, feedbackDraft = { category: 'idea', message: '', id: null };
 const feedbackKey = () => `mr-feedback-${account?.id || ''}`;
 const number = value => Number(value || 0).toLocaleString('en-IN');
@@ -86,10 +86,24 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const label = c => `${ranks[c.rank] || c.rank} ${c.suit === 'J' ? 'printed joker' : ({ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' })[c.suit]}`;
 const card = (c, interactive = false, large = false, wildRank = state?.wildRank) => `<${interactive ? 'button' : 'div'} class="card ${['H', 'D'].includes(c.suit) ? 'red' : ''} ${c.rank === 0 ? 'joker' : ''} ${large ? 'large-card' : ''} ${selected.has(c.id) && interactive ? 'selected' : ''}" ${interactive ? `type="button" data-card="${esc(c.id)}" aria-pressed="${selected.has(c.id)}" aria-label="${label(c)}${c.rank === wildRank ? ', wild joker' : ''}"` : `aria-label="${label(c)}"`}><span class="card-corner">${ranks[c.rank] || c.rank}<small>${suits[c.suit]}</small></span><span class="card-suit" aria-hidden="true">${suits[c.suit]}</span><span class="card-corner bottom" aria-hidden="true">${ranks[c.rank] || c.rank}<small>${suits[c.suit]}</small></span>${c.rank === wildRank && c.rank > 0 ? '<span class="wild-badge">WILD</span>' : ''}</${interactive ? 'button' : 'div'}>`;
 
-function toast(text, error = false) {
-  const el = document.querySelector('#toast'); el.textContent = text; el.className = `show ${error ? 'error' : ''}`;
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => { el.className = ''; }, 5500);
+/** Errors are red; `success` is the green Figma snackbar. Both can be dismissed with ×. */
+function toast(text, error = false, success = false) {
+  const el = document.querySelector('#toast');
+  raiseToast(el);
+  el.querySelector('.toast-text').textContent = text; el.className = `show ${error ? 'error' : success ? 'success' : ''}`;
+  el.querySelector('.toast-close').hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(hideToast, 5500);
 }
+/** The toast is a manual popover in the top layer; re-showing it puts it above any open dialog. */
+function raiseToast(el = document.querySelector('#toast')) {
+  if (!el.showPopover) return;
+  try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch { /* Older browsers keep the page-level toast. */ }
+}
+raiseToast();
+function hideToast() {
+  const el = document.querySelector('#toast'); el.className = ''; el.querySelector('.toast-close').hidden = true;
+}
+document.querySelector('#toast .toast-close').addEventListener('click', () => { clearTimeout(toast.timer); hideToast(); });
 async function request(path, data) {
   if (path === '/api/tables' || path.startsWith('/api/tables?')) {
     const url = new URL(path, location.origin);
@@ -237,7 +251,7 @@ function refreshOpenProfile() {
   const key = `${account.points}:${account.wins}:${account.roundsPlayed}`;
   if (key === `${profileData.points}:${profileData.wins}:${profileData.roundsPlayed}` || key === profileRefreshKey) return;
   // Never throw away an avatar choice in progress; the figures above are already patched.
-  if (dialog.querySelector('.profile-avatar-picker[open]')) return;
+  if (document.querySelector('#avatar-dialog').open) return;
   // Nor collapse a history entry someone is reading; the reload waits until it is closed.
   if (dialog.querySelector('.profile-event[open]')) return;
   profileRefreshKey = key;
@@ -270,25 +284,49 @@ function syncProfileControls() {
   root.setAttribute('aria-busy', String(profileBusy));
   for (const control of root.querySelectorAll('button,input')) {
     control.dataset.profileLegal ??= control.disabled ? 'no' : 'yes';
-    control.disabled = profileBusy || busy || control.dataset.profileLegal === 'no' || (control.matches('#avatar-form button[type="submit"]') && connection !== 'connected');
+    control.disabled = profileBusy || busy || control.dataset.profileLegal === 'no';
   }
+  syncAvatarControls();
 }
-async function loadProfile(offset = 0, filter = profileFilter) {
+function syncAvatarControls() {
+  const form = document.querySelector('#avatar-form'); if (!form) return;
+  form.setAttribute('aria-busy', String(profileBusy));
+  for (const control of form.querySelectorAll('button,input')) control.disabled = profileBusy || busy || (control.type === 'submit' && connection !== 'connected');
+}
+/** The profile dialog holds two pages: My Account and the Passbook (points history). */
+function openProfile(view = 'account') {
+  profileView = view;
+  loadProfile(view === 'history' ? 0 : profileOffset, profileFilter);
+}
+function syncProfileHead() {
+  const dialog = document.querySelector('#profile-dialog');
+  dialog.dataset.view = profileView;
+  document.querySelector('#profile-page-title').textContent = profileView === 'history' ? 'Points history' : 'My Account';
+}
+function openAvatarSheet() {
+  const profile = profileData || account; if (!profile || profileBusy || busy) return;
+  document.querySelector('#avatar-content').innerHTML = avatarSheetMarkup(profile);
+  document.querySelector('#avatar-dialog').showModal();
+  syncAvatarControls();
+}
+async function loadProfile(offset = 0, filter = profileFilter, view = profileView) {
   if (!account || profileBusy || busy) return;
+  profileView = view;
   const epoch = ++profileEpoch;
   const dialog = document.querySelector('#profile-dialog'), root = document.querySelector('#profile-content');
   const focus = document.activeElement;
   const focusFilter = focus?.dataset.historyFilter, focusPage = focus?.dataset.profilePage, focusInProfile = root.contains(focus);
   if (!dialog.open) {
     root.innerHTML = '<p role="status">Loading your account…</p>';
-    dialog.showModal();
+    syncProfileHead(); dialog.showModal();
   }
   profileBusy = true; syncProfileControls();
   try {
     const profile = await request(`/api/profile?offset=${offset}&filter=${encodeURIComponent(filter)}`);
     if (epoch !== profileEpoch || !dialog.open || !account) return;
     profileData = profile; profileOffset = offset; profileFilter = filter; setAccount(profile);
-    root.innerHTML = profileMarkup(profile, offset, esc, number, filter);
+    syncProfileHead();
+    root.innerHTML = profileMarkup(profile, offset, esc, number, filter, profileView);
     if (focusFilter) root.querySelector(`[data-history-filter="${CSS.escape(focusFilter)}"]`)?.focus();
     else if (focusPage) root.querySelector(`[data-profile-page="${CSS.escape(focusPage)}"]`)?.focus();
     // A background refresh replaced the focused control: keep focus inside the dialog.
@@ -1204,7 +1242,7 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.accountView) { showAccountPage(button.dataset.accountView); return; }
   if (button.hasAttribute('data-account-back')) {
-    if (!busy) { document.querySelector('#account-pages-dialog').close(); loadProfile(); }
+    if (!busy) { document.querySelector('#account-pages-dialog').close(); if (accountPageOrigin === 'profile') loadProfile(); }
     return;
   }
   if (button.hasAttribute('data-feedback-new')) { if (!busy) { feedbackDraft = { category: 'idea', message: '', id: null }; showAccountPage('feedback'); } return; }
@@ -1212,7 +1250,8 @@ document.addEventListener('click', event => {
   if (button.dataset.switchTable) { switchTable(button.dataset.switchTable); return; }
   if ((button.hasAttribute('data-home') || button.hasAttribute('data-results-home')) && !busy) { showHome('joined'); return; }
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
-  if (button.hasAttribute('data-home-profile')) { loadProfile(); return; }
+  if (button.hasAttribute('data-home-profile')) { openProfile('account'); return; }
+  if (button.hasAttribute('data-learn')) { openLearn(); return; }
   if (button.hasAttribute('data-home-menu')) { openMenu(); return; }
   // The site header (and its How to play button) is hidden on home; this opens the same rules.
   if (button.hasAttribute('data-home-rules')) { document.querySelector('#rules-dialog').showModal(); return; }
@@ -1290,12 +1329,19 @@ document.querySelector('.brand').addEventListener('click', event => {
 });
 document.querySelector('#rules-button').addEventListener('click', () => document.querySelector('#rules-dialog').showModal());
 document.querySelector('#mobile-button').addEventListener('click', () => document.querySelector('#mobile-dialog').showModal());
-document.querySelector('#profile-button').addEventListener('click', () => { if (account) loadProfile(); else landing(); });
+document.querySelector('#profile-button').addEventListener('click', () => { if (account) openProfile('account'); else landing(); });
 document.querySelector('#profile-dialog').addEventListener('click', async event => {
   const target = event.target.closest('button'); if (!target || target.disabled) return;
   if (profileBusy) return;
   if (target.hasAttribute('data-profile-retry')) return loadProfile(profileOffset, profileFilter);
   if (target.dataset.historyFilter) return loadProfile(0, target.dataset.historyFilter);
+  if (target.dataset.profileView) {
+    const next = target.dataset.profileView === 'history' ? 'history' : 'account';
+    await loadProfile(next === 'history' ? 0 : profileOffset, profileFilter, next);
+    document.querySelector(next === 'history' ? '#profile-dialog [data-profile-view="account"]' : '#profile-content [data-profile-view="history"]')?.focus();
+    return;
+  }
+  if (target.hasAttribute('data-avatar-sheet')) return openAvatarSheet();
   if (target.dataset.history !== undefined) return loadProfile(Number(target.dataset.history));
   if (target.id === 'sign-out') signOut(target);
 });
@@ -1315,9 +1361,15 @@ async function signOut(target) {
     finally { busy = false; }
 }
 document.querySelector('#profile-dialog').addEventListener('close', () => {
-  profileEpoch++; profileBusy = false; profileData = null; profileRefreshKey = '';
+  profileEpoch++; profileBusy = false; profileData = null; profileRefreshKey = ''; profileView = 'account';
+  document.querySelector('#avatar-dialog').close();
 });
-document.querySelector('#profile-dialog').addEventListener('submit', async event => {
+document.querySelector('#avatar-dialog').addEventListener('change', event => {
+  if (event.target.name !== 'avatar') return;
+  const source = avatarSource(Number(event.target.value)); if (source) document.querySelector('.avatar-preview').src = source;
+});
+document.querySelector('#avatar-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
+document.querySelector('#avatar-dialog').addEventListener('submit', async event => {
   if (event.target.id !== 'avatar-form') return;
   event.preventDefault(); if (profileBusy || busy || !account || connection !== 'connected') return;
   const avatar = Number(new FormData(event.target).get('avatar'));
@@ -1335,8 +1387,11 @@ document.querySelector('#profile-dialog').addEventListener('submit', async event
     }
     if (epoch === profileEpoch && document.querySelector('#profile-dialog').open) {
       if (profileData) profileData.avatar = result.avatar;
-      document.querySelector('.profile-portrait').src = avatarSource(result.avatar);
+      const portrait = document.querySelector('.profile-portrait'); if (portrait) portrait.src = avatarSource(result.avatar);
       status.textContent = 'Avatar saved to your account.';
+      document.querySelector('#avatar-dialog').close();
+      document.querySelector('[data-avatar-sheet]')?.focus();
+      toast('Avatar updated successfully', false, true);
     }
   } catch (e) {
     if (!e.status || e.status >= 500) setConnection('reconnecting');
@@ -1366,8 +1421,8 @@ menuDialog.addEventListener('click', event => {
   const item = row.dataset.menu;
   if (item === 'sign-out') { signOut(row); return; }
   menuDialog.close();
-  if (item === 'account') { profileView = 'account'; loadProfile(); }
-  else if (item === 'history') { profileView = 'history'; loadProfile(0, 'all'); }
+  if (item === 'account') openProfile('account');
+  else if (item === 'history') openProfile('history');
   else if (item === 'learn') openLearn();
   else if (item === 'rules') document.querySelector('#rules-dialog').showModal();
   else if (item === 'feedback') showAccountPage('feedback');
@@ -1379,11 +1434,15 @@ function lastFeedbackId() {
 function showAccountPage(view, receipt = null) {
   if (!account || busy || profileBusy || !['username', 'feedback', 'feedback-receipt'].includes(view)) return;
   accountPageEpoch++; accountPage = view;
-  document.querySelector('#profile-dialog').close();
-  const dialog = document.querySelector('#account-pages-dialog'); dialog.dataset.view = view;
+  const dialog = document.querySelector('#account-pages-dialog'), profile = document.querySelector('#profile-dialog');
+  // Back returns to My Account only when the page was opened from it; the menu and home open pages directly.
+  if (!dialog.open) accountPageOrigin = profile.open ? 'profile' : 'direct';
+  // Change Username is a sheet over My Account; the Suggestion Box replaces it as a page.
+  if (view !== 'username') profile.close();
+  dialog.dataset.view = view;
+  dialog.querySelector('.account-page-back').setAttribute('aria-label', accountPageOrigin === 'profile' ? 'Back to profile' : 'Back');
   document.querySelector('#account-page-title').textContent = { username: 'Change Username', feedback: 'Suggestion Box', 'feedback-receipt': 'Submission Confirmation' }[view];
   document.querySelector('#account-page-content').innerHTML = accountPageMarkup(view, { username: account.username, draft: feedbackDraft, lastId: lastFeedbackId(), receipt }, esc);
-  dialog.querySelector('.account-page-back').hidden = view === 'feedback-receipt';
   if (!dialog.open) dialog.showModal();
   syncAccountPageControls(); document.querySelector('#account-page-title').focus();
 }
@@ -1410,7 +1469,8 @@ async function loadFeedbackReceipt() {
 document.querySelector('#account-pages-dialog').addEventListener('close', () => {
   accountPageEpoch++; accountPage = null;
   const password = document.querySelector('#rename-password'); if (password) password.value = '';
-  document.querySelector('#profile-button')?.focus();
+  const edit = document.querySelector('#profile-dialog[open] [data-account-view="username"]');
+  if (edit) edit.focus(); else document.querySelector('#profile-button')?.focus();
 });
 document.querySelector('#account-pages-dialog').addEventListener('input', event => {
   if (!['feedback-message', 'feedback-category'].includes(event.target.id)) return;
@@ -1435,9 +1495,11 @@ document.querySelector('#account-pages-dialog').addEventListener('submit', async
     if (!account || account.id !== accountId) return;
     if (rename) {
       setAccount(result); if (profileData) profileData.username = result.username;
+      const handle = document.querySelector('#profile-dialog .profile-handle'); if (handle) handle.textContent = `@${result.username}`;
       if (epoch === accountPageEpoch) {
         document.querySelector('#new-username').value = result.username;
         status.textContent = `Username saved. Sign in as ${result.username} next time.`;
+        toast('Username updated successfully', false, true);
       }
     } else {
       try { sessionStorage.setItem(feedbackKey(), result.id); } catch { /* Receipt remains visible without storage. */ }

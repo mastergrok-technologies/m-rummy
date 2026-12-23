@@ -1268,6 +1268,22 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     const { page, profile, errors } = await accountFixture(t, viewport);
     await page.locator('#profile-button').click();
     await page.locator('.profile-identity').waitFor();
+    assert.equal(await page.locator('#profile-page-title').innerText(), 'My Account');
+    // Change Avatar is a sheet over My Account with a live preview.
+    await page.getByRole('button', {name:'Change avatar',exact:true}).click();
+    await page.locator('#avatar-dialog[open]').waitFor();
+    await page.getByLabel('Avatar 3', {exact:true}).check();
+    assert.match(await page.locator('.avatar-preview').getAttribute('src'), /avatar-3.svg$/);
+    await page.getByRole('button', {name:'Update avatar',exact:true}).click();
+    await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
+    assert.equal(profile.avatar, 3);
+    assert.equal(await page.locator('#avatar-dialog').evaluate(d => d.open), false);
+    await page.locator('#toast.success', {hasText:'Avatar updated successfully'}).waitFor();
+    assert.match(await page.locator('.profile-portrait').getAttribute('src'), /avatar-3.svg$/);
+    // Points history is the Passbook page inside the same dialog; its back arrow returns to My Account.
+    await page.locator('[data-profile-view="history"]').first().click();
+    await page.locator('[data-history-filter="win"]').waitFor();
+    assert.equal(await page.locator('#profile-page-title').innerText(), 'Points history');
     await page.locator('[data-history-filter="win"]').click();
     await page.waitForFunction(() => document.querySelector('[data-history-filter="win"]').getAttribute('aria-current') === 'page');
     await page.locator('[data-profile-page="older"]').click();
@@ -1275,20 +1291,15 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     await page.locator('.profile-event summary').click();
     assert.match(await page.locator('.profile-event-detail').innerText(), /Your round penalty/);
     assert.equal(await page.locator('#profile-dialog [data-card]').count(), 0);
-    await page.getByText('Change avatar', {exact:true}).click();
-    await page.getByLabel('Avatar 3', {exact:true}).check();
-    await page.getByRole('button', {name:'Save avatar',exact:true}).click();
-    await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
-    assert.equal(profile.avatar, 3);
-    assert.match(await page.locator('.profile-portrait').getAttribute('src'), /avatar-3.svg$/);
-    assert.equal(await page.locator('[data-history-filter="win"]').getAttribute('aria-current'), 'page');
-    assert.match(await page.locator('.history-pages').innerText(), /21–21/);
     assert.equal(await page.locator('#profile-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
     await page.locator('#profile-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
     await waitingScreenshot(page, `account-avatar-history-${viewport.width}`);
     await page.locator('[data-history-filter="loss"]').click();
     await page.getByText('No activity in this category yet. Your completed rounds will appear here.').waitFor();
     assert.match(await page.locator('.history-pages').innerText(), /0–0 of 0/);
+    await page.getByRole('button', {name:'Back to My Account',exact:true}).click();
+    await page.locator('.profile-identity').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.profileView), 'history');
     await page.locator('[data-close="profile-dialog"]').click();
     assert.match(await page.locator('[data-avatar-player="me"]').first().getAttribute('src'), /avatar-3.svg$/);
     await page.reload(); await page.locator('#connection').waitFor();
@@ -1345,14 +1356,16 @@ test('an open profile refreshes its balance, stats and history once when a win s
 test('rejected avatar saves keep the selection and allow a deliberate retry', async t => {
   const f = await accountFixture(t); const {page, profile} = f;
   await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
-  await page.getByText('Change avatar', {exact:true}).click();
+  await page.getByRole('button', {name:'Change avatar',exact:true}).click();
   await page.getByLabel('Avatar 4', {exact:true}).check();
-  f.failSave(); await page.getByRole('button', {name:'Save avatar',exact:true}).click();
+  f.failSave(); await page.getByRole('button', {name:'Update avatar',exact:true}).click();
   await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('Could not confirm'));
   assert.equal(profile.avatar, null);
+  assert.equal(await page.locator('#avatar-dialog').evaluate(d => d.open), true);
+  await page.locator('#toast.error').waitFor();
   assert.equal(await page.getByLabel('Avatar 4', {exact:true}).isChecked(), true);
-  assert.equal(await page.getByRole('button', {name:'Save avatar',exact:true}).isEnabled(), true);
-  await page.getByRole('button', {name:'Save avatar',exact:true}).click();
+  assert.equal(await page.getByRole('button', {name:'Update avatar',exact:true}).isEnabled(), true);
+  await page.getByRole('button', {name:'Update avatar',exact:true}).click();
   await page.waitForFunction(() => document.querySelector('#avatar-status').textContent.includes('saved to your account'));
   assert.equal(profile.avatar, 4);
 });
@@ -1386,6 +1399,8 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('#profile-button').click(); await page.locator('.profile-identity').waitFor();
     await page.locator('[data-account-view="username"]').click();
     await page.getByRole('heading',{name:'Change Username',exact:true}).waitFor();
+    // Change Username is a sheet over My Account, which stays open underneath.
+    assert.equal(await page.locator('#profile-dialog').evaluate(d => d.open), true);
     await page.locator('#new-username').fill('updated_name');
     await page.locator('#rename-password').fill('wrong-password');
     await page.getByRole('button',{name:'Save username',exact:true}).click();
@@ -1398,8 +1413,10 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     assert.equal(profile.username,'updated_name');
     assert.equal(await page.locator('#account-pages-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await waitingScreenshot(page,`username-${viewport.width}`);
-    await page.locator('#account-pages-dialog [data-account-back]').click();
+    await page.locator('#toast.success',{hasText:'Username updated successfully'}).waitFor();
+    await page.locator('[data-close="account-pages-dialog"]').click();
     await page.locator('.profile-handle').filter({hasText:'@updated_name'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.accountView),'username');
     await page.locator('[data-account-view="feedback"]').click();
     await page.getByRole('heading',{name:'Suggestion Box',exact:true}).waitFor();
     await page.locator('#feedback-category').selectOption('issue');

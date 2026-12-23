@@ -2435,7 +2435,7 @@ dialog.fg-sheet {
   width: min(440px, calc(100vw - 32px)); padding: 0 20px calc(22px + env(safe-area-inset-bottom));
   border-radius: 20px; color: var(--hm-navy); font-family: var(--ui-font);
 }
-dialog.fg-sheet::backdrop { background: #14123ab3; backdrop-filter: blur(2px); }
+dialog.fg-sheet::backdrop, dialog.fg-page::backdrop { background: #14123ab3; backdrop-filter: blur(2px); }
 .fg-sheet .dialog-head { justify-content: flex-end; margin: 0 -20px; padding: 10px 10px 0 20px; background: #fff; }
 .fg-sheet .dialog-head .eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fg-sheet .dialog-head .icon-button { background: transparent; color: var(--hm-navy); font-size: 30px; font-weight: 300; }
@@ -2536,3 +2536,105 @@ dialog.side-menu::backdrop { background: #14123a99; backdrop-filter: blur(1px); 
 .menu-foot p { padding: 0 16px; font-size: 12px; color: var(--hm-muted); }
 .menu-sign-out { background: #fff; color: var(--hm-red-button); font-weight: 600; box-shadow: 0 -1px 0 var(--hm-line); }
 .menu-sign-out .menu-icon { color: var(--hm-red-button); }
+
+/* Snackbar: the toast is a manual popover (top layer, above dialogs). Success is Figma green. */
+#toast { inset: auto auto calc(24px + env(safe-area-inset-bottom)) 50%; margin: 0; border: 0; overflow: visible; display: flex; align-items: center; gap: 10px; width: max-content; padding: 10px 8px 10px 16px; font-family: var(--ui-font); font-weight: 600; }
+#toast:not(.show) { visibility: hidden; transition: opacity .2s, transform .25s var(--ui-ease), visibility 0s .25s; }
+#toast.success { background: var(--hm-green-button); }
+#toast .toast-text { flex: 1; min-width: 0; }
+#toast .toast-close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 20px; line-height: 1; color: #fff; pointer-events: auto; position: relative; }
+#toast .toast-close::after { content: ''; position: absolute; inset: -6px; }
+#toast .toast-close:hover { background: #ffffff26; }
+#toast .toast-close[hidden] { display: none; }
+body:has(#app.home-page):not(:has(dialog[open])) #toast { bottom: calc(var(--home-dock) + 12px); }
+
+/* Pages: My Account, Passbook and the Suggestion Box fill the phone screen with a back header. */
+dialog.fg-page, #profile-dialog.fg-page {
+  width: min(480px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); padding: 0; border-radius: 16px;
+  background: var(--hm-page); color: var(--hm-navy); font-family: var(--ui-font);
+}
+.fg-page .page-head {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-height: 60px; margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px 6px; background: #fff; box-shadow: 0 1px 0 var(--hm-line);
+}
+.fg-page .page-head::before { display: none; }
+.page-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--hm-navy); }
+.page-back:hover { background: var(--hm-pill); }
+.fg-page .page-title, .fg-page .page-head > h2 { flex: 1; min-width: 0; margin: 0; font-family: var(--ui-font); font-size: 19px; font-weight: 600; line-height: 1.2; text-align: left; color: var(--hm-navy); }
+#profile-dialog[data-view=account] [data-profile-view=account], #profile-dialog[data-view=history] [data-close=profile-dialog] { display: none; }
+#profile-content { display: grid; gap: 8px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+#profile-content > [role=status], #profile-content > [role=alert] { padding: 20px 16px; }
+@media (max-width: 640px) {
+  dialog.fg-page, #profile-dialog.fg-page { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; animation: none; }
+  .fg-page .page-head { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+}
+
+/* My Account */
+#profile-dialog .profile-identity { display: flex; align-items: center; gap: 16px; padding: 18px 16px; background: #fff; }
+.profile-portrait-wrap { position: relative; flex: none; }
+#profile-dialog .profile-portrait { display: block; width: 80px; height: 80px; border-radius: 50%; object-fit: cover; background: #fbe3df; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--hm-navy); }
+.profile-avatar-edit {
+  position: absolute; left: -4px; bottom: -6px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--hm-navy); color: #fff; box-shadow: 0 0 0 3px #fff;
+}
+.profile-avatar-edit::after { content: ''; position: absolute; inset: -5px; }
+.profile-avatar-edit:hover { background: #3a3687; }
+.profile-id-text { flex: 1; min-width: 0; display: grid; gap: 6px; }
+#profile-dialog .profile-identity h2 { font-family: var(--ui-font); font-size: 18px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; color: var(--hm-navy); }
+.profile-username-field { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--hm-field); }
+#profile-dialog .profile-handle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--hm-muted); }
+.profile-username-field button { position: relative; flex: none; min-height: 32px; padding: 4px 14px; border-radius: 6px; background: var(--hm-green-button); color: #fff; font-size: 13px; font-weight: 700; }
+.profile-username-field button::after { content: ''; position: absolute; inset: -6px -4px; }
+.profile-username-field button:hover:not(:disabled) { background: var(--hm-green-hover); }
+.profile-wallet { display: grid; gap: 12px; padding: 16px; background: #fff; }
+#profile-dialog .points-total { display: flex; align-items: center; gap: 14px; margin: 0; padding: 0; border-radius: 0; background: none; color: var(--hm-navy); }
+.profile-wallet-icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; background: var(--hm-green-soft); color: var(--hm-green-button); }
+#profile-dialog .points-total p { display: grid; margin: 0; color: inherit; }
+#profile-dialog .points-total span { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--hm-muted); }
+#profile-dialog .points-total strong { font-family: var(--ui-font); font-size: 24px; font-weight: 800; line-height: 1.2; color: var(--hm-navy); font-variant-numeric: tabular-nums; }
+#profile-dialog .profile-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; padding-top: 12px; border-top: 1px solid var(--hm-line); }
+#profile-dialog .profile-stats div { display: grid; gap: 2px; padding: 0 10px; border-radius: 0; background: none; }
+#profile-dialog .profile-stats div + div { border-left: 1px solid var(--hm-line); }
+#profile-dialog .profile-stats div:first-child { padding-left: 0; }
+#profile-dialog .profile-stats span { order: -1; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--hm-muted); }
+#profile-dialog .profile-stats strong { font-family: var(--ui-font); font-size: 18px; font-weight: 800; color: var(--hm-navy); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.profile-wallet-note { font-size: 12px; color: var(--hm-muted); }
+#profile-dialog .profile-options { display: grid; margin: 0; border: 0; border-radius: 0; background: #fff; }
+#profile-dialog .profile-options button, .profile-sign-out {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 0 14px 0 16px; font-size: 15px; font-weight: 500; text-align: left; color: var(--hm-navy);
+}
+#profile-dialog .profile-options button + button { border-top: 1px solid var(--hm-line); }
+#profile-dialog .profile-options button:hover, .profile-sign-out:hover { background: var(--hm-page); }
+#profile-dialog .profile-options button > span, .profile-sign-out > span { flex: 1; min-width: 0; }
+#profile-dialog .profile-options .fg-icon:last-child { color: var(--hm-muted); }
+.profile-sign-out-row { background: #fff; }
+.profile-sign-out { color: var(--hm-red-button); font-weight: 600; }
+#profile-dialog .entry-note, #profile-dialog .profile-explainer { margin: 0; padding: 0 16px; font-size: 13px; color: var(--hm-muted); }
+
+/* Change Avatar sheet */
+#avatar-dialog .avatar-preview { display: block; width: 140px; height: 140px; margin: 4px auto 8px; border-radius: 50%; object-fit: cover; background: #fbe3df; box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--hm-navy); }
+#avatar-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+#avatar-dialog .profile-avatar-options { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); justify-items: center; gap: 4px; margin: 0; }
+#avatar-dialog .profile-avatar-options label { position: relative; display: grid; place-items: center; width: 100%; max-width: 56px; aspect-ratio: 1; min-height: 44px; margin: 0; padding: 0; border-radius: 50%; cursor: pointer; }
+#avatar-dialog .profile-avatar-options input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+#avatar-dialog .profile-avatar-options img { width: calc(100% - 8px); height: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--hm-line); }
+#avatar-dialog .profile-avatar-options input:checked + img { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--hm-navy); }
+#avatar-dialog .profile-avatar-options input:focus-visible + img { outline: 3px solid var(--ui-focus); outline-offset: 4px; }
+#avatar-dialog #avatar-status { margin: 12px 0 0; font-size: 13px; text-align: center; color: var(--hm-muted); }
+#avatar-dialog .button.primary { width: 100%; margin-top: 12px; }
+
+/* Change Username: a sheet over My Account (the other account pages are full pages). */
+#account-pages-dialog[data-view=username] { width: min(440px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); height: fit-content; padding: 0 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 20px; background: #fff; }
+#account-pages-dialog[data-view=username] .page-head { justify-content: flex-end; min-height: 0; margin: 0 -20px; padding: 10px 10px 0 20px; box-shadow: none; }
+#account-pages-dialog[data-view=username] .page-back { display: none; }
+#account-pages-dialog[data-view=username] .page-head > h2 { position: absolute; left: 64px; right: 64px; top: 22px; font-size: 20px; font-weight: 700; text-align: center; }
+#account-pages-dialog:not([data-view=username]) .page-head .icon-button { display: none; }
+#account-pages-dialog[data-view=username] .account-page-lead { margin: 18px 0 0; font-size: 14px; text-align: center; }
+#account-pages-dialog .username-field { margin-top: 16px; padding: 4px 14px 14px; border-radius: 10px; border: 1px solid var(--hm-line); }
+#account-pages-dialog .username-field label { margin-top: 10px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--hm-navy); }
+#account-pages-dialog #username-guidance { display: block; margin-top: 6px; }
+#account-pages-dialog #account-page-status:not(:empty) { margin-top: 12px; }
+#account-pages-dialog .button.primary.full { width: 100%; margin-top: 16px; }
+@media (max-width: 640px) {
+  #account-pages-dialog[data-view=username] { width: 100vw; max-width: 100vw; height: fit-content; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
+}

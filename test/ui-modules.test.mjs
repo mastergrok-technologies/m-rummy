@@ -7,7 +7,7 @@ import { informationPanelMarkup } from '../public/ui/panels/information.js';
 import { settingsPanelMarkup } from '../public/ui/panels/settings.js';
 import { gameplayMarkup } from '../public/ui/gameplay.js';
 import { waitingRoomMarkup } from '../public/ui/waiting-room.js';
-import { profileMarkup } from '../public/ui/profile.js';
+import { profileMarkup, avatarSheetMarkup, passbookDay } from '../public/ui/profile.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { accountFormMarkup } from '../public/ui/account.js';
@@ -47,15 +47,21 @@ test('profile view shows player stats and safely escapes identity', () => {
   const html = profileMarkup(profile, 0, esc, n => Number(n).toLocaleString('en-US'));
   assert.match(html, /&lt;Alice>/);
   assert.doesNotMatch(html, /<Alice>/);
-  assert.match(html, /Points history/);
-  assert.match(html, /Welcome bonus/);
-  assert.match(html, /data-history="0" disabled/);
+  assert.match(html, /data-profile-view="history"[^>]*>[^]*Points history/);
+  assert.match(html, /data-avatar-sheet[^>]*aria-label="Change avatar"/);
+  assert.match(html, /data-account-view="username" aria-label="Edit username">Edit</);
+  assert.match(html, /data-learn/); assert.match(html, /data-account-view="feedback"/);
   assert.match(html, /id="sign-out"/);
+  assert.doesNotMatch(html, /₹|Add Money|Withdraw|Wallet balance|data-history=/i);
+  const passbook = profileMarkup(profile, 0, esc, n => Number(n).toLocaleString('en-US'), 'all', 'history');
+  assert.match(passbook, /Welcome bonus/);
+  assert.match(passbook, /data-history="0" disabled/);
+  assert.doesNotMatch(passbook, /id="sign-out"/);
 });
 
 test('profile history renders page offsets and escapes room names', () => {
   const profile = { name: 'Alice', username: 'alice', points: 10000, wins: 0, roundsPlayed: 0, historyTotal: 42, history: [{ type: 'win', round: 3, time: '2026-11-01T10:00:00Z', room: '<room>', amount: 50, balance: 10050 }] };
-  const html = profileMarkup(profile, 20, esc, String);
+  const html = profileMarkup(profile, 20, esc, String, 'all', 'history');
   assert.match(html, /data-history="0"/);
   assert.match(html, /data-history="40"/);
   assert.match(html, /&lt;room>/);
@@ -229,14 +235,20 @@ test('profile avatars use a strict local asset allowlist', async () => {
   const { avatarSource } = await import('../public/ui/avatars.js');
   for (const bad of [null, 0, 6, '2', '../other', '<img>', 1.1]) assert.equal(avatarSource(bad), null);
   assert.equal(avatarSource(3), '/assets/figma/avatar-3.svg');
-  const html = profileMarkup({name: 'Me', username: 'me', avatar: 3, points:10000, wins:0, roundsPlayed:0, history:[], historyTotal:0}, 0, esc, String);
-  assert.match(html, /value="3" checked/);
+  const profile = {name: 'Me', username: 'me', avatar: 3, points:10000, wins:0, roundsPlayed:0, history:[], historyTotal:0};
+  const sheet = avatarSheetMarkup(profile);
+  assert.match(sheet, /value="3" checked/); assert.match(sheet, /class="avatar-preview" src="\/assets\/figma\/avatar-3.svg"/);
+  assert.match(sheet, /Update avatar/); assert.equal((sheet.match(/type="radio"/g) || []).length, 5);
+  assert.match(avatarSheetMarkup(profile, 5), /value="5" checked/);
+  assert.match(avatarSheetMarkup({ ...profile, avatar: '<x>' }), /value="1" checked/);
+  assert.match(profileMarkup(profile, 0, esc, String), /class="profile-portrait" src="\/assets\/figma\/avatar-3.svg"/);
+  const html = profileMarkup(profile, 0, esc, String, 'all', 'history');
   assert.match(html, /0–0 of 0/);
   assert.match(html, /No activity in this category/);
 });
 
 test('profile history escapes saved match details and keeps filtered pagination', () => {
-  const html = profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,historyFilter:'win',historyTotal:21,history:[{type:'win',round:2,room:'<room>',time:0,amount:100,balance:10100,opponents:1,match:{winner:'<winner>',penalty:0,totalPenalty:20,reason:'last-player'}}]}, 20, esc, String);
+  const html = profileMarkup({name:'Me',username:'me',points:10100,wins:1,roundsPlayed:2,historyFilter:'win',historyTotal:21,history:[{type:'win',round:2,room:'<room>',time:0,amount:100,balance:10100,opponents:1,match:{winner:'<winner>',penalty:0,totalPenalty:20,reason:'last-player'}}]}, 20, esc, String, 'win', 'history');
   assert.match(html, /&lt;winner>/);
   assert.match(html, /&lt;room>/);
   assert.doesNotMatch(html, /<winner>|<room>/);

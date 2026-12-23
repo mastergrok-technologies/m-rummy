@@ -1,20 +1,75 @@
 import { avatars, avatarSource } from './avatars.js';
 
 /** Account presentation uses only the authenticated player's own ledger. */
-export function profileMarkup(profile, offset, escapeHtml, formatNumber, filter = profile.historyFilter || 'all') {
+const svg = (body, size = 24) => `<svg class="fg-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+const icons = {
+  pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', 16),
+  history: svg('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>'),
+  learn: svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/><path d="M7 3h10"/>'),
+  feedback: svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>'),
+  signOut: svg('<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/>'),
+  chevron: svg('<path d="M9 6l6 6-6 6"/>', 20),
+  win: svg('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>'),
+  loss: svg('<rect x="4" y="6" width="10" height="14" rx="1.5"/><path d="M10 4.5l.5-.3a1.5 1.5 0 0 1 2 .5l6 10.4a1.5 1.5 0 0 1-.5 2l-2 1.2"/><path d="M9 11.5l-1.5 2 1.5 2 1.5-2z"/>'),
+  signup: svg('<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M12 9v11M3.5 13h17"/><path d="M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zm0 0c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/>'),
+  points: svg('<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/><path d="M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>', 26),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 16),
+};
+const portraitSource = profile => avatarSource(profile.avatar) || avatars[0];
+
+/** My Account (Figma "My Account – Default"): identity, play-points card and account rows. */
+export function accountMarkup(profile, escapeHtml, formatNumber) {
+  const esc = escapeHtml, number = formatNumber;
+  return `<section class="profile-identity" aria-labelledby="profile-name"><div class="profile-portrait-wrap"><img class="profile-portrait" src="${portraitSource(profile)}" alt="Your avatar" width="80" height="80"><button type="button" class="profile-avatar-edit" data-avatar-sheet aria-haspopup="dialog" aria-label="Change avatar">${icons.pencil}</button></div><div class="profile-id-text"><h2 id="profile-name">${esc(profile.name)}</h2><div class="profile-username-field"><span class="profile-handle">@${esc(profile.username)}</span><button type="button" data-account-view="username" aria-label="Edit username">Edit</button></div></div></section>
+    <section class="profile-wallet" aria-label="Your play points"><div class="points-total" aria-label="Current play points"><span class="profile-wallet-icon">${icons.points}</span><p><span>Play points</span><strong data-account-figure="points">${number(profile.points)}</strong></p></div>
+    <div class="profile-stats" aria-label="Player statistics"><div><span>Wins</span><strong data-account-figure="wins">${number(profile.wins)}</strong></div><div><span>Human rounds</span><strong data-account-figure="roundsPlayed">${number(profile.roundsPlayed)}</strong></div><div><span>Points earned</span><strong data-account-figure="earned">${number(profile.points - 10000)}</strong></div></div>
+    <p class="profile-wallet-note">Free to play · points have no cash value. Saved to your account on every device.</p></section>
+    <nav class="profile-options" aria-label="Account options"><button type="button" data-profile-view="history">${icons.history}<span>Points history</span>${icons.chevron}</button><button type="button" data-learn>${icons.learn}<span>Learn Rummy</span>${icons.chevron}</button><button type="button" data-account-view="feedback">${icons.feedback}<span>Suggestion Box</span>${icons.chevron}</button></nav>
+    <div class="profile-sign-out-row"><button id="sign-out" type="button" class="profile-sign-out">${icons.signOut}<span>Sign out</span></button></div><p class="entry-note">Your balance and history stay saved when you sign out.</p>
+    <p class="profile-explainer">10,000 welcome points, once per account. Win against other registered players to earn more points. Losses leave your balance unchanged. Bot-only practice earns no profile points.</p>`;
+}
+
+const eventTitle = (event, number) => event.type === 'signup' ? 'Welcome bonus' : event.type === 'win' ? `Round ${number(event.round)} win` : `Round ${number(event.round)} played`;
+const eventLabel = event => event.amount > 0 ? 'Added to your play points' : 'No change · losses never deduct';
+/** Local calendar-day key and heading for the Passbook date headers. */
+export function passbookDay(time) {
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return { key: 'unknown', label: 'Date not recorded' };
+  return { key: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`, label: date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) };
+}
+/** Credits are green "+100"; rounds that paid nothing are a grey "0". Never a red minus: losses never deduct. */
+export function passbookAmount(amount, number) {
+  const value = Math.max(0, Number(amount) || 0);
+  return value > 0 ? `<span class="event-amount credit">+${number(value)}<span class="visually-hidden"> play points</span></span>` : '<span class="event-amount none">0<span class="visually-hidden"> play points, no change</span></span>';
+}
+
+/** Passbook (Figma "Passbook – Default"): filter tabs, date headers and expandable entries. */
+export function passbookMarkup(profile, offset, escapeHtml, formatNumber, filter = profile.historyFilter || 'all') {
   const esc = escapeHtml, number = formatNumber;
   const filters = [['all', 'All activity'], ['win', 'Wins'], ['loss', 'Other rounds'], ['signup', 'Welcome bonus']];
   const events = profile.history || [];
-  const eventDetails = event => event.type === 'signup' ? '<p>Your one-time welcome bonus. These points have no cash value.</p>' : `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Round</dt><dd>${number(event.round)}</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won' : 'Round played'}</dd><dt>Human opponents</dt><dd>${event.opponents === undefined ? 'Not recorded' : number(event.opponents)}</dd>${event.match ? `<dt>Winner</dt><dd>${esc(event.match.winner)}</dd><dt>Your round penalty</dt><dd>${event.match.penalty === null ? 'Not recorded' : number(event.match.penalty)}</dd><dt>Your total penalty</dt><dd>${event.match.totalPenalty === null ? 'Not recorded' : number(event.match.totalPenalty)}</dd><dt>Finish</dt><dd>${event.match.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</dd>` : ''}</dl><p>${event.match ? 'Saved when the round finished. Penalties are separate from profile play points.' : 'Detailed penalties were not saved for this older round.'}</p>`;
-  return `<section class="profile-identity" aria-labelledby="profile-name"><img class="profile-portrait" src="${avatarSource(profile.avatar) || avatars[0]}" alt="Your avatar" width="80" height="80"><div><span class="eyebrow">My account</span><h2 id="profile-name">${esc(profile.name)}</h2><span class="profile-handle">@${esc(profile.username)}</span></div></section>
-    <div class="points-total" aria-label="Current play points"><span>Your play points</span><strong data-account-figure="points">${number(profile.points)}</strong><small>Saved to your account · available on every device</small></div>
-    <div class="profile-stats" aria-label="Player statistics"><div><strong data-account-figure="wins">${number(profile.wins)}</strong><span>Wins</span></div><div><strong data-account-figure="roundsPlayed">${number(profile.roundsPlayed)}</strong><span>Human rounds</span></div><div><strong data-account-figure="earned">${number(profile.points - 10000)}</strong><span>Points earned</span></div></div>
-    <details class="profile-avatar-picker"><summary>Change avatar</summary><form id="avatar-form"><fieldset><legend>Choose your avatar</legend><div class="profile-avatar-options">${avatars.map((src, i) => `<label><input type="radio" name="avatar" value="${i + 1}" ${profile.avatar === i + 1 || !avatarSource(profile.avatar) && i === 0 ? 'checked' : ''}><img src="${src}" alt="" width="64" height="64"><span>Avatar ${i + 1}</span></label>`).join('')}</div></fieldset><button type="submit" class="button primary">Save avatar</button><p id="avatar-status" role="status" aria-live="polite">Your choice follows your account across devices.</p></form></details>
-    <nav class="profile-options" aria-label="Account options"><button type="button" data-account-view="username">Change username <span aria-hidden="true">→</span></button><button type="button" data-account-view="feedback">Suggestion box <span aria-hidden="true">→</span></button></nav>
-    <button id="sign-out" class="button secondary full">Sign out</button><p class="entry-note">Your balance and history stay saved when you sign out.</p>
-    <p class="profile-explainer">10,000 welcome points, once per account. Win against other registered players to earn more points. Losses leave your balance unchanged. Bot-only practice earns no profile points.</p>
-    <h3 id="points-history-title">Points history &amp; round details</h3><nav class="profile-history-filters" aria-label="History filters">${filters.map(([value, label]) => `<button type="button" data-history-filter="${value}" aria-current="${filter === value ? 'page' : 'false'}">${label}</button>`).join('')}</nav>
-    <div class="points-history" role="region" aria-labelledby="points-history-title">${events.length ? events.map(event => `<details class="profile-event"><summary><span><strong>${event.type === 'signup' ? 'Welcome bonus' : event.type === 'win' ? `Round ${number(event.round)} win` : `Round ${number(event.round)} played`}</strong><small>${esc(new Date(event.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}${event.room ? ` · ${esc(event.room)}` : ''}</small></span><span class="event-amount">${event.amount ? '+' : ''}${number(event.amount)}<small>${number(event.balance)} balance</small></span></summary><div class="profile-event-detail">${eventDetails(event)}</div></details>`).join('') : '<p class="profile-history-empty">No activity in this category yet. Your completed rounds will appear here.</p>'}</div>
+  const eventDetails = event => event.type === 'signup' ? `<p>Your one-time welcome bonus. These points have no cash value.</p><dl class="profile-event-facts"><dt>Balance after</dt><dd>${number(event.balance)}</dd></dl>` : `<dl class="profile-event-facts"><dt>Table</dt><dd>${esc(event.room || 'Not recorded')}</dd><dt>Round</dt><dd>${number(event.round)}</dd><dt>Result</dt><dd>${event.type === 'win' ? 'You won' : 'Round played'}</dd><dt>Human opponents</dt><dd>${event.opponents === undefined ? 'Not recorded' : number(event.opponents)}</dd>${event.match ? `<dt>Winner</dt><dd>${esc(event.match.winner)}</dd><dt>Your round penalty</dt><dd>${event.match.penalty === null ? 'Not recorded' : number(event.match.penalty)}</dd><dt>Your total penalty</dt><dd>${event.match.totalPenalty === null ? 'Not recorded' : number(event.match.totalPenalty)}</dd><dt>Finish</dt><dd>${event.match.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</dd>` : ''}<dt>Balance after</dt><dd>${number(event.balance)}</dd></dl><p>${event.match ? 'Saved when the round finished. Penalties are separate from profile play points.' : 'Detailed penalties were not saved for this older round.'}</p>`;
+  let day = null;
+  const rows = events.map(event => {
+    const { key, label } = passbookDay(event.time);
+    const header = key !== day ? `${day === null ? '' : '</div>'}<h4 class="passbook-date">${esc(label)}</h4><div class="passbook-day">` : '';
+    day = key;
+    const type = ['win', 'signup'].includes(event.type) ? event.type : 'loss';
+    return `${header}<details class="profile-event profile-event-${type}"><summary><span class="passbook-icon">${icons[type]}</span><span class="passbook-text"><strong>${eventTitle(event, number)}</strong><small>${eventLabel(event)}</small></span>${passbookAmount(event.amount, number)}${icons.chevron}</summary><div class="profile-event-detail">${eventDetails(event)}<p class="passbook-time">${icons.clock}<span>${esc(new Date(event.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</span></p></div></details>`;
+  }).join('') + (day === null ? '' : '</div>');
+  return `<h3 id="points-history-title" class="visually-hidden">Points history &amp; round details</h3><nav class="profile-history-filters" aria-label="History filters">${filters.map(([value, label]) => `<button type="button" data-history-filter="${value}" aria-current="${filter === value ? 'page' : 'false'}">${label}</button>`).join('')}</nav>
+    <div class="points-history" role="region" aria-labelledby="points-history-title">${events.length ? rows : '<p class="profile-history-empty">No activity in this category yet. Your completed rounds will appear here.</p>'}</div>
     <div class="history-pages"><button type="button" class="text-button" data-profile-page="newer" data-history="${Math.max(0, offset - 20)}" ${offset === 0 ? 'disabled' : ''}>← Newer</button><span>${events.length ? offset + 1 : 0}–${events.length ? Math.min(offset + events.length, profile.historyTotal) : 0} of ${number(profile.historyTotal)}</span><button type="button" class="text-button" data-profile-page="older" data-history="${offset + 20}" ${offset + 20 >= profile.historyTotal ? 'disabled' : ''}>Older →</button></div>
-`;
+    <p class="profile-explainer">Play points only go up: wins against registered players add points, other rounds show 0.</p>`;
+}
+
+/** The profile dialog shows My Account, or the Passbook when view is "history". */
+export function profileMarkup(profile, offset, escapeHtml, formatNumber, filter = profile.historyFilter || 'all', view = 'account') {
+  return view === 'history' ? passbookMarkup(profile, offset, escapeHtml, formatNumber, filter) : accountMarkup(profile, escapeHtml, formatNumber);
+}
+
+/** Change Avatar sheet: big preview, the bundled avatars as a row of circles, Update avatar. */
+export function avatarSheetMarkup(profile, selected = profile.avatar) {
+  const chosen = avatarSource(selected) ? selected : avatarSource(profile.avatar) ? profile.avatar : 1;
+  return `<img class="avatar-preview" src="${avatarSource(chosen)}" alt="" width="140" height="140"><form id="avatar-form"><fieldset><legend class="fg-label">Select avatar</legend><div class="profile-avatar-options">${avatars.map((src, i) => `<label><input type="radio" name="avatar" value="${i + 1}" ${chosen === i + 1 ? 'checked' : ''}><img src="${src}" alt="" width="48" height="48"><span class="visually-hidden">Avatar ${i + 1}</span></label>`).join('')}</div></fieldset><p id="avatar-status" role="status" aria-live="polite">Your choice follows your account across devices.</p><button type="submit" class="button primary full">Update avatar</button></form>`;
 }
