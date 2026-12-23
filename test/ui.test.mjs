@@ -1149,6 +1149,52 @@ test('the empty joined tab shows the clock state and hides filters until a table
   assert.deepEqual(errors, []);
 });
 
+test('the side menu opens from the hamburger, traps focus, closes on Esc and backdrop and returns focus', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+  const burger = page.locator('[data-home-menu]');
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false');
+  await burger.click();
+  await page.locator('#menu-dialog[open]').waitFor();
+  assert.equal(await burger.getAttribute('aria-expanded'), 'true');
+  assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Leaderboard|Wallet|Responsible/i);
+  for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
+  // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.
+  await page.locator('[data-menu="sign-out"]').focus(); await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.close), 'menu-dialog');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.menu), 'sign-out');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-home-menu')), true);
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false');
+  await burger.click(); await page.locator('#menu-dialog[open]').waitFor();
+  await page.mouse.click(380, 400);
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  await burger.click(); await page.locator('[data-menu="account"]').click();
+  await page.locator('.profile-identity').waitFor();
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+});
+
+test('the side menu signs out through the same flow as the profile', async t => {
+  const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
+  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+  await page.locator('[data-menu="sign-out"]').click();
+  await page.locator('#toast', { hasText: 'Signed out' }).waitFor();
+  assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  assert.deepEqual(errors, []);
+});
+
+test('the Joined badge is hidden with no tables', async t => {
+  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true });
+  assert.equal(await page.locator('[data-home-tab="joined"] span').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
 test('home dock opens the create and join flows, the i opens the rules and the avatar the profile', async t => {
   const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
   await page.locator('[data-home]').click();

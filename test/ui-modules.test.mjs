@@ -611,3 +611,14 @@ test('home empty state, play record and top bar stay truthful and escaped',async
   assert.match(joined,/data-home-tab="joined" aria-current="page">[^]*Joined <span>1<\/span>/);
   assert.equal((joined.match(/data-home-tab=/g)||[]).length,2);
 });
+
+test('side menu lists only real features, escapes identity and wires sign out', async () => {
+  const { menuMarkup } = await import('../public/ui/menu.js');
+  const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
+  assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
+  assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
+  assert.doesNotMatch(html, /₹|Refer|Premium|Leaderboard|Wallet|KYC|Responsible/i);
+  assert.match(menuMarkup({ name: 'Ann', username: 'ann', avatar: 99 }, esc), /<span>A<\/span>/);
+});

@@ -1,6 +1,7 @@
 import { accountPageMarkup } from './ui/account-pages.js';
 import { avatarSource } from './ui/avatars.js';
 import { homeMarkup, homeTablesMarkup, homeAttentionMarkup, homeAvatarMarkup } from './ui/home.js';
+import { menuMarkup } from './ui/menu.js';
 import { lastDealPanelMarkup } from './ui/panels/last-deal.js';
 import { bestDeclarationPanelMarkup, declarationPanelMarkup, declarationStatus } from './ui/panels/declaration.js';
 import { standingsPanelMarkup } from './ui/panels/standings.js';
@@ -77,6 +78,7 @@ const commandSelector = '[data-draw], [data-remove], [data-action="start"], [dat
 const authIdentity = { name: '', username: '' };
 let authMode = 'register', account = null, profileOffset = 0, authBusy = false;
 let profileFilter = 'all', profileBusy = false, profileEpoch = 0, profileData = null, profileRefreshKey = '';
+let profileView = 'account';
 let accountPage = null, accountPageEpoch = 0, feedbackDraft = { category: 'idea', message: '', id: null };
 const feedbackKey = () => `mr-feedback-${account?.id || ''}`;
 const number = value => Number(value || 0).toLocaleString('en-IN');
@@ -188,7 +190,7 @@ function refreshHomeTables() {
   const count = document.querySelector('.home-section-heading>span');
   if (count) count.textContent = `${tables.length} / ${tableLimit} joined`;
   const badge = document.querySelector('[data-home-tab="joined"] span');
-  if (badge) badge.textContent = tables.length;
+  if (badge) { badge.textContent = tables.length; badge.hidden = !tables.length; }
   document.querySelector('#home-limit-note').hidden = tables.length < tableLimit;
   updateTableClocks();
 }
@@ -1211,6 +1213,7 @@ document.addEventListener('click', event => {
   if ((button.hasAttribute('data-home') || button.hasAttribute('data-results-home')) && !busy) { showHome('joined'); return; }
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
   if (button.hasAttribute('data-home-profile')) { loadProfile(); return; }
+  if (button.hasAttribute('data-home-menu')) { openMenu(); return; }
   // The site header (and its How to play button) is hidden on home; this opens the same rules.
   if (button.hasAttribute('data-home-rules')) { document.querySelector('#rules-dialog').showModal(); return; }
   if (button.dataset.homeEntry) { openTableEntry(button.dataset.homeEntry); return; }
@@ -1294,20 +1297,23 @@ document.querySelector('#profile-dialog').addEventListener('click', async event 
   if (target.hasAttribute('data-profile-retry')) return loadProfile(profileOffset, profileFilter);
   if (target.dataset.historyFilter) return loadProfile(0, target.dataset.historyFilter);
   if (target.dataset.history !== undefined) return loadProfile(Number(target.dataset.history));
-  if (target.id === 'sign-out') {
+  if (target.id === 'sign-out') signOut(target);
+});
+/** Shared by the profile's Sign out button and the side menu's Sign out row. */
+async function signOut(target) {
     if (busy || authBusy) return;
     tableEpoch++; busy = true; target.disabled = true;
     try {
       await voice?.leave(); // Hangs up at once locally; its leave request goes out while the session is still signed in.
       session = await request('/api/logout', { logout: true });
-      document.querySelector('#profile-dialog').close(); state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
+      for (const id of ['profile-dialog', 'menu-dialog']) document.getElementById(id).close();
+      state = null; lastCode = ''; selected.clear(); groups = []; chatDraft = ''; tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';
       feedbackDraft = { category: 'idea', message: '', id: null }; accountPageEpoch++;
       history.replaceState({}, '', '/'); exitTableFullscreen(); setAccount(null); authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
     } catch (e) { toast(e.message, true); target.disabled = false; }
     finally { busy = false; }
-  }
-});
+}
 document.querySelector('#profile-dialog').addEventListener('close', () => {
   profileEpoch++; profileBusy = false; profileData = null; profileRefreshKey = '';
 });
@@ -1341,6 +1347,31 @@ document.querySelector('#profile-dialog').addEventListener('submit', async event
     if (epoch === profileEpoch) { profileBusy = false; syncProfileControls(); }
     syncControls();
   }
+});
+// Learn Rummy gets its own page later; until then the menu row opens the tutorial.
+function openLearn() { showTutorial(); }
+function openMenu() {
+  const dialog = document.querySelector('#menu-dialog');
+  if (!account || dialog.open) return;
+  document.querySelector('#menu-content').innerHTML = menuMarkup(account, esc);
+  dialog.showModal();
+  document.querySelector('[data-home-menu]')?.setAttribute('aria-expanded', 'true');
+}
+const menuDialog = document.querySelector('#menu-dialog');
+menuDialog.addEventListener('close', () => { document.querySelector('[data-home-menu]')?.setAttribute('aria-expanded', 'false'); });
+// The drawer fills the dialog box, so a click whose target is the dialog itself landed on the backdrop.
+menuDialog.addEventListener('click', event => { if (event.target === menuDialog) menuDialog.close(); });
+menuDialog.addEventListener('click', event => {
+  const row = event.target.closest('[data-menu]'); if (!row || row.disabled) return;
+  const item = row.dataset.menu;
+  if (item === 'sign-out') { signOut(row); return; }
+  menuDialog.close();
+  if (item === 'account') { profileView = 'account'; loadProfile(); }
+  else if (item === 'history') { profileView = 'history'; loadProfile(0, 'all'); }
+  else if (item === 'learn') openLearn();
+  else if (item === 'rules') document.querySelector('#rules-dialog').showModal();
+  else if (item === 'feedback') showAccountPage('feedback');
+  else if (item === 'phone') document.querySelector('#mobile-dialog').showModal();
 });
 function lastFeedbackId() {
   try { return sessionStorage.getItem(feedbackKey()) || ''; } catch { return ''; }
