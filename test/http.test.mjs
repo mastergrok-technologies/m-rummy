@@ -138,6 +138,15 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   const discarded = await request(a, 'action', { code, action: 'discard', cardId: drawn.hand.at(-1).id, version: drawn.version }); assert.equal(discarded.status, 200); assert.equal(discarded.body.turn, b.id);
   const friend = (await request(b, `room?code=${code}`)).body;
   assert.equal(friend.hand.length, 13); assert.ok(!friend.hand.some(c => discarded.body.hand.some(d => d.id === c.id)));
+  // Arrange: read-only grouping of the caller's own hand, out of turn and without a version.
+  const arranged = await request(a, 'action', { code, action: 'arrange' });
+  assert.equal(arranged.status, 200);
+  assert.deepEqual(Object.keys(arranged.body).sort(), ['counts', 'deadwood', 'groups', 'loose', 'valid']);
+  const arrangedIds = [...arranged.body.groups.flatMap(g => g.ids), ...arranged.body.loose].sort();
+  assert.deepEqual(arrangedIds, discarded.body.hand.map(c => c.id).sort());
+  assert.ok(arranged.body.groups.every(g => ['pure', 'sequence', 'set'].includes(g.type)));
+  assert.equal((await request(a, `room?code=${code}`)).body.version, friend.version);
+  assert.equal((await request(outsider, 'action', { code, action: 'arrange' })).status, 400);
   const chat = await request(b, 'action', { code, action: 'chat', text: '<script>alert(1)</script>', version: friend.version }); assert.equal(chat.status, 200);
   assert.equal(chat.body.messages.at(-1).text, '<script>alert(1)</script>');
   assert.equal(chat.body.messages.at(-1).playerId, b.id);
@@ -163,6 +172,18 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   const loserPoll = (await request(b, 'tables')).body;
   assert.equal(loserPoll.account.points, 10000); assert.equal(loserPoll.account.wins, 0); assert.equal(loserPoll.account.roundsPlayed, 1);
   assert.equal((await request(outsider, 'tables')).body.account, null);
+  // Leaderboard: accounts only, earned win points, no private fields.
+  assert.equal((await request(outsider, 'leaderboard?period=week')).status, 401);
+  assert.equal((await request(a, 'leaderboard?period=year')).status, 400);
+  assert.equal((await request(a, 'leaderboard', { period: 'week' })).status, 405);
+  for (const period of ['week', 'all']) {
+    const board = await request(b, `leaderboard?period=${period}`);
+    assert.equal(board.status, 200); assert.equal(board.body.period, period);
+    assert.deepEqual(board.body.entries, [{ rank: 1, name: 'Sunil', avatar: 3, earned: 100, wins: 1, you: false }]);
+    assert.deepEqual(board.body.me, { rank: null, name: 'Friend', avatar: null, earned: 0, wins: 0, you: true });
+    for (const secret of ['sunil_test', 'friend_test', 'passwordHash', a.id, b.id]) assert.ok(!JSON.stringify(board.body).includes(secret));
+  }
+  assert.equal((await request(a, 'leaderboard')).body.me.rank, 1);
   assert.equal((await request(a, 'profile')).body.points, 10100);
   assert.equal((await request(b, 'profile')).body.points, 10000);
   // Repeated polls and rejected duplicate drops must not pay the same win again.

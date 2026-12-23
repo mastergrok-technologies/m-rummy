@@ -12,6 +12,9 @@ function rummy_migrate(array $store): array {
     $store['users'] ??= [];
     $store['usernames'] ??= [];
     $store['pointEvents'] ??= [];
+    // Rooms saved before game modes play Points rummy. No schema bump: defaults only.
+    foreach ($store['rooms'] as &$room) if (is_array($room)) rummy_room_upgrade($room);
+    unset($room);
     $store['schemaVersion'] = RUMMY_SCHEMA_VERSION;
     return $store;
 }
@@ -107,6 +110,7 @@ function rummy_profile(array $store, string $id, int $offset = 0, string $filter
 }
 /** Called within the same storage lock/commit as a winning move or timeout. */
 function rummy_settle(array &$store, array &$room): void {
+    if (($room['mode'] ?? 'points') !== 'points') { rummy_settle_game($store, $room); return; }
     if ($room['status'] !== 'finished' || !empty($room['pointsSettled'])) return;
     // Historical/ongoing guest-only rounds have no reward snapshot: no
     // retroactive credits or guesses about who owned a previous guest seat.
@@ -135,4 +139,80 @@ function rummy_settle(array &$store, array &$room): void {
     $room['result']['pointsAward'] = ['winner' => $winner, 'amount' => $reward, 'eligible' => $humanRound, 'perOpponent' => $room['winPointsPerOpponent'] ?? 100];
     $room['pointsSettled'] = true;
     $room['version']++;
+}
+/**
+ * Pool and deals: rounds pay nothing; the game winner is paid once when the game
+ * ends, against the registered humans captured at the game's first deal.
+ */
+function rummy_settle_game(array &$store, array &$room): void {
+    $game = $room['game'] ?? null;
+    if ($room['status'] === 'finished' && empty($room['pointsSettled'])) {
+        $room['result']['pointsAward'] = ['winner' => $room['result']['winner'], 'amount' => 0, 'eligible' => count($game['participants'] ?? []) >= 2,
+            'perOpponent' => $game['perOpponent'] ?? 100, 'deferred' => true];
+        $room['pointsSettled'] = true;
+        $room['version']++;
+    }
+    if (!$game || empty($game['over']) || !empty($game['settled'])) return;
+    $eligible = $game['participants'];
+    $paid = count($eligible) >= 2;
+    $winner = $game['winner'];
+    $reward = $paid && $winner !== null && in_array($winner, $eligible, true) ? $game['perOpponent'] * (count($eligible) - 1) : 0;
+    if ($paid) foreach ($eligible as $id) {
+        if (!isset($store['users'][$id])) continue;
+        $eventId = 'game:' . $game['id'] . ':' . $id;
+        if (isset($store['pointEvents'][$eventId])) continue;
+        $won = $id === $winner;
+        $own = null;
+        foreach ($game['standings'] as $standing) if ($standing['id'] === $id) { $own = $standing; break; }
+        rummy_credit($store, $id, $eventId, $won ? $reward : 0, $won ? 'win' : 'loss', [
+            'room' => $room['code'], 'round' => $room['round'], 'opponents' => count($eligible) - 1,
+            'game' => ['mode' => $room['mode'], 'target' => $room['target'], 'deals' => $game['deal'], 'winner' => $game['winnerName'],
+                'reason' => $game['reason'], 'totalPenalty' => $own['total'] ?? null, 'eliminated' => $own['eliminated'] ?? 0],
+        ]);
+        $store['users'][$id]['roundsPlayed']++;
+        if ($won) $store['users'][$id]['wins']++;
+    }
+    $award = ['winner' => $winner, 'amount' => $reward, 'eligible' => $paid, 'perOpponent' => $game['perOpponent'], 'game' => true];
+    $room['game']['settled'] = true; $room['game']['award'] = $award;
+    if (is_array($room['result'])) $room['result']['pointsAward'] = $award;
+    $room['version']++;
+}
+const RUMMY_WEEK_MS = 7 * 86400000;
+function rummy_public_avatar(array $user): ?int {
+    $avatar = $user['avatar'] ?? null;
+    return is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null;
+}
+/**
+ * Top 20 by play points earned from wins in the period (the signup bonus is not
+ * earned), wins breaking ties, plus the caller's own entry. One ledger pass.
+ * Display names and avatars only: never usernames, IDs or password data.
+ */
+function rummy_leaderboard(array $store, string $id, mixed $period, ?int $now = null): array {
+    rummy_require(is_string($period) && in_array($period, ['week', 'all'], true), 'Choose this week or all time.');
+    $now ??= rummy_now();
+    $since = $period === 'week' ? $now - RUMMY_WEEK_MS : 0;
+    $tally = [];
+    foreach ($store['pointEvents'] as $event) {
+        if (($event['type'] ?? '') !== 'win' || ($event['amount'] ?? 0) <= 0 || ($event['time'] ?? 0) < $since) continue;
+        $user = $event['userId'] ?? null;
+        if (!is_string($user) || !isset($store['users'][$user])) continue;
+        $tally[$user] ??= ['earned' => 0, 'wins' => 0];
+        $tally[$user]['earned'] += $event['amount']; $tally[$user]['wins']++;
+    }
+    $rows = [];
+    foreach ($tally as $user => $row) $rows[] = ['user' => (string)$user, 'name' => $store['users'][(string)$user]['name']] + $row;
+    usort($rows, fn($a, $b) => [$b['earned'], $b['wins']] <=> [$a['earned'], $a['wins']] ?: strcmp($a['name'], $b['name']) ?: strcmp($a['user'], $b['user']));
+    $rank = 0; $previous = null;
+    foreach ($rows as $index => &$row) {
+        if ([$row['earned'], $row['wins']] !== $previous) { $rank = $index + 1; $previous = [$row['earned'], $row['wins']]; }
+        $row['rank'] = $rank;
+    } unset($row);
+    $entry = fn(array $row) => ['rank' => $row['rank'], 'name' => $row['name'], 'avatar' => rummy_public_avatar($store['users'][$row['user']]),
+        'earned' => $row['earned'], 'wins' => $row['wins'], 'you' => $row['user'] === $id];
+    $me = null;
+    foreach ($rows as $row) if ($row['user'] === $id) { $me = $entry($row); break; }
+    if ($me === null && isset($store['users'][$id])) {
+        $me = ['rank' => null, 'name' => $store['users'][$id]['name'], 'avatar' => rummy_public_avatar($store['users'][$id]), 'earned' => 0, 'wins' => 0, 'you' => true];
+    }
+    return ['period' => $period, 'since' => $since, 'entries' => array_map($entry, array_slice($rows, 0, 20)), 'me' => $me, 'ranked' => count($rows)];
 }
