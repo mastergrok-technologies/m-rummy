@@ -634,3 +634,25 @@ test('side menu lists only real features, escapes identity and wires sign out', 
   assert.doesNotMatch(html, /₹|Refer|Premium|Leaderboard|Wallet|KYC|Responsible/i);
   assert.match(menuMarkup({ name: 'Ann', username: 'ann', avatar: 99 }, esc), /<span>A<\/span>/);
 });
+
+test('passbook groups entries under date headers with green credits, grey zeros and no minus amounts', () => {
+  const at = (day, hour) => new Date(2026, 10, day, hour).getTime();
+  const history = [
+    { type: 'win', round: 4, room: 'R1', time: at(14, 20), amount: 100, balance: 10300, opponents: 1 },
+    { type: 'loss', round: 3, room: 'R1', time: at(14, 9), amount: 0, balance: 10200, opponents: 1 },
+    { type: 'signup', time: at(12, 8), amount: 10000, balance: 10000 },
+  ];
+  const html = profileMarkup({ name: 'Me', username: 'me', points: 10300, wins: 1, roundsPlayed: 2, history, historyTotal: 3 }, 0, esc, n => Number(n).toLocaleString('en-US'), 'all', 'history');
+  const headers = [...html.matchAll(/<h4 class="passbook-date">([^<]+)<\/h4>/g)].map(m => m[1]);
+  assert.deepEqual(headers, [passbookDay(at(14, 20)).label, passbookDay(at(12, 8)).label]);
+  assert.equal((html.match(/class="passbook-day"/g) || []).length, 2);
+  assert.equal((html.match(/<details class="profile-event/g) || []).length, 3);
+  assert.match(html, /profile-event-win[^]*class="event-amount credit">\+100</);
+  assert.match(html, /profile-event-loss[^]*class="event-amount none">0</);
+  assert.match(html, /profile-event-signup[^]*class="event-amount credit">\+10,000</);
+  assert.doesNotMatch(html, /class="event-amount[^"]*">[−-]|₹|Debited|Wallet/);
+  assert.doesNotMatch(html.replace(/<svg[^]*?<\/svg>/g, ''), /[−-]\d/);
+  // Each round row expands to its detail facts in the bordered box.
+  assert.match(html, /<div class="profile-event-detail"><dl class="profile-event-facts"><dt>Table<\/dt><dd>R1/);
+  assert.equal(passbookDay('not a date').label, 'Date not recorded');
+});

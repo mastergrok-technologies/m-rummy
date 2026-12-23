@@ -2638,3 +2638,43 @@ dialog.fg-page, #profile-dialog.fg-page {
 @media (max-width: 640px) {
   #account-pages-dialog[data-view=username] { width: 100vw; max-width: 100vw; height: fit-content; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
 }
+
+/* Passbook (points history): Figma tabs, grey date headers and white expandable rows. */
+#profile-dialog[data-view=history] #profile-content { gap: 0; }
+#profile-dialog .profile-history-filters {
+  position: sticky; top: 60px; z-index: 2; display: flex; gap: 0; margin: 0; padding: 0 8px; overflow-x: auto; scrollbar-width: none;
+  background: #fff; box-shadow: 0 1px 0 var(--hm-line);
+}
+#profile-dialog .profile-history-filters::-webkit-scrollbar { display: none; }
+#profile-dialog .profile-history-filters button {
+  flex: 1 0 auto; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; background: none;
+  font-size: 15px; font-weight: 500; color: var(--hm-muted); white-space: nowrap; box-shadow: inset 0 -2px 0 transparent;
+}
+#profile-dialog .profile-history-filters button[aria-current=page] { color: var(--hm-navy); font-weight: 700; background: none; box-shadow: inset 0 -2px 0 var(--hm-navy); }
+#profile-dialog .points-history { display: block; border: 0; border-radius: 0; overflow: visible; }
+.passbook-date { margin: 0; padding: 10px 16px; font-size: 14px; font-weight: 500; color: var(--hm-muted); background: var(--hm-page); }
+.passbook-day { background: #fff; }
+#profile-dialog .profile-event + .profile-event { border-top: 1px solid var(--hm-line); }
+#profile-dialog .profile-event summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 12px 10px 16px; cursor: pointer; }
+.passbook-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--hm-navy); background: var(--hm-page); }
+.profile-event-win .passbook-icon { color: var(--hm-green-button); background: var(--hm-green-soft); }
+.profile-event-signup .passbook-icon { color: #8a5a00; background: #fff4dc; }
+#profile-dialog .passbook-text { flex: 1; min-width: 0; display: grid; }
+#profile-dialog .passbook-text strong { font-size: 15px; font-weight: 600; color: var(--hm-navy); }
+#profile-dialog .passbook-text small { font-size: 12px; color: var(--hm-muted); }
+#profile-dialog .event-amount { display: block; flex: none; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#profile-dialog .event-amount.credit { color: var(--hm-green-button); }
+#profile-dialog .event-amount.none { color: var(--hm-muted); }
+#profile-dialog .profile-event summary > .fg-icon:last-child { flex: none; color: var(--hm-muted); transform: rotate(90deg); transition: transform .2s; }
+#profile-dialog .profile-event[open] summary > .fg-icon:last-child { transform: rotate(-90deg); }
+#profile-dialog .profile-event-detail { margin: 0 16px 14px; padding: 12px 14px; border: 1px solid var(--hm-line); border-radius: 8px; font-size: 14px; }
+#profile-dialog .profile-event-facts { grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 16px; }
+#profile-dialog .profile-event-facts dt { font-size: 13px; color: var(--hm-muted); }
+#profile-dialog .profile-event-facts dd { font-weight: 600; color: var(--hm-navy); overflow-wrap: anywhere; }
+#profile-dialog .profile-event-detail p { font-size: 13px; }
+.passbook-time { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--hm-muted); }
+#profile-dialog .profile-history-empty { padding: 32px 20px; background: #fff; }
+#profile-dialog .history-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px; background: #fff; border-top: 1px solid var(--hm-line); color: var(--hm-muted); }
+#profile-dialog .history-pages .text-button { min-height: 44px; padding: 6px 14px; border-radius: 99px; border: 1px solid #d9d8e5; text-decoration: none; color: var(--hm-navy); }
+#profile-dialog .history-pages .text-button:disabled { color: #a9a7bf; border-color: var(--hm-line); opacity: 1; }
+#profile-dialog[data-view=history] .profile-explainer { padding: 12px 16px; }

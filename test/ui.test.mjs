@@ -1284,6 +1284,8 @@ for (const viewport of [{width:390,height:844}, {width:768,height:1024}, {width:
     await page.locator('[data-profile-view="history"]').first().click();
     await page.locator('[data-history-filter="win"]').waitFor();
     assert.equal(await page.locator('#profile-page-title').innerText(), 'Points history');
+    assert.ok(await page.locator('.passbook-date').count() >= 1, 'entries sit under date headers');
+    assert.match(await page.locator('.event-amount').first().innerText(), /^\+100/);
     await page.locator('[data-history-filter="win"]').click();
     await page.waitForFunction(() => document.querySelector('[data-history-filter="win"]').getAttribute('aria-current') === 'page');
     await page.locator('[data-profile-page="older"]').click();
