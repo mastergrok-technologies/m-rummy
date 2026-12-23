@@ -463,6 +463,7 @@ button.card:focus-visible { outline: 3px solid var(--ui-accent); outline-offset:
 .results-title h2 { font-family: var(--ui-display); font-weight: 400; font-size: clamp(32px, 4vw, 44px); }
 .results-title h2 span { color: var(--ui-accent); }
 .win-points { margin-top: 4px; color: #7fdcb0; font-weight: 600; font-size: 14px; }
+.win-points.no-points { color: var(--night-muted); }
 .personal-round { display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--night-raised); }
 .personal-round > div { display: flex; flex-wrap: wrap; gap: 12px 36px; }
 .personal-round p { display: grid; }

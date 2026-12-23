@@ -13,6 +13,10 @@ private, free-play engine. This is not a claim of exact Figma visual fidelity.
   public per-table metadata plus an authorized private snapshot for the selected
   table only. Unknown/unjoined selected tables return `active: null`; other players'
   membership, hands, passwords and session data are never included in summaries.
+- The same response carries `account`: the signed-in caller's own `id`, `name`,
+  `username`, `avatar`, `points`, `wins` and `roundsPlayed` (no history, `null` without
+  an account), read after every joined table has settled. Room views carry the same
+  summary. Clients use it to keep the balance current on every page.
 - Each table keeps its existing independent version, hand, round, deadline, chat and
   reward settlement. Polling never replays a command or changes the selected table.
 - A table's deadline continues while inactive. As before, server timeouts advance

@@ -1601,6 +1601,7 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     await page.getByRole('region',{name:'Your round summary',exact:true}).waitFor();
     assert.match(await page.locator('.personal-round').innerText(),/You won this round/);
     assert.match(await page.locator('.personal-round').innerText(),/Profile points earned\s*\+100/);
+    assert.match(await page.locator('.win-points').innerText(),/\+100 play points credited to Me’s profile/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await waitingScreenshot(page,`round-results-${viewport.width}`);
     await page.locator('[data-review-round]').click();
@@ -1615,6 +1616,18 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     assert.deepEqual(requests.map(r=>r.action),['start']);assert.deepEqual(errors,[]);
   });
 }
+
+test('Round Results show the credited award and explain a practice round that paid nothing',async t=>{
+  const scores=[{id:'me',name:'Me',penalty:0,total:0,hand:[]},{id:'bot-1',name:'Bot 1',penalty:40,total:40,hand:[]}];
+  const {page,errors}=await fixture(t,{width:390,height:844},false,{status:'finished',players:[{id:'me',name:'Me',total:0,turns:0,count:13},{id:'bot-1',name:'Bot 1',bot:true,total:40,count:13}],
+    result:{winner:'me',winnerName:'Me',reason:'last-player',groups:[],scores,pointsAward:{eligible:false,winner:'me',amount:0}}});
+  await page.locator('.win-points').waitFor();
+  assert.match(await page.locator('.win-points').innerText(),/Practice round: no play points/);
+  assert.match(await page.locator('.personal-round').innerText(),/Your play points\s*No change/);
+  assert.equal(await page.locator('.personal-round').innerText().then(text=>/Profile points earned/.test(text)),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
 
 for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1920,height:1080}]){
   test(`Learn Rummy topics and practice preserve the live hand at ${viewport.width}px`,async t=>{

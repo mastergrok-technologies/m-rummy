@@ -297,6 +297,23 @@ test('round results show own settled outcome and guard next-round actions',async
   state.host='other';assert.doesNotMatch(roundResultsMarkup(state,gameplayHelpers),/data-action="start"/);
 });
 
+test('round results explain credited, practice and bot-won play points plainly',async()=>{
+  const {roundResultsMarkup,pointsLine}=await import('../public/ui/round-results.js');
+  const state=gameplayState();state.status='finished';
+  const finish=(winner,award)=>{state.result={winner,winnerName:winner==='me'?'Me':'<Bot>',reason:'last-player',groups:[],scores:[{id:'me',name:'Me',penalty:0,total:30}],pointsAward:award};return roundResultsMarkup(state,gameplayHelpers);};
+  let html=finish('me',{winner:'me',eligible:true,amount:100});
+  assert.match(html,/data-points-award="credited"/);assert.match(html,/\+100 play points credited to Me’s profile/);assert.doesNotMatch(html,/data-points-unchanged/);
+  html=finish('me',{winner:'me',eligible:false,amount:0});
+  assert.match(html,/data-points-award="practice"/);assert.match(html,/Practice round: no play points/);assert.match(html,/Your play points<\/span><strong>No change/);
+  assert.doesNotMatch(html,/Profile points earned/);
+  state.players=[...state.players,{id:'bot-1',name:'<Bot>',bot:true}];
+  html=finish('bot-1',{winner:'bot-1',eligible:true,amount:0});
+  assert.match(html,/data-points-award="none"/);assert.match(html,/a practice bot won/);assert.doesNotMatch(html,/<Bot>/);
+  html=finish('other',{winner:'other',eligible:true,amount:100});
+  assert.match(html,/credited to &lt;Bot>’s profile/);assert.match(html,/Your play points<\/span><strong>No change/);
+  state.result.pointsAward=undefined;assert.equal(pointsLine(state,esc,String),'');
+});
+
 test('balance figures carry patch hooks on home, profile and table header',async()=>{
   const {homeMarkup}=await import('../public/ui/home.js');
   assert.match(homeMarkup({name:'Me',points:10100},[],3,'points',esc,String),/<span data-account-figure="points">10100<\/span><small>play points/);
