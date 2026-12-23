@@ -95,6 +95,7 @@ The welcome bonus is recorded once per account. A completed round credits its re
 - A/K/Q/J: 10 points; numeric cards: face value; jokers: 0. Round loss is capped at 80. Lower cumulative penalty points are better.
 - Without a pure sequence, all non-jokers count. With only one sequence, only pure sequences are exempt. With two sequences and a pure one, all valid groups may be exempt. The server minimizes the loss across possible groupings.
 - Dropping before completing your first turn costs 20; later drops cost 40. An out-of-turn drop is allowed unless you currently hold a drawn card. The last remaining player wins.
+- Game modes (see docs/GAME_MODES.md): **Points** (each round settles on its own), **Pool 101/201** (totals carry over; reaching the target eliminates you; last player standing wins; Pool 201 drops cost 25/50), **Deals 2/3/6** (lowest total after the last deal wins; ties play extra deals among the tied only). Pool and Deals pay play points once, to the game winner.
 - 60-second turns. Missed turns draw from the closed deck if needed and discard an eligible card. Practice bots use their own hand and the public wild rank only; they do not see the stock order or opponents' hands.
 
 ## Operations

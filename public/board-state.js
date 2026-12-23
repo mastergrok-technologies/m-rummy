@@ -80,3 +80,26 @@ export function roundOutcome(state) {
   const award=state.result.pointsAward;
   return {won:state.result.winner===state.me,dropped:!!own?.dropped,penalty:own?.penalty??null,total:own?.total??null,reward:award?.eligible&&award.winner===state.me?award.amount:0};
 }
+/** Drop penalty for the current mode: [first, middle] from the server (Pool 201 is 25/50), else 20/40. */
+export function dropCost(state, turns) {
+  const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];
+  return (turns || 0) === 0 ? first : middle;
+}
+/** Groups for the local hand from the server's arrange result, plus a short toast. Only ids from `hand` are kept. */
+export function arrangedGroups(result, hand) {
+  const byId = new Map(hand.map(card => [card.id, card]));
+  const titles = { pure: 'Pure sequence', sequence: 'Sequence', set: 'Set' };
+  const groups = (Array.isArray(result?.groups) ? result.groups : []).map(group => {
+    const cards = (group.ids || []).map(id => byId.get(id)).filter(Boolean);
+    const highAce = cards.some(card => card.rank === 13);
+    const rank = card => card.rank === 1 && highAce ? 14 : card.rank || 99;
+    return { ids: cards.sort((a, b) => rank(a) - rank(b)).map(card => card.id), title: titles[group.type] || 'Group', type: group.type };
+  }).filter(group => group.ids.length);
+  const count = type => groups.filter(group => group.type === type).length;
+  const pure = count('pure'), sequences = pure + count('sequence'), sets = count('set');
+  const placed = new Set(groups.flatMap(group => group.ids)), loose = hand.filter(card => !placed.has(card.id)).length;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  let message = `Arranged: ${plural(sequences, 'sequence')}${pure && pure !== sequences ? ` (${pure} pure)` : ''}, ${plural(sets, 'set')}, ${loose} to place`;
+  if (result?.valid && hand.length === 13) message += '. Your 13 cards form a valid declaration.';
+  return { groups: groups.map(({ ids, title }) => ({ ids, title })), message, counts: { pure, sequences, sets, loose } };
+}

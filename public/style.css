@@ -2802,3 +2802,85 @@ dialog.fg-page, #profile-dialog.fg-page {
 #account-pages-dialog .feedback-receipt dd { margin: 0; min-width: 0; font-weight: 600; color: var(--hm-navy); overflow-wrap: anywhere; text-align: right; }
 #account-pages-dialog .feedback-receipt blockquote { width: 100%; margin: 4px 0 0; border: 0; padding: 10px 12px; border-radius: 8px; background: var(--hm-field); font-size: 14px; color: var(--hm-navy); text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
 #account-pages-dialog .account-page-actions { display: grid; gap: 12px; margin: 0; padding: 16px 20px 20px; background: #fff; }
+
+/* Game modes (docs/GAME_MODES.md): mode pills, table banner badge, game progress and game-over summary. */
+.game-mode-field[hidden] { display: none; }
+.game-mode-picker .fg-label { margin-top: 12px; }
+.game-mode-pills { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.game-deal-pills { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.game-mode-pills button, .game-deal-pills button { padding-inline: 4px; font-size: 14px; line-height: 1.15; }
+.game-mode-help { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+.mode-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.mode-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 10px; border-radius: 99px; background: var(--night-raised); color: var(--night-muted); font-family: var(--ui-font); font-size: 13px; line-height: 1.2; white-space: nowrap; }
+.mode-badge strong { color: var(--ui-accent); font-weight: 700; }
+.mode-badge[data-mode=points] strong { color: var(--night-text); }
+.mode-out { padding: 3px 10px; border-radius: 99px; background: #f03a2e2e; color: #ffd2cd; font-size: 12px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  #app.room-page .room-heading .mode-badges { flex: 0 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; }
+  #app.room-page .room-heading .mode-badge { padding: 2px 8px; font-size: 12px; }
+  #app.room-page .room-heading .mode-badge span, #app.room-page .room-heading .mode-out { display: none; }
+}
+.home-table-mode { padding: 1px 8px; border-radius: 99px; background: var(--hm-green-soft); color: var(--hm-green-button); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.waiting-mode { padding: 4px 0 2px; }
+.waiting-mode .fg-label { color: #cfe6e3; margin: 6px 0 8px; }
+.waiting-mode .game-mode-help, .waiting-mode p { color: var(--night-muted); }
+.waiting-mode-label { margin: 0; font-size: 18px; color: var(--night-text); }
+.waiting-mode .fg-segment button:disabled { opacity: .6; }
+#app .results .game-progress, #app .results .game-over { display: grid; gap: 6px; padding: 14px 16px; border-radius: 12px; background: #fff; border: 1px solid var(--hm-line); color: var(--hm-navy); }
+#app .results .game-progress p { margin: 0; font-size: 14px; color: var(--hm-navy); }
+#app .results .game-tiebreak { border-color: #f2a31b; background: #fff8e8; }
+#app .results .game-over { border: 2px solid var(--hm-green); }
+#app .results .game-over h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--ui-font); font-size: 20px; font-weight: 800; color: var(--hm-navy); }
+.game-over-how, .game-over-eliminations { margin: 0; font-size: 13px; color: var(--hm-muted); }
+.game-over-standings { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.game-over-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--hm-page); }
+.game-over-row.winner { background: var(--hm-green-soft); }
+.game-over-row.eliminated { opacity: .85; }
+.game-over-row[aria-current=true] { box-shadow: inset 0 0 0 2px var(--hm-navy); }
+.game-over-rank { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; font-weight: 800; color: var(--hm-navy); }
+.game-over-row.winner .game-over-rank { background: #f2a31b; color: #2a1a00; }
+.game-over-name { display: grid; min-width: 0; }
+.game-over-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-over-name small { font-weight: 600; color: var(--hm-green-button); }
+.game-over-name span { font-size: 12px; color: var(--hm-muted); }
+.game-over-total { font-weight: 800; white-space: nowrap; }
+.game-over-total small { font-weight: 500; color: var(--hm-muted); }
+.game-player-out { background: #fff4e0 !important; color: #8a5200 !important; }
+.hand-tools .arrange-button { display: inline-flex; align-items: center; gap: 5px; }
+.hand-tools .arrange-button:not(:disabled) svg { color: var(--ui-accent); }
+.standing-out { color: #ffb4ab; }
+
+/* Leaderboard page (side menu): Figma account-page style, white cards on the grey page. */
+#leaderboard-dialog .page-head .icon-button { display: none; }
+#leaderboard-content { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.leaderboard-tabs { position: sticky; top: 60px; z-index: 2; display: flex; padding: 0 8px; background: #fff; box-shadow: 0 1px 0 var(--hm-line); }
+.leaderboard-tabs button { flex: 1 0 auto; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 500; color: var(--hm-muted); box-shadow: inset 0 -2px 0 transparent; }
+.leaderboard-tabs button[aria-current=page] { color: var(--hm-navy); font-weight: 700; box-shadow: inset 0 -2px 0 var(--hm-navy); }
+.leaderboard-lead { margin: 0; padding: 12px 16px 4px; font-size: 13px; color: var(--hm-muted); }
+#leaderboard-body { display: grid; gap: 12px; padding: 8px 12px; }
+.leaderboard-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 1px 0 var(--hm-line); }
+.leaderboard-row { display: grid; grid-template-columns: 32px 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; color: var(--hm-navy); }
+.leaderboard-row + .leaderboard-row { border-top: 1px solid var(--hm-line); }
+.leaderboard-row.leaderboard-you { background: var(--hm-green-soft); box-shadow: inset 4px 0 0 var(--hm-green-button); }
+.leaderboard-rank { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-weight: 800; font-size: 15px; color: var(--hm-navy); background: var(--hm-page); }
+.leaderboard-rank.medal-gold { background: linear-gradient(145deg, #ffd65a, #e0a000); color: #3d2a00; }
+.leaderboard-rank.medal-silver { background: linear-gradient(145deg, #eef0f5, #a9aebb); color: #2c3040; }
+.leaderboard-rank.medal-bronze { background: linear-gradient(145deg, #f2b27c, #b8692c); color: #3a1a00; }
+.leaderboard-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--hm-pill); font-weight: 700; color: var(--hm-navy); }
+.leaderboard-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.leaderboard-name { display: grid; min-width: 0; }
+.leaderboard-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.leaderboard-name small { justify-self: start; padding: 0 6px; border-radius: 99px; background: var(--hm-green-button); color: #fff; font-size: 11px; font-weight: 700; }
+.leaderboard-name > span { font-size: 12px; color: var(--hm-muted); }
+.leaderboard-earned { display: grid; justify-items: end; color: var(--hm-green-button); }
+.leaderboard-earned strong { font-size: 16px; font-weight: 800; }
+.leaderboard-earned small { font-size: 11px; color: var(--hm-muted); }
+.leaderboard-own { display: grid; gap: 6px; }
+.leaderboard-own .eyebrow { padding: 0 4px; color: var(--hm-muted); }
+.leaderboard-state { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; border-radius: 12px; background: #fff; text-align: center; color: var(--hm-navy); }
+.leaderboard-state p { margin: 0; font-size: 14px; color: var(--hm-muted); }
+.leaderboard-loading { gap: 8px; justify-items: stretch; padding: 12px; }
+.leaderboard-skeleton { display: block; height: 52px; border-radius: 10px; background: linear-gradient(90deg, var(--hm-pill), #f6f6fa, var(--hm-pill)); background-size: 200% 100%; animation: leaderboard-shimmer 1.2s linear infinite; }
+@keyframes leaderboard-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .leaderboard-skeleton { animation: none; } }
+.leaderboard-foot { margin: 4px 0 0; text-align: center; font-size: 12px; color: var(--hm-muted); }

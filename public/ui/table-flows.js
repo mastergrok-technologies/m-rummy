@@ -1,4 +1,4 @@
-import { handIdentity } from '../board-state.js';
+import { handIdentity, dropCost } from '../board-state.js';
 /** Presentation and confirmation snapshots only; the server validates actions. */
 export function setupSummary(hasPassword) {
   return hasPassword ? 'Password-protected table. Share the invite and room password separately.' : 'Invite-only table link. Anyone with the link can ask to join; add a password for extra privacy.';
@@ -14,7 +14,7 @@ export function confirmationProblem(intent, state) {
   if(!intent||!state||intent.code!==state.code||intent.round!==state.round)return 'This table or round changed. Close this dialog and review the table again.';
   const me=state.players.find(player=>player.id===state.me);
   if(!me)return 'Your seat is no longer available. Close this dialog to check your tables.';
-  if(intent.kind==='leave')return state.status==='playing'?'A round has started. You can leave after it ends.':'';
+  if(intent.kind==='leave')return state.status==='playing'&&!me.spectator?'A round has started. You can leave after it ends.':'';
   if(state.status!=='playing'||me.dropped)return 'Your round status changed. Close this dialog and review the table again.';
   if(intent.kind==='drop')return (me.turns||0)!==intent.turns||(state.turn===state.me&&state.phase==='discard')?'Your drop conditions changed. Close this dialog and review your hand again.':'';
   if(intent.kind==='declare')return state.turn!==state.me||state.phase!=='discard'||state.deadline!==intent.deadline||handIdentity(state.hand)!==intent.hand||!state.hand.some(card=>card.id===intent.cardId)||intent.cardId===state.drawnOpen?'Your turn or cards changed. Close this dialog and choose your final discard again.':'';
@@ -22,5 +22,5 @@ export function confirmationProblem(intent, state) {
 }
 export function confirmationDetails(state, kind, cardId, esc) {
   const me=state.players.find(player=>player.id===state.me);
-  return `<dl class="confirmation-details"><div><dt>Table</dt><dd>${esc(state.code)}</dd></div><div><dt>Round</dt><dd>${state.round||'Not started'}</dd></div><div><dt>${kind==='drop'?'Drop penalty':kind==='leave'?'Seat':'Final discard'}</dt><dd>${kind==='drop'?`${(me?.turns||0)===0?20:40} penalty points`:kind==='leave'?'Released after confirmation':esc(cardId? 'One selected card; 13 cards will be checked':'Choose a card first')}</dd></div></dl><p class="confirm-consequence">${kind==='drop'?'You stay seated and watch until the next deal. Other players continue.':kind==='leave'?'Your other joined tables remain available. The server assigns a new host if needed.':'The server checks your hand. An invalid declaration leaves the hand open without a declaration penalty.'}</p>`;
+  return `<dl class="confirmation-details"><div><dt>Table</dt><dd>${esc(state.code)}</dd></div><div><dt>Round</dt><dd>${state.round||'Not started'}</dd></div><div><dt>${kind==='drop'?'Drop penalty':kind==='leave'?'Seat':'Final discard'}</dt><dd>${kind==='drop'?`${dropCost(state,me?.turns)} penalty points`:kind==='leave'?'Released after confirmation':esc(cardId? 'One selected card; 13 cards will be checked':'Choose a card first')}</dd></div></dl><p class="confirm-consequence">${kind==='drop'?'You stay seated and watch until the next deal. Other players continue.':kind==='leave'?'Your other joined tables remain available. The server assigns a new host if needed.':'The server checks your hand. An invalid declaration leaves the hand open without a declaration penalty.'}</p>`;
 }

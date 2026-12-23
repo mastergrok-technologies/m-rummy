@@ -1,8 +1,25 @@
 import { roundOutcome } from '../board-state.js';
+import { gameSummaryMarkup, modeLabel } from './game-modes.js';
 /** Plain-language play-points outcome, so a round that paid nothing never looks like a bug. */
 export function pointsLine(state, esc, number) {
   const award=state.result?.pointsAward;
   if (!award) return '';
+  if (award.deferred) {
+    const text = award.eligible ? 'Points are paid when the game ends.' : 'Practice game: no play points. Points are earned only when at least two registered players start the game.';
+    return `<p class="win-points no-points" data-points-award="${award.eligible ? 'deferred' : 'practice'}">${text}</p>`;
+  }
+  if (award.game) {
+    const winner = state.game?.winnerName || state.result?.winnerName;
+    const text = award.amount
+      ? `+${number(award.amount)} play points credited to ${esc(winner)}’s profile for winning the game`
+      : !award.eligible
+        ? 'Practice game: no play points. Points are earned only when at least two registered players start the game.'
+        : !award.winner ? 'No play points: this game ended without a winner. Balances are unchanged.'
+        : String(award.winner).startsWith('bot-') || state.players.find(p=>p.id===award.winner)?.bot
+          ? 'No play points: a practice bot won this game. Balances are unchanged.'
+          : 'No play points for this game. Balances are unchanged.';
+    return `<p class="win-points${award.amount ? '' : ' no-points'}" data-points-award="${award.amount ? 'credited' : award.eligible ? 'none' : 'practice'}">${text}</p>`;
+  }
   const text = award.amount
     ? `+${number(award.amount)} play points credited to ${esc(state.result.winnerName)}’s profile`
     : !award.eligible
@@ -49,14 +66,18 @@ export function roundResultsMarkup(state, helpers) {
   const outcome = roundOutcome(state);
   if (!outcome) return '';
   const {esc,number}=helpers, result=state.result, host=state.host===state.me;
+  const gameMode = state.mode === 'pool' || state.mode === 'deals', game = gameMode ? state.game : null, over = !!game?.over;
+  const roundLabel = game ? `${esc(modeLabel(state.mode, state.target))} · Deal ${number(game.deal)}` : `Round ${number(state.round)}`;
+  const outNow = new Set((game?.eliminations || []).filter(out => out.deal === game.deal).map(out => out.id));
   const players = resultStandings(result).map(({ score: p, rank }) => {
     const groups = resultHandGroups(result, p);
     const cards = groups.length ? `<div class="game-player-cards">${groups.map(g => `<span class="game-group" role="img" aria-label="${esc(`${groupName(g.type)}: ${g.cards.map(cardLabel).join(', ')}`)}">${g.cards.map(miniCard).join('')}</span>`).join('')}</div>` : '';
-    return `<li class="game-player${p.id === result.winner ? ' winner' : ''}${p.dropped ? ' dropped' : ''}" ${p.id === state.me ? 'aria-current="true"' : ''} data-result-player="${esc(p.id)}"><div class="game-player-head"><span class="game-player-name"><span class="game-player-rank">${rank}.</span> <strong>${esc(p.name)}</strong>${p.id === state.me ? ' <small>You</small>' : ''}${p.id === result.winner ? ` ${trophy}` : ''}</span><span class="game-player-score"><span aria-hidden="true">${number(p.penalty)} - ${number(p.total)}</span><span class="visually-hidden">Round penalty ${number(p.penalty)}, penalty total ${number(p.total)}</span></span></div>${cards}${p.dropped ? '<p class="game-player-dropped">Dropped</p>' : ''}</li>`;
+    return `<li class="game-player${p.id === result.winner ? ' winner' : ''}${p.dropped ? ' dropped' : ''}" ${p.id === state.me ? 'aria-current="true"' : ''} data-result-player="${esc(p.id)}"><div class="game-player-head"><span class="game-player-name"><span class="game-player-rank">${rank}.</span> <strong>${esc(p.name)}</strong>${p.id === state.me ? ' <small>You</small>' : ''}${p.id === result.winner ? ` ${trophy}` : ''}</span><span class="game-player-score"><span aria-hidden="true">${number(p.penalty)} - ${number(p.total)}</span><span class="visually-hidden">Round penalty ${number(p.penalty)}, penalty total ${number(p.total)}</span></span></div>${cards}${p.dropped ? '<p class="game-player-dropped">Dropped</p>' : ''}${outNow.has(p.id) ? `<p class="game-player-dropped game-player-out">Out of the game at ${number(p.total)}</p>` : ''}</li>`;
   }).join('');
   const joker = state.indicator ? `<span class="game-joker"><span class="game-joker-label">Joker</span>${miniCard(state.indicator)}<span class="visually-hidden">${esc(cardLabel(state.indicator))}${state.indicator.suit === 'J' ? ', aces are wild' : ''}</span></span>` : '';
-  return `<section class="results" aria-labelledby="round-results-title"><div class="results-title"><span class="eyebrow">Round ${number(state.round)} · ${result.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</span><h2 id="round-results-title" tabindex="-1">${esc(result.winnerName)} wins <span aria-hidden="true">✦</span></h2>${pointsLine(state,esc,number)}</div>
-    <section class="personal-round" aria-label="Your round summary"><span class="eyebrow">${outcome.won ? 'You won this round' : outcome.dropped ? 'You dropped this round' : 'Your round result'}</span><div><p><span>Your round penalty</span><strong>${outcome.penalty === null ? '—' : number(outcome.penalty)}</strong></p><p><span>Your table total</span><strong>${outcome.total === null ? '—' : number(outcome.total)}</strong></p>${outcome.reward ? `<p><span>Profile points earned</span><strong>+${number(outcome.reward)}</strong></p>` : result.pointsAward ? '<p data-points-unchanged><span>Your play points</span><strong>No change</strong></p>' : ''}</div><small>Lower penalty totals are better. Profile play points are counted separately.</small></section>
+  return `<section class="results" aria-labelledby="round-results-title"><div class="results-title"><span class="eyebrow">${roundLabel} · ${result.reason === 'last-player' ? 'Last player standing' : 'Valid declaration'}</span><h2 id="round-results-title" tabindex="-1">${esc(result.winnerName)} wins <span aria-hidden="true">✦</span></h2>${pointsLine(state,esc,number)}</div>
+    <section class="personal-round" aria-label="Your round summary"><span class="eyebrow">${outcome.won ? 'You won this round' : outcome.dropped ? 'You dropped this round' : 'Your round result'}</span><div><p><span>Your round penalty</span><strong>${outcome.penalty === null ? '—' : number(outcome.penalty)}</strong></p><p><span>Your table total</span><strong>${outcome.total === null ? '—' : number(outcome.total)}</strong></p>${outcome.reward ? `<p><span>Profile points earned</span><strong>+${number(outcome.reward)}</strong></p>` : result.pointsAward?.deferred && result.pointsAward.eligible ? '<p data-points-deferred><span>Your play points</span><strong>Paid at game end</strong></p>' : result.pointsAward ? '<p data-points-unchanged><span>Your play points</span><strong>No change</strong></p>' : ''}</div><small>Lower penalty totals are better. Profile play points are counted separately.</small></section>
+    ${gameSummaryMarkup(state, helpers)}
     <section class="game-details" aria-labelledby="game-details-title"><h3 id="game-details-title">Game details</h3><div class="game-details-head" aria-hidden="true"><span>Player</span><span>Round - Total</span></div><ol class="game-details-list" aria-label="Round results and player penalties">${players}</ol>${joker ? `<div class="game-details-bar">${joker}<span class="game-details-round">Round ${number(state.round)}</span></div>` : ''}</section>
-    <div class="round-next-step"><h3>${host?'Play another round?':'Next round'}</h3><p>${host ? state.players.length>=2?'Deal again when your table is ready.':'Invite a friend or add a practice bot before dealing.' : `Waiting for ${esc(state.players.find(p=>p.id===state.host)?.name || 'the host')} to deal again.`}</p><div class="button-row">${host?`<button class="button primary" data-action="start" ${state.players.length<2?'disabled':''}>Deal another round →</button>`:''}${host&&state.players.length<6?'<button class="button secondary" data-action="addBot">+ Practice bot</button>':''}<button type="button" class="button secondary" data-review-round>Review round</button><button type="button" class="button secondary" data-results-home>Joined tables</button></div></div></section>`;
+    <div class="round-next-step"><h3>${over ? 'Game over' : game ? 'Next deal' : host?'Play another round?':'Next round'}</h3><p>${over ? host ? 'Start a new game when your table is ready. Totals go back to zero; the mode stays.' : `Waiting for ${esc(state.players.find(p=>p.id===state.host)?.name || 'the host')} to start a new game.` : host ? state.players.length>=2?'Deal again when your table is ready.':'Invite a friend or add a practice bot before dealing.' : `Waiting for ${esc(state.players.find(p=>p.id===state.host)?.name || 'the host')} to deal again.`}</p><div class="button-row">${host && over ? '<button class="button primary" data-action="newGame">Start a new game →</button>' : host?`<button class="button primary" data-action="start" ${state.players.length<2?'disabled':''}>${game ? 'Deal next round' : 'Deal another round'} →</button>`:''}${host&&state.players.length<6&&(!game||over)?'<button class="button secondary" data-action="addBot">+ Practice bot</button>':''}<button type="button" class="button secondary" data-review-round>Review round</button><button type="button" class="button secondary" data-results-home>Joined tables</button></div></div></section>`;
 }

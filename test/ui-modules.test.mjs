@@ -483,12 +483,14 @@ test('main and offline entry points load the shared design after screen geometry
   assert.match(html,/class="skip-link" href="#app"/);assert.match(html,/<main id="app" tabindex="-1"/);
 });
 
-test('hand toolbar shows only Sort, and Group only with two or more selected', () => {
+test('hand toolbar shows Sort and Arrange, and Group only with two or more selected', () => {
   for (const picked of [[], ['c0']]) {
     const html = gameplayMarkup(gameplayState(), [], new Set(picked), '', '', gameplayHelpers);
     assert.match(html, /data-action="sort"/);
-    for (const action of ['group', 'arrange', 'undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
+    assert.match(html, /<button type="button" class="text-button arrange-button" data-action="arrange" >[^]*Arrange<\/button>/);
+    for (const action of ['group', 'undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
   }
+  assert.match(gameplayMarkup({ ...gameplayState(), status: 'lobby' }, [], new Set(), '', '', gameplayHelpers), /data-action="arrange" disabled/);
   const two = gameplayMarkup(gameplayState(), [], new Set(['c0', 'c1']), '', '', gameplayHelpers);
   assert.match(two, /data-action="group"/);
 });
@@ -633,9 +635,10 @@ test('side menu lists only real features, escapes identity and wires sign out', 
   const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
   assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
   assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
-  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.match(html, /data-menu="leaderboard"><svg[^]*?<span>Leaderboard<\/span>/);
   assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
-  assert.doesNotMatch(html, /₹|Refer|Premium|Leaderboard|Wallet|KYC|Responsible/i);
+  assert.doesNotMatch(html, /₹|Refer|Premium|Wallet|KYC|Responsible/i);
   assert.match(menuMarkup({ name: 'Ann', username: 'ann', avatar: 99 }, esc), /<span>A<\/span>/);
 });
 
@@ -701,4 +704,126 @@ test('Learn Rummy offers three tutorial cards and the rules, with no video or mo
   assert.deepEqual([...html.matchAll(/data-learn-step="(\d+)"/g)].map(m => Number(m[1])), [learnSteps.scoring, learnSteps.tutorial, learnSteps.sequences]);
   assert.match(tutorialSteps[learnSteps.scoring].title, /penalty/i); assert.match(tutorialSteps[learnSteps.sequences].title, /sequence/i);
   assert.match(html, /data-learn-rules/); assert.doesNotMatch(html, /video|₹|watch/i);
+});
+
+// Game modes, arrange and leaderboard (docs/GAME_MODES.md).
+import { modePickerMarkup, modeFromKey, normalizeMode, modeLabel, modeBadgeMarkup, gameSummaryMarkup } from '../public/ui/game-modes.js';
+import { leaderboardMarkup } from '../public/ui/leaderboard.js';
+import { arrangedGroups, dropCost } from '../public/board-state.js';
+const numberIN = value => Number(value || 0).toLocaleString('en-IN');
+
+test('mode picker: four Figma pills, deals sub-choice and safe normalisation', () => {
+  const points = modePickerMarkup({ mode: 'points', target: 0 });
+  assert.deepEqual([...points.matchAll(/data-game-mode="([a-z0-9-]+)" aria-pressed="(true|false)"/g)].map(m => `${m[1]}:${m[2]}`), ['points:true', 'pool-101:false', 'pool-201:false', 'deals:false']);
+  assert.match(points, /class="fg-segment game-mode-pills" role="group" aria-labelledby="game-mode-label"/);
+  assert.doesNotMatch(points, /data-game-deals/);
+  const deals = modePickerMarkup({ mode: 'deals', target: 6 });
+  assert.deepEqual([...deals.matchAll(/data-game-deals="(\d)" aria-pressed="(true|false)"/g)].map(m => `${m[1]}:${m[2]}`), ['2:false', '3:false', '6:true']);
+  assert.match(deals, /Play 6 deals/);
+  const room = modePickerMarkup({ mode: 'pool', target: 201 }, 'room');
+  assert.match(room, /data-room-mode="pool-201" aria-pressed="true"/); assert.doesNotMatch(room, /data-game-mode/);
+  assert.match(room, /Drops cost 25 or 50/);
+  assert.deepEqual(modeFromKey('pool-201'), { mode: 'pool', target: 201 });
+  assert.deepEqual(modeFromKey('deals', { mode: 'deals', target: 6 }), { mode: 'deals', target: 6 });
+  assert.deepEqual(modeFromKey('deals', { mode: 'points', target: 0 }), { mode: 'deals', target: 3 });
+  assert.deepEqual(normalizeMode('pool', '150'), { mode: 'points', target: 0 });
+  assert.deepEqual(normalizeMode('deals', '2'), { mode: 'deals', target: 2 });
+  assert.deepEqual(['points', 'pool', 'pool', 'deals', 'x'].map((m, i) => modeLabel(m, [0, 101, 201, 3, 5][i])), ['Points', 'Pool 101', 'Pool 201', 'Deals · 3', 'Points']);
+});
+
+test('table banner, home cards, waiting room and table info show the mode', async () => {
+  const pool = { ...gameplayState(), mode: 'pool', target: 101, game: { deal: 2, over: false, eliminations: [] }, players: [{ id: 'me', name: 'Me', total: 101, eliminated: 1, spectator: true, dropped: true }, { id: 'f', name: 'F', total: 20, eliminated: 0 }, { id: 'g', name: 'G', total: 40, eliminated: 0 }] };
+  const badge = modeBadgeMarkup(pool, esc);
+  assert.match(badge, /data-mode="pool"><strong>Pool 101<\/strong><span>Deal 2 · 2 still in<\/span>/);
+  assert.match(badge, /You’re out · watching/);
+  assert.match(modeBadgeMarkup({ ...gameplayState(), mode: 'deals', target: 3, game: { deal: 3, tiebreak: true } }, esc), /Deals · 3<\/strong><span>Tie-break deal/);
+  assert.match(modeBadgeMarkup(gameplayState(), esc), /data-mode="points"><strong>Points<\/strong><span>Round 1/);
+  const { homeTablesMarkup } = await import('../public/ui/home.js');
+  const home = homeTablesMarkup([{ code: 'A', status: 'finished', mode: 'pool', target: 201, gameOver: true, playerCount: 2 }, { code: 'B', status: 'lobby', playerCount: 2 }], esc);
+  assert.match(home, /home-table-mode" data-table-mode-label>Pool 201</); assert.match(home, /Game over/);
+  assert.match(home, /data-table-mode-label>Points</);
+  const lobby = { ...gameplayState(), status: 'lobby', mode: 'deals', target: 2, players: [{ id: 'me', name: 'Me' }, { id: 'f', name: 'F' }] };
+  assert.match(waitingRoomMarkup(lobby, '', '', esc, () => 'A'), /data-room-mode="deals" aria-pressed="true"[^]*data-room-deals="2" aria-pressed="true"/);
+  const guest = waitingRoomMarkup({ ...lobby, host: 'f' }, '', '', esc, () => 'A');
+  assert.doesNotMatch(guest, /data-room-mode/); assert.match(guest, /waiting-mode-label"><strong>Deals · 2</);
+  const info = informationPanelMarkup({ ...pool, dropPenalties: [25, 50], target: 201 }, { esc, number: String });
+  assert.match(info, /Game mode<\/dt><dd>Pool 201/); assert.match(info, /First drop<\/dt><dd>25 penalty points/); assert.match(info, /Middle drop<\/dt><dd>50 penalty points/);
+  assert.match(info, /Paid to the game winner when the game ends/);
+  assert.equal(dropCost({ dropPenalties: [25, 50] }, 0), 25); assert.equal(dropCost({ dropPenalties: [25, 50] }, 2), 50); assert.equal(dropCost({}, 1), 40);
+  assert.match(gameplayMarkup({ ...gameplayState(), dropPenalties: [25, 50] }, [], new Set(), '', '', gameplayHelpers), /Drop · 25/);
+});
+
+test('pool round results defer points; game over shows winner, standings and eliminations', async () => {
+  const { roundResultsMarkup } = await import('../public/ui/round-results.js');
+  const players = [{ id: 'me', name: 'Me', total: 30, eliminated: 0 }, { id: 'f', name: '<F>', total: 104, eliminated: 2 }, { id: 'g', name: 'G', total: 60, eliminated: 0 }];
+  const scores = [{ id: 'me', name: 'Me', penalty: 0, total: 30, hand: [] }, { id: 'f', name: '<F>', penalty: 44, total: 104, hand: [] }, { id: 'g', name: 'G', penalty: 20, total: 60, dropped: true, hand: [] }];
+  const running = { ...gameplayState(), status: 'finished', mode: 'pool', target: 101, players, round: 5,
+    game: { deal: 2, over: false, eliminations: [{ id: 'f', name: '<F>', deal: 2, total: 104 }] },
+    result: { winner: 'me', winnerName: 'Me', reason: 'declaration', groups: [], scores, pointsAward: { winner: 'me', amount: 0, eligible: true, deferred: true } } };
+  const mid = roundResultsMarkup(running, gameplayHelpers);
+  assert.match(mid, /data-points-award="deferred">Points are paid when the game ends\./);
+  assert.match(mid, /data-points-deferred><span>Your play points<\/span><strong>Paid at game end/);
+  assert.match(mid, /Pool 101 · Deal 2 · Valid declaration/);
+  assert.match(mid, /&lt;F> reached 101 and is out of the game\./); assert.doesNotMatch(mid, /<F>/);
+  assert.match(mid, /game-player-out">Out of the game at 104/);
+  assert.match(mid, /data-action="start"[^>]*>Deal next round →/); assert.doesNotMatch(mid, /data-action="newGame"|data-action="addBot"/);
+  const over = { ...running, game: { deal: 3, over: true, winner: 'me', winnerName: 'Me', reason: 'last-standing',
+    standings: [{ id: 'me', name: 'Me', total: 30, eliminated: 0 }, { id: 'g', name: 'G', total: 110, eliminated: 3 }, { id: 'f', name: '<F>', total: 104, eliminated: 2 }],
+    eliminations: [{ id: 'f', name: '<F>', deal: 2, total: 104 }, { id: 'g', name: 'G', deal: 3, total: 110 }], award: { winner: 'me', amount: 100, eligible: true, game: true } },
+    result: { ...running.result, pointsAward: { winner: 'me', amount: 100, eligible: true, perOpponent: 100, game: true } } };
+  const end = roundResultsMarkup(over, gameplayHelpers);
+  assert.match(end, /data-game-over>[^]*Game over after 3 deals[^]*Me wins the game[^]*as the last player standing/);
+  assert.deepEqual([...end.matchAll(/data-game-standing="([a-z]+)"/g)].map(m => m[1]), ['me', 'g', 'f']);
+  assert.match(end, /Out in deal 3[^]*Out in deal 2/);
+  assert.match(end, /&lt;F>: out in deal 2 at 104 · G: out in deal 3 at 110/);
+  assert.match(end, /\+100 play points credited to Me’s profile for winning the game/);
+  assert.match(end, /data-action="newGame">Start a new game →/); assert.doesNotMatch(end, /data-action="start"/);
+  assert.match(roundResultsMarkup({ ...over, host: 'g' }, gameplayHelpers), /Waiting for G to start a new game/);
+  const practice = roundResultsMarkup({ ...running, result: { ...running.result, pointsAward: { winner: 'me', amount: 0, eligible: false, deferred: true } } }, gameplayHelpers);
+  assert.match(practice, /data-points-award="practice">Practice game/);
+  // Points mode keeps its round wording.
+  const points = roundResultsMarkup({ ...gameplayState(), status: 'finished', result: { ...running.result, pointsAward: { winner: 'me', amount: 100, eligible: true } } }, gameplayHelpers);
+  assert.match(points, /Round 1 · Valid declaration/); assert.match(points, /Deal another round →/); assert.doesNotMatch(points, /data-game-over|data-game-progress/);
+});
+
+test('deals tie results name the tied players and the extra deal', () => {
+  const state = { ...gameplayState(), status: 'finished', mode: 'deals', target: 3,
+    players: [{ id: 'me', name: 'Me', total: 40 }, { id: 'f', name: 'F', total: 40 }, { id: 'g', name: 'G', total: 70, sitOut: true }],
+    game: { deal: 3, over: false, tiebreak: true, tied: ['me', 'f'], eliminations: [] } };
+  const html = gameSummaryMarkup(state, gameplayHelpers);
+  assert.match(html, /game-progress game-tiebreak/); assert.match(html, /Deals · 3 · Tie-break deal/);
+  assert.match(html, /Tie on the lowest total: Me and F play an extra deal\. Everyone else sits it out\./);
+  assert.match(gameSummaryMarkup({ ...state, game: { deal: 1, over: false, eliminations: [] } }, gameplayHelpers), /2 of 3 deals left/);
+  assert.equal(gameSummaryMarkup(gameplayState(), gameplayHelpers), '');
+});
+
+test('arrange suggestion keeps only own cards, orders runs and summarises the toast', () => {
+  const hand = [{ id: 'k', rank: 13, suit: 'S' }, { id: 'a', rank: 1, suit: 'S' }, { id: 'q', rank: 12, suit: 'S' }, { id: 'h7', rank: 7, suit: 'H' }, { id: 'd7', rank: 7, suit: 'D' }, { id: 'c7', rank: 7, suit: 'C' }, { id: 'x', rank: 2, suit: 'C' }];
+  const { groups, message, counts } = arrangedGroups({ valid: false, groups: [{ type: 'pure', ids: ['k', 'a', 'q'] }, { type: 'set', ids: ['h7', 'd7', 'c7', 'not-mine'] }], loose: ['x'] }, hand);
+  assert.deepEqual(groups, [{ ids: ['q', 'k', 'a'], title: 'Pure sequence' }, { ids: ['h7', 'd7', 'c7'], title: 'Set' }]);
+  assert.deepEqual(counts, { pure: 1, sequences: 1, sets: 1, loose: 1 });
+  assert.equal(message, 'Arranged: 1 sequence, 1 set, 1 to place');
+  assert.equal(arrangedGroups({ groups: [{ type: 'pure', ids: ['k', 'a', 'q'] }, { type: 'sequence', ids: ['x'] }] }, hand).message, 'Arranged: 2 sequences (1 pure), 0 sets, 3 to place');
+  assert.deepEqual(arrangedGroups(null, hand).groups, []);
+});
+
+test('leaderboard page: tabs, medals, own row, outside rank, loading, empty and error states', () => {
+  const entries = [1, 2, 3, 4].map(rank => ({ rank, name: rank === 2 ? '<Two>' : `P${rank}`, avatar: rank === 1 ? 2 : null, earned: 1000 * (5 - rank), wins: 5 - rank, you: rank === 3 }));
+  const ready = leaderboardMarkup({ period: 'week', status: 'ready', data: { entries, me: entries[2] } }, esc, numberIN);
+  assert.match(ready, /data-leaderboard-period="week" aria-current="page">This week[^]*data-leaderboard-period="all" aria-current="false">All time/);
+  assert.deepEqual([...ready.matchAll(/medal-(gold|silver|bronze)/g)].map(m => m[1]), ['gold', 'silver', 'bronze']);
+  assert.match(ready, /leaderboard-row leaderboard-top leaderboard-bronze leaderboard-you" aria-current="true"/);
+  assert.equal((ready.match(/aria-current="true"/g) || []).length, 1);
+  assert.match(ready, /&lt;Two>/); assert.doesNotMatch(ready, /<Two>/);
+  assert.match(ready, /src="\/assets\/figma\/avatar-2.svg"/); assert.match(ready, /\+4,000/); assert.match(ready, /4 wins/); assert.match(ready, /1 win</);
+  assert.doesNotMatch(ready, /leaderboard-own/);
+  const outside = leaderboardMarkup({ period: 'all', status: 'ready', data: { entries: entries.map(entry => ({ ...entry, you: false })), me: { rank: 31, name: 'Me', avatar: null, earned: 100, wins: 1, you: true } } }, esc, numberIN);
+  assert.match(outside, /data-leaderboard-period="all" aria-current="page"/);
+  assert.match(outside, /leaderboard-own[^]*data-leaderboard-rank="31"[^]*Rank 31/);
+  const unranked = leaderboardMarkup({ period: 'week', status: 'ready', data: { entries: [], me: { rank: null, name: 'Me', earned: 0, wins: 0, you: true } } }, esc, numberIN);
+  assert.match(unranked, /No wins this week yet/); assert.match(unranked, /Not ranked this week/);
+  assert.match(leaderboardMarkup({ period: 'week', status: 'loading' }, esc, numberIN), /aria-busy="true"[^]*role="status"[^]*leaderboard-skeleton/);
+  const error = leaderboardMarkup({ period: 'week', status: 'error', error: '<down>' }, esc, numberIN);
+  assert.match(error, /role="alert"[^]*&lt;down>[^]*data-leaderboard-retry/);
+  assert.doesNotMatch(ready + outside, /username|userId|@/);
 });

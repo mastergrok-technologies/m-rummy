@@ -1,5 +1,6 @@
 /** Private-table lobby. The caller owns sessions, polling and navigation. */
 import { avatarSource } from './avatars.js';
+import { tableModeLabel } from './game-modes.js';
 
 const svg = (body, size = 20) => `<svg class="home-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 const icons = {
@@ -38,9 +39,9 @@ export function homeTablesMarkup(tables, esc, filter = 'all') {
   return visible.map(({table,index}) => {
     const seated = Math.max(0, Math.min(6, Number(table.playerCount) || 0));
     const urgent = !!table.yourTurn && table.status === 'playing' && !table.dropped;
-    const status = table.status === 'lobby' ? 'Waiting for players' : table.status === 'finished' ? 'Round complete' : table.dropped ? 'Watching' : table.yourTurn ? 'Your turn' : 'Round in progress';
+    const status = table.status === 'lobby' ? 'Waiting for players' : table.status === 'finished' ? table.gameOver ? 'Game over' : 'Round complete' : table.dropped ? 'Watching' : table.yourTurn ? 'Your turn' : 'Round in progress';
     const action = table.status === 'playing' && !table.dropped ? 'Play' : 'Open';
-    return `<article class="home-table ${urgent ? 'home-table-urgent' : ''}"><div class="home-table-details"><div class="home-table-head"><span class="home-players">${icons.player}${seated}/6<span class="visually-hidden"> seated</span></span><h3>Table ${index + 1}</h3><span class="home-table-state">${status}</span></div><div class="home-table-meta"><span class="home-table-code">${esc(table.code)}</span><span class="home-table-clock">${icons.clock}<span data-table-clock="${esc(table.code)}"></span></span></div><span class="home-seats" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<i class="${i < seated ? 'occupied' : ''}"></i>`).join('')}</span></div><div class="home-table-return"><button type="button" data-switch-table="${esc(table.code)}" aria-label="${action} table ${index + 1}, ${esc(table.code)}">${action}</button></div></article>`;
+    return `<article class="home-table ${urgent ? 'home-table-urgent' : ''}"><div class="home-table-details"><div class="home-table-head"><span class="home-players">${icons.player}${seated}/6<span class="visually-hidden"> seated</span></span><h3>Table ${index + 1}</h3><span class="home-table-state">${status}</span></div><div class="home-table-meta"><span class="home-table-mode" data-table-mode-label>${esc(tableModeLabel(table))}</span><span class="home-table-code">${esc(table.code)}</span><span class="home-table-clock">${icons.clock}<span data-table-clock="${esc(table.code)}"></span></span></div><span class="home-seats" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<i class="${i < seated ? 'occupied' : ''}"></i>`).join('')}</span></div><div class="home-table-return"><button type="button" data-switch-table="${esc(table.code)}" aria-label="${action} table ${index + 1}, ${esc(table.code)}">${action}</button></div></article>`;
   }).join('');
 }
 
