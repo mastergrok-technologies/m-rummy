@@ -1168,8 +1168,9 @@ test('the side menu opens from the hamburger, traps focus, closes on Esc and bac
   assert.equal(await page.evaluate(() => document.activeElement.dataset.menu), 'sign-out');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
+  // The close event is dispatched after Escape returns; wait for it rather than racing it.
+  await page.waitForFunction(() => document.querySelector('[data-home-menu]').getAttribute('aria-expanded') === 'false');
   assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-home-menu')), true);
-  assert.equal(await burger.getAttribute('aria-expanded'), 'false');
   await burger.click(); await page.locator('#menu-dialog[open]').waitFor();
   await page.mouse.click(380, 400);
   assert.equal(await page.locator('#menu-dialog').evaluate(d => d.open), false);
@@ -1465,7 +1466,7 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('#toast.success',{hasText:'Username updated successfully'}).waitFor();
     await page.locator('[data-close="account-pages-dialog"]').click();
     await page.locator('.profile-handle').filter({hasText:'@updated_name'}).waitFor();
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.accountView),'username');
+    await page.waitForFunction(()=>document.activeElement?.dataset.accountView==='username');
     await page.locator('[data-account-view="feedback"]').click();
     await page.getByRole('heading',{name:'Suggestion Box',exact:true}).waitFor();
     await page.locator('#feedback-category').selectOption('issue');
