@@ -2558,6 +2558,7 @@ dialog.fg-page, #profile-dialog.fg-page {
   padding: max(8px, env(safe-area-inset-top)) 12px 8px 6px; background: #fff; box-shadow: 0 1px 0 var(--hm-line);
 }
 .fg-page .page-head::before { display: none; }
+.fg-page .page-back { margin: 0; }
 .page-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--hm-navy); }
 .page-back:hover { background: var(--hm-pill); }
 .fg-page .page-title, .fg-page .page-head > h2 { flex: 1; min-width: 0; margin: 0; font-family: var(--ui-font); font-size: 19px; font-weight: 600; line-height: 1.2; text-align: left; color: var(--hm-navy); }
@@ -2782,3 +2783,22 @@ dialog.fg-page, #profile-dialog.fg-page {
 @media (min-width: 420px) {
   .learn-card-tile { grid-template-areas: "art text action"; grid-template-columns: auto minmax(0, 1fr) auto; }
 }
+
+/* Suggestion Box (Figma): a white block with a green icon, headline, the form and green Submit;
+   the thank-you state swaps in a check, "We heard you!" and two actions. */
+#account-pages-dialog:not([data-view=username]) #account-page-content { display: grid; gap: 0; padding: 0 0 env(safe-area-inset-bottom); }
+#account-pages-dialog .feedback-intro, #account-pages-dialog .feedback-receipt { display: grid; justify-items: center; gap: 8px; padding: 28px 20px 8px; text-align: center; background: #fff; }
+.feedback-mark { display: grid; place-items: center; color: var(--hm-green-button); }
+#account-pages-dialog .feedback-intro h3, #account-pages-dialog .feedback-receipt h3 { margin: 6px 0 0; font-family: var(--ui-font); font-size: 19px; font-weight: 700; color: var(--hm-navy); }
+#account-pages-dialog .feedback-intro p, #account-pages-dialog .feedback-receipt > p { max-width: 34ch; font-size: 14px; color: var(--hm-muted); }
+#account-pages-dialog #feedback-form { padding: 4px 20px 20px; background: #fff; }
+#account-pages-dialog #feedback-form textarea { min-height: 120px; }
+#account-pages-dialog .feedback-field-meta { color: var(--hm-muted); }
+#account-pages-dialog #feedback-form .button.primary.full { margin-top: 14px; }
+#account-pages-dialog .feedback-last { justify-self: center; min-height: 44px; margin-top: 8px; color: var(--hm-green-button); }
+#account-pages-dialog .feedback-receipt dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; width: 100%; margin: 10px 0 0; border-radius: 8px; overflow: hidden; background: var(--hm-line); border: 1px solid var(--hm-line); text-align: left; }
+#account-pages-dialog .feedback-receipt dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; background: #fff; font-size: 13px; }
+#account-pages-dialog .feedback-receipt dt { color: var(--hm-muted); }
+#account-pages-dialog .feedback-receipt dd { margin: 0; min-width: 0; font-weight: 600; color: var(--hm-navy); overflow-wrap: anywhere; text-align: right; }
+#account-pages-dialog .feedback-receipt blockquote { width: 100%; margin: 4px 0 0; border: 0; padding: 10px 12px; border-radius: 8px; background: var(--hm-field); font-size: 14px; color: var(--hm-navy); text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
+#account-pages-dialog .account-page-actions { display: grid; gap: 12px; margin: 0; padding: 16px 20px 20px; background: #fff; }

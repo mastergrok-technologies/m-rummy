@@ -273,6 +273,8 @@ test('suggestion and receipt views escape draft/result text and expose actual se
   const html = accountPageMarkup('feedback-receipt', {receipt:{id:'abc',message:'<script>alert(1)</script>',category:'idea',time:0}}, esc);
   assert.match(html, /Reference/); assert.match(html, /Your suggestion is saved/);
   assert.doesNotMatch(html, /<script\b/); assert.match(html, /for the host to review/);
+  assert.match(html, /We heard you!/); assert.match(html, /data-feedback-new>Send another suggestion</); assert.match(html, /data-account-home>Go to home</);
+  assert.match(form, /We’d love to hear from you!/); assert.match(form, /placeholder="Write your message here"/); assert.match(form, /Submit suggestion/);
 });
 
 test('gameplay guidance exposes selection recovery and blocks the just-picked open card', () => {

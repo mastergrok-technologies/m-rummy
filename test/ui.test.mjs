@@ -1450,7 +1450,7 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('#feedback-message').fill('<script>alert(1)</script> Improve the table layout.');
     await waitingScreenshot(page,`suggestion-form-${viewport.width}`);
     await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-    await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
     assert.equal(receipts.size,1);
     assert.match(await page.locator('.feedback-receipt blockquote').innerText(),/<script>alert\(1\)<\/script>/);
     assert.equal(await page.locator('.feedback-receipt script').count(),0);
@@ -1459,10 +1459,38 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     await page.locator('[data-feedback-new]').click();
     assert.equal(await page.locator('#feedback-message').inputValue(),'');
     await page.locator('[data-feedback-last]').click();
-    await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
     assert.equal(receipts.size,1); assert.deepEqual(errors,[]);
   });
 }
+
+test('the Suggestion Box opens from the menu and its thank-you state offers another suggestion or home',async t=>{
+  const {page,receipts,errors}=await settingsFixture(t,{width:390,height:844});
+  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+  await page.locator('[data-menu="feedback"]').click();
+  await page.getByRole('heading',{name:'We’d love to hear from you!',exact:true}).waitFor();
+  assert.equal(await page.locator('#feedback-message').getAttribute('placeholder'),'Write your message here');
+  // Opened directly, Back closes the page instead of opening My Account.
+  assert.equal(await page.locator('.account-page-back').getAttribute('aria-label'),'Back');
+  await page.locator('.account-page-back').click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  assert.equal(await page.locator('#profile-dialog').evaluate(d=>d.open),false);
+  await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="feedback"]').click();
+  await page.locator('#feedback-message').fill('More table themes, please.');
+  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
+  assert.equal(receipts.size,1);
+  assert.match(await page.locator('.feedback-receipt').innerText(),/More table themes, please\./);
+  for (const box of await page.locator('.account-page-actions button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().height))) assert.ok(box>=44);
+  await page.getByRole('button',{name:'Send another suggestion',exact:true}).click();
+  assert.equal(await page.locator('#feedback-message').inputValue(),'');
+  await page.locator('[data-feedback-last]').click();
+  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  await page.locator('.home-page').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
 
 test('uncertain suggestion save retains the draft and recovers the same receipt on explicit retry',async t=>{
   const {page,receipts,submissions,uncertainSave}=await settingsFixture(t);
@@ -1474,7 +1502,7 @@ test('uncertain suggestion save retains the draft and recovers the same receipt 
   assert.equal(await page.locator('#feedback-message').inputValue(),'A better table layout.');
   await page.waitForFunction(()=>!document.querySelector('#feedback-form button[type="submit"]').disabled);
   await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-  await page.getByRole('heading',{name:'Submission Confirmation',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
   assert.equal(receipts.size,1); assert.equal(submissions.length,2); assert.equal(submissions[0].id,submissions[1].id);
 });
 

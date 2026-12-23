@@ -1248,6 +1248,7 @@ document.addEventListener('click', event => {
   }
   if (button.hasAttribute('data-feedback-new')) { if (!busy) { feedbackDraft = { category: 'idea', message: '', id: null }; showAccountPage('feedback'); } return; }
   if (button.hasAttribute('data-feedback-last')) { loadFeedbackReceipt(); return; }
+  if (button.hasAttribute('data-account-home')) { if (!busy) { document.querySelector('#account-pages-dialog').close(); if (account) showHome('points'); } return; }
   if (button.dataset.switchTable) { switchTable(button.dataset.switchTable); return; }
   if ((button.hasAttribute('data-home') || button.hasAttribute('data-results-home')) && !busy) { showHome('joined'); return; }
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
@@ -1451,7 +1452,7 @@ function showAccountPage(view, receipt = null) {
   if (view !== 'username') profile.close();
   dialog.dataset.view = view;
   dialog.querySelector('.account-page-back').setAttribute('aria-label', accountPageOrigin === 'profile' ? 'Back to profile' : 'Back');
-  document.querySelector('#account-page-title').textContent = { username: 'Change Username', feedback: 'Suggestion Box', 'feedback-receipt': 'Submission Confirmation' }[view];
+  document.querySelector('#account-page-title').textContent = { username: 'Change Username', feedback: 'Suggestion Box', 'feedback-receipt': 'Suggestion Box' }[view];
   document.querySelector('#account-page-content').innerHTML = accountPageMarkup(view, { username: account.username, draft: feedbackDraft, lastId: lastFeedbackId(), receipt }, esc);
   if (!dialog.open) dialog.showModal();
   syncAccountPageControls(); document.querySelector('#account-page-title').focus();
