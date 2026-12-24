@@ -272,6 +272,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         default: throw new RummyApiError('Unknown table action.');
     }
     rummy_settle($store, $room);
+    rummy_quick_tick($store, $room, $config); // A result and its countdown arrive together.
     return rummy_room_view($store, $room, $id, $config);
 }
 
