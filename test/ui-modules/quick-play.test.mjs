@@ -37,3 +37,10 @@ test('the waiting room of a quick table shows the countdown and no mode picker',
   assert.doesNotMatch(html, /data-room-mode/);
   assert.match(waitingRoomMarkup({ ...state, quick: false }, '', '', esc, () => '', 'medium', 0), /data-room-mode/);
 });
+
+test('a friends table shows its own seats, who is missing and the points value, and offers no bots', async () => {
+  const { waitingRoomMarkup } = await import('../../public/ui/waiting-room.js');
+  const html = waitingRoomMarkup({ code: '48213', me: 'me', host: 'me', status: 'lobby', mode: 'points', target: 0, seats: 3, value: 5, messages: [], players: [{ id: 'me', name: 'Me' }] }, '', '', String, () => '');
+  assert.match(html, /1 \/ 3 seated/); assert.match(html, /Waiting for 2 more friends/); assert.match(html, /losing with 30 costs 150/);
+  assert.equal(html.match(/waiting-seat-open/g).length, 2); assert.doesNotMatch(html, /data-action="addBot"|data-bot-level/); assert.match(html, /data-action="start"[^>]*disabled/);
+});

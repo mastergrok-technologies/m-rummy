@@ -191,6 +191,7 @@ export function setTableEntryMode(entryMode) {
   document.querySelector('#new-table-code').required = entryMode === 'join';
   document.querySelector('#new-table-access-row').hidden = entryMode !== 'create';
   document.querySelector('#new-table-mode-row').hidden = entryMode !== 'create';
+  document.querySelector('#new-table-friends-row').hidden = entryMode !== 'create';
   document.querySelector('#table-entry-submit').textContent = entryMode === 'create' ? 'Create table' : 'Join table';
   document.querySelector('#tables-dialog-title').textContent = entryMode === 'create' ? 'Create table' : 'Join table';
   document.querySelector('#table-password-need').textContent = entryMode === 'create' ? '(optional)' : '(if required)';
@@ -284,7 +285,7 @@ export function install() {
       }
       data.code = code; document.querySelector('#new-table-code').value = code;
     } else { delete data.code; data.mode = createChoice.mode; data.target = createChoice.target; }
-    if (tableEntryMode === 'join') { delete data.accessKey; enterTableFullscreen(); }
+    if (tableEntryMode === 'join') { delete data.accessKey; delete data.seats; delete data.value; enterTableFullscreen(); }
     else S.fullscreenOffered = false;
     stashTableUi(); S.tableEpoch++; S.busy = true; syncControls();
     document.querySelector('#table-entry-error').textContent = '';

@@ -64,6 +64,17 @@ function rummy_free_code(array $store): string {
     do $code = rummy_code(); while (isset($taken[$code]));
     return $code;
 }
+/** The host's terms for a friends table: how many players it waits for (0: the host deals) and play points per card point (null: the server's). */
+function rummy_table_terms(mixed $seats, mixed $value): array {
+    $whole = fn(mixed $input, int $min, int $max) => filter_var($input, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]);
+    $seats = $seats === null || $seats === '' ? 0 : $whole($seats, 0, 6); $value = $value === null || $value === '' ? null : $whole($value, 1, 100);
+    rummy_require($seats !== false && $seats !== 1, 'Choose 2 to 6 players.');
+    rummy_require($value !== false, 'Choose a points value from 1 to 100.');
+    return ['seats' => $seats, 'value' => $value];
+}
+function rummy_capacity(array $room): int {
+    return ($room['seats'] ?? 0) ?: 6;
+}
 function rummy_create(string $id, mixed $name, mixed $password = '', mixed $mode = null, mixed $target = null): array {
     rummy_require(is_string($password) && strlen($password) <= 200, 'Room password is too long.');
     [$mode, $target] = rummy_mode($mode, $target);
@@ -89,16 +100,17 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password, bool
     }
     rummy_require($room['status'] !== 'playing', 'This round has started. Join after the round ends.');
     rummy_require(!rummy_game_active($room), 'A game is in progress at this table. Join after it ends.');
-    rummy_require(count($room['players']) < 6, 'This table is full.');
+    rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');
     $p = rummy_player($id, rummy_name($name)); $room['players'][] = $p;
     rummy_log($room, $p['name'] . ' joined the table.');
 }
 function rummy_bot(array &$room, string $id, mixed $level = 'medium'): void {
     rummy_require(is_string($level) && in_array($level, RUMMY_BOT_LEVELS, true), 'Choose an easy, medium or hard bot.');
     rummy_require($room['host'] === $id, 'Only the host can add practice bots.');
+    rummy_require(empty($room['seats']), 'This table is for friends only, without bots.');
     rummy_require($room['status'] !== 'playing', 'Wait until the round ends.');
     rummy_require(!rummy_game_active($room), 'Add practice bots between games.');
-    rummy_require(count($room['players']) < 6, 'This table is full.');
+    rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');
     $number = 1 + count(array_filter($room['players'], fn($p) => $p['bot']));
     $p = rummy_player('bot-' . bin2hex(random_bytes(8)), "Bot $number", true);
     $p['level'] = $level;
@@ -108,6 +120,8 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $poin
     rummy_require($room['host'] === $id, 'Only the host can deal a round.');
     rummy_require($room['status'] !== 'playing', 'A round is already in progress.');
     rummy_require(count($room['players']) >= 2, 'Invite a friend or add a practice bot first.');
+    rummy_require($room['round'] > 0 || count($room['players']) >= ($room['seats'] ?? 0), 'The cards are dealt when everyone has joined.');
+    $pointValue = $room['value'] ?? $pointValue;
     $mode = $room['mode'] ?? 'points';
     if ($mode !== 'points') {
         rummy_require(empty($room['game']['over']), 'This game is over. Start a new game to play again.');
@@ -338,6 +352,7 @@ function rummy_public(array $room, string $id): array {
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
         'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => rummy_drop_penalties($room),
         'game' => rummy_game_public($room['game'] ?? null),
+        'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
         'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,
     ];
 }

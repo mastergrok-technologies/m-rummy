@@ -84,7 +84,7 @@ function rummy_friend_invite(array &$store, string $id, mixed $username, mixed $
     $code = strtoupper($code); $room = $store['rooms'][$code] ?? null;
     rummy_require($room !== null && rummy_find($room, $id) !== null, 'Choose one of your tables.');
     rummy_require(rummy_find($room, $friend) === null, 'Your friend is already at this table.');
-    rummy_require(count($room['players']) < 6, 'This table is full.');
+    rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');
     $invites = array_filter(rummy_live_invites($store['users'][$friend], $now), fn($invite) => !($invite['from'] === $id && $invite['code'] === $code));
     if (count($invites) >= RUMMY_TABLE_INVITES_MAX) { uasort($invites, fn($a, $b) => $a['time'] <=> $b['time']); array_shift($invites); }
     $inviteId = bin2hex(random_bytes(8));

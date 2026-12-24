@@ -96,7 +96,7 @@ test('The last human leaving still settles the game before the room is removed',
     check(!isset($s['rooms'][$code]));
     $games = array_values(array_filter($s['pointEvents'], fn($e) => str_starts_with($e['id'], 'game:')));
     same(array_column($games, 'userId'), ['a', 'b']); same(array_column($games, 'amount'), [0, 0]); same(array_column($games, 'type'), ['loss', 'loss']);
-    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 10000]);
+    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 9890]);
 });
 
 test('The host leaving between deals hands the host role over and the game goes on', function() {
@@ -125,8 +125,8 @@ test('A bot declaring on a timeout can end the game, settled by a table poll', f
     same([$room['status'], $room['result']['winner'], $room['result']['reason']], ['finished', $room['players'][2]['id'], 'declaration']);
     same([$room['game']['over'], $room['game']['winner']], [true, $room['players'][2]['id']]);
     same([seat($room, 'a')['total'], seat($room, 'b')['total']], [110, 110]);
-    same($view['active']['result']['pointsAward'], ['winner' => $room['players'][2]['id'], 'amount' => 0, 'eligible' => true, 'pointValue' => 1, 'deltas' => [], 'game' => true]);
-    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 10000]);
+    same($view['active']['result']['pointsAward'], ['winner' => $room['players'][2]['id'], 'amount' => 0, 'eligible' => true, 'pointValue' => 1, 'deltas' => ['a' => -110, 'b' => -110], 'game' => true]);
+    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 9890]);
     $events = count($s['pointEvents']); rummy_tables_view($s, 'b', $code); same(count($s['pointEvents']), $events);
 });
 

@@ -16,12 +16,13 @@ Play points move like real Points rummy: **each loser pays their round penalty t
 | Win a Points round against two registered humans holding 45 and 80 penalty points | +125 |
 | Lose a Points round with a 45-point hand | −45 |
 | Drop before your first turn / later | −20 / −40 (Pool 201: −25 / −50) |
-| Play only against practice bots, or a practice bot wins | No change and no profile win/round stats for bot-only practice |
+| Beat only practice bots | No change |
+| A practice bot wins | Each registered player loses what they owe; nobody receives it. Bot-only practice never changes profile wins or rounds |
 | Win a Pool or Deals game | + the sum of every other registered player's final total |
 | Lose a Pool or Deals game, or leave it early | − your final total, once, when the game ends |
 | Rounds inside a Pool or Deals game | No change until the game ends |
 
-- **Who pays.** Only registered humans captured when the round (Points) or the game's first deal (Pool, Deals) was dealt pay or are paid. Bots never pay or receive: a bot winner leaves every balance unchanged, and a bot's penalty pays nobody.
+- **Who pays.** Only registered humans captured when the round (Points) or the game's first deal (Pool, Deals) was dealt pay or are paid. Bots never pay or receive: when a bot wins, the humans still pay and the points are gone, and a bot's penalty pays nobody.
 - **Never below zero.** A loser pays at most what they hold, and the winner receives exactly what was paid (`rummy_payouts` in `server/accounts.php`).
 - **Point value.** Each penalty point is worth `point_value` play points (`server/config.php`, 1–100, default 1). The value is captured when the round or game is dealt. Rooms dealt before this change settle at 1. The old `win_points_per_opponent` setting is accepted but no longer used.
 - **Pool and Deals** pay once per game. Players who leave a game early still pay the total they had when they left (`game.departed`). Event IDs are `game:<gameId>:<userId>`; Points rounds use `round:<roundId>:<userId>`, so repeated polls never move points twice.
