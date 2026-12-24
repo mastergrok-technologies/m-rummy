@@ -239,7 +239,8 @@ export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width
       if (path === '/api/logout') { requests.push({ from: me, action: 'logout' }); return route.fulfill({ json: { csrf: 'signed-out', account: null } }); }
       if (path === '/api/profile') return route.fulfill({ json: { ...base.account, id: me, username: me, avatar: null, wins: 0, roundsPlayed: 0, history: [], historyTotal: 0, historyAllTotal: 0, historyFilter: 'all', historyOffset: 0 } });
       if (path === '/api/tables') {
-        const at = (url.searchParams.get('code') || code).toUpperCase();
+        // Like the server: a table only comes back when the page asks for it (not from Home).
+        const at = (url.searchParams.get('code') || '').toUpperCase();
         const payload = { tables: codes.map(c => ({ code: c, version: 1, round: 1, status, phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length })),
           active: codes.includes(at) ? view(me, at) : null, tableLimit: 3, serverTime: Date.now() };
         if (url.searchParams.has('voice')) {
