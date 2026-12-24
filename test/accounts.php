@@ -72,13 +72,14 @@ test('Points rooms dealt before the point value existed settle at 1 point per pe
     rummy_drop($r, 'p1'); rummy_settle($s, $r);
     same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10020, 9980]);
 });
-test('Unique round IDs keep rematch rewards distinct and a bot winner earns no account credit', function() {
+test('Unique round IDs keep rematch rewards distinct, and losing to a bot costs both players', function() {
     $s = account_store(2); $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', ''); rummy_bot($r, 'p0');
     rummy_start($r, 'p0', array_keys($s['users'])); $firstId = $r['roundId']; rummy_finish($r, 0); rummy_settle($s, $r); $paid = $r['result']['scores'][1]['penalty'];
     rummy_start($r, 'p0', array_keys($s['users'])); check($r['roundId'] !== $firstId); rummy_finish($r, 0); rummy_settle($s, $r); $paid += $r['result']['scores'][1]['penalty'];
     same($s['users']['p0']['points'], 10000 + $paid); same($s['users']['p1']['points'], 10000 - $paid); same($s['users']['p0']['wins'], 2);
     rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r);
-    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10000 + $paid, 10000 - $paid], 'A bot winner moves no points.');
+    [$first, $second] = array_column($r['result']['scores'], 'penalty');
+    same([$s['users']['p0']['points'], $s['users']['p1']['points']], [10000 + $paid - $first, 10000 - $paid - $second]);
 });
 test('Profiles expose only their own points history, paginate it, and omit password hashes', function() {
     $s = account_store(2);
