@@ -1,0 +1,371 @@
+/* Phones during play: the hand docks to the bottom edge like a native card game. */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  #app.gameplay-page .turn-guide p { display: none; }
+  #app.gameplay-page .hand-panel {
+    position: sticky; bottom: 0; z-index: 6; margin: 0 -12px; padding: 10px 12px 0; gap: 6px;
+    border-radius: 22px 22px 0 0; border-bottom: 0; box-shadow: 0 -16px 40px #00000073;
+  }
+  #app.gameplay-page .hand-footer { position: static; margin: 0; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); background: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 0; }
+  #app.gameplay-page .hand-identity .eyebrow, #app.gameplay-page .self-score, #app.gameplay-page .hand-identity .player-presence { display: none; }
+  #app.gameplay-page .self-avatar { width: 32px; height: 32px; }
+  #app.gameplay-page .hand-identity h2 { font-size: 16px; }
+  #app.gameplay-page .hand-scroll { min-height: 0; padding-top: 14px; }
+  #app.gameplay-page .selection-summary > span { display: none; }
+  .room-heading .eyebrow { font-size: 11px; }
+  .opponent-declaration-copy { flex-basis: calc(100% - 64px); }
+  .opponent-declaration-state { margin-left: 64px; }
+}
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  #app.gameplay-page .hand-scroll:not(:has(> .hand-group + .hand-group)) > .hand-group:not(:has(.ungroup)) .group-heading { display: none; }
+  #app.gameplay-page .hand-turn-timing { width: 112px; }
+  #hand-turn-clock { white-space: nowrap; }
+  .table-tab { min-height: 46px; }
+  .table-switcher .add-table { min-height: 46px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #app.gameplay-page .hand-identity, #app.gameplay-page .selection-summary { display: none; }
+  #app.gameplay-page .hand-header { flex-wrap: nowrap; }
+  #app.gameplay-page .hand-footer .button-row { width: auto; margin-left: auto; }
+  #app.gameplay-page .hand-decision { flex: 0 0 auto; }
+  .card { --w: 57px; --h: 82px; }
+  .card-corner { font-size: 18px; top: 5px; left: 5px; }
+  .card-suit { font-size: 26px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #app.room-page { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding-top: 8px; }
+  #table-switcher { grid-column: 1 !important; }
+  .board-toolbar { grid-column: 2 !important; }
+  .room-heading h1 { font-size: 22px; }
+  .table-switcher .add-table { display: none; }
+}
+
+@media (max-width: 640px) {
+  #game-dialog, #game-dialog[data-panel], #tutorial-dialog, #profile-dialog { width: 100vw; }
+}
+.standing-rank-badge { font-family: var(--ui-font); font-weight: 700; font-size: 14px; }
+
+/* Every size during play: the hand docks to the bottom edge so it is never below the fold,
+   and the turn banner shrinks to one slim line. */
+#app.gameplay-page .turn-guide { padding: 6px 8px 6px 16px; }
+#app.gameplay-page .turn-guide .eyebrow { display: none; }
+#app.gameplay-page .turn-guide > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
+#app.gameplay-page .turn-guide h2 { font-size: 16px; }
+#app.gameplay-page .turn-guide [data-action="show-hand"] { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+#app.gameplay-page .hand-panel { position: sticky; bottom: 12px; z-index: 6; box-shadow: 0 -10px 40px #00000066, 0 0 0 1px #f2a31b26; }
+@media (min-width: 701px) {
+  #app.gameplay-page .felt-table { gap: 14px; padding-top: 14px; }
+  #app.gameplay-page .seat { padding: 8px 8px; }
+  #app.gameplay-page .hand-scroll { min-height: 0; padding-top: 18px; }
+}
+
+/* Compact seat chips: avatar beside the details, so the table stays short. */
+.seat { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; align-content: center; column-gap: 10px; row-gap: 1px; width: 188px; padding: 8px 12px 8px 8px; text-align: left; }
+.seat > .avatar { grid-row: 1 / span 6; align-self: center; }
+.seat > *:not(.avatar) { grid-column: 2; }
+.seat strong { margin-top: 0; }
+.seat .remove-bot { margin-top: 2px; }
+.empty-seat { min-height: 68px; }
+#app.gameplay-page .seat { padding: 8px 12px 8px 8px; }
+@media (max-width: 700px) {
+  .seat { width: 150px; padding: 6px 10px 6px 6px; column-gap: 8px; }
+}
+
+/* One-line hand header during play. */
+#app.gameplay-page .hand-identity .eyebrow, #app.gameplay-page .hand-identity .player-presence { display: none; }
+#app.gameplay-page .hand-identity > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+#app.gameplay-page .self-avatar { width: 36px; height: 36px; }
+#app.gameplay-page .hand-scroll:not(:has(> .hand-group + .hand-group)) > .hand-group:not(:has(.ungroup)) .group-heading { display: none; }
+#app.gameplay-page .hand-panel { gap: 8px; padding-top: 12px; }
+@media (max-width: 700px) {
+  #app.gameplay-page .hand-header { flex-wrap: nowrap; gap: 8px; }
+  #app.gameplay-page .self-avatar, #app.gameplay-page .self-score, #app.gameplay-page .hand-identity h2 span { display: none; }
+  #app.gameplay-page .hand-identity { flex: none; }
+  #app.gameplay-page .hand-identity h2 { font-size: 15px; white-space: nowrap; }
+  #app.gameplay-page .hand-tools { width: auto; flex: 1; min-width: 0; }
+  #app.gameplay-page .felt-top { display: none; }
+}
+
+
+/* Phones: every seat stays on screen in a wrapping grid. */
+@media (max-width: 700px) {
+  .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 6px; }
+  .seat { width: auto; min-width: 0; }
+  .seat .avatar { width: 32px; height: 32px; }
+  .seat strong { font-size: 12px; }
+  .seat-score { font-size: 14px !important; }
+  .standings-table th, .standings-table td { padding: 10px 6px; }
+  .standing-avatar { display: none; }
+  .standings-table thead th { white-space: normal; }
+  .standing-total { font-size: 17px; }
+}
+@media (max-width: 700px) {
+  .connection-notice { grid-template-columns: minmax(0, 1fr); }
+  .connection-notice-footer { flex-wrap: wrap; justify-content: space-between; }
+}
+#app.gameplay-page .felt-top { display: none; }
+.room-heading > div:first-child { min-width: 0; }
+.room-heading .eyebrow { white-space: nowrap; }
+@media (max-width: 700px) {
+  .seats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .seat { padding: 6px 6px 6px 5px; column-gap: 6px; }
+  .seat .avatar { width: 28px; height: 28px; }
+  .seat .player-presence { font-size: 10px !important; }
+  #app.gameplay-page .turn-guide h2 { font-size: 15px; }
+}
+
+/* The joined-table switcher is filled just after each re-render; reserve its height so the page never jumps. */
+#app.room-page > #table-switcher { min-height: 56px; }
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  #app.room-page > #table-switcher { min-height: 50px; }
+}
+
+/* Phone game table: the whole round fits one screen with no page scrolling.
+   Opponents sit in one swipeable strip, both decks and the wild joker stay visible,
+   and the hand compresses so all 13-14 cards fit the width. Chat opens from the toolbar. */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  body:has(#app.gameplay-page) { height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+  body:has(#app.gameplay-page) .site-footer { display: none; }
+  body:has(#app.gameplay-page) { display: flex; flex-direction: column; }
+  body:has(#app.gameplay-page) .site-header { flex: none; position: static; min-height: 0; padding-block: max(4px, env(safe-area-inset-top)) 4px; }
+  body:has(#app.gameplay-page) .site-header .brand-mark { width: 30px; height: 30px; }
+  body:has(#app.gameplay-page) .site-header .profile-button, body:has(#app.gameplay-page) #rules-button { min-height: 38px; }
+  #app.gameplay-page {
+    display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; height: auto; min-height: 0; width: 100%; max-width: none; overflow: hidden;
+    padding: calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));
+  }
+  #app.gameplay-page > * { flex: none; margin: 0; }
+
+  /* One slim top row: connection, round, invite, leave. */
+  #app.gameplay-page .room-heading { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
+  #app.gameplay-page .room-heading > div:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #app.gameplay-page .room-heading .eyebrow { font-size: 0; order: 2; }
+  #app.gameplay-page .room-heading .connection { font-size: 12px; }
+  #app.gameplay-page .room-heading h1 { font-size: 0; line-height: 1; }
+  #app.gameplay-page .room-heading .round-badge { margin: 0; font-size: 12px; }
+  #app.gameplay-page .room-heading .button-row { flex-wrap: nowrap; gap: 6px; }
+  #app.gameplay-page .room-heading .button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+  #app.gameplay-page .room-heading .leave-button { width: 36px; height: 36px; min-height: 36px; }
+
+  /* Joined tables and table tools: one compact row each. */
+  #app.gameplay-page > #table-switcher { min-height: 0; }
+  #app.gameplay-page .table-switcher { gap: 6px; }
+  #app.gameplay-page .table-tab { min-height: 38px; padding: 4px 10px; }
+  #app.gameplay-page .table-switcher .add-table { min-height: 38px; padding: 4px 12px; }
+  #app.gameplay-page .board-toolbar { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
+  #app.gameplay-page .board-toolbar::-webkit-scrollbar { display: none; }
+  #app.gameplay-page .board-toolbar .button { flex: none; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+
+  /* The hand footer already says what to do next; keep the banner for screen readers only. */
+  #app.gameplay-page .turn-guide [data-action="show-hand"] { display: none; }
+  #app.gameplay-page .turn-guide { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  #app.gameplay-page .game-layout { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-height: 0; min-width: 0; gap: 0; }
+  #app.gameplay-page .table-column, #app.gameplay-page .felt-table, #app.gameplay-page .hand-panel { min-width: 0; }
+  #app.gameplay-page .sidebar { display: none; }
+  #app.gameplay-page .table-column { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 6px; }
+
+  /* The felt takes whatever height is left and never pushes the hand off screen. */
+  #app.gameplay-page .felt-table {
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 6px;
+    padding: 8px 10px; border-radius: 20px; overflow-y: auto; scrollbar-width: none;
+  }
+  #app.gameplay-page .seats { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
+  #app.gameplay-page .seats::-webkit-scrollbar { display: none; }
+  /* Centred when they fit, still swipeable from the first seat when they do not. */
+  #app.gameplay-page .seats > :first-child { margin-left: auto; }
+  #app.gameplay-page .seats > :last-child { margin-right: auto; }
+  #app.gameplay-page .seat { flex: none; width: auto; min-width: 96px; max-width: 140px; padding: 5px 10px 5px 5px; column-gap: 7px; row-gap: 0; border-radius: 14px; }
+  #app.gameplay-page .seat .avatar { width: 30px; height: 30px; }
+  #app.gameplay-page .seat strong { font-size: 12px; }
+  #app.gameplay-page .seat-score { font-size: 13px !important; }
+  #app.gameplay-page .seat > span:not([class]) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; white-space: nowrap; }
+  #app.gameplay-page .seat .player-presence { font-size: 10px !important; }
+  #app.gameplay-page .seat:not(.offline) .player-presence:not([data-presence="offline"]):not([data-presence="away"]) { display: none; }
+  #app.gameplay-page .seat-turn { font-size: 10px !important; padding: 0 6px; }
+  #app.gameplay-page .mini-hand { display: none; }
+
+  #app.gameplay-page .deck-area { gap: 22px; padding: 0; }
+  #app.gameplay-page .pile, #app.gameplay-page .wild-indicator { gap: 4px; }
+  #app.gameplay-page .deck-area .card { --w: 57px; --h: 82px; }
+  #app.gameplay-page .pile-label, #app.gameplay-page .pile-caption { font-size: 11px; }
+  /* Auto margins centre the decks but let overflow go downward, never above the opponents. */
+  #app.gameplay-page .deck-area { margin-block: auto; }
+  /* The table tab and hand footer already show whose turn it is and the clock. */
+  #app.gameplay-page .table-status { display: none; }
+
+  /* Hand dock: a normal block at the bottom, not floating over the decks. */
+  #app.gameplay-page .hand-panel {
+    position: static; flex: none; margin: 0 calc(-8px - env(safe-area-inset-right)) 0 calc(-8px - env(safe-area-inset-left));
+    padding: 8px calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)); gap: 4px;
+    border-radius: 20px 20px 0 0; border-bottom: 0; box-shadow: 0 -10px 30px #00000066;
+  }
+  #app.gameplay-page .hand-header { flex-wrap: nowrap; gap: 8px; }
+  #app.gameplay-page .hand-tools .text-button { min-height: 36px; padding: 6px 11px; }
+  #app.gameplay-page .hand-scroll { container-type: inline-size; min-height: 0; gap: 6px; padding: 8px 6px 4px; scroll-snap-type: none; }
+  #app.gameplay-page .hand-group { gap: 2px; }
+  #app.gameplay-page .hand-group + .hand-group { padding-left: 6px; }
+  /* Labels never widen a fanned group; they truncate to the cards' width. */
+  #app.gameplay-page .group-heading { contain: inline-size; min-height: 18px; gap: 2px; font-size: 11px; }
+  #app.gameplay-page .group-heading > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* Messages appear at the top so they never cover the play buttons. */
+  body:has(#app.gameplay-page) #toast { top: calc(8px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -12px); }
+  body:has(#app.gameplay-page) #toast.show { transform: translate(-50%, 0); }
+  #app.gameplay-page .ungroup { width: 22px; height: 22px; }
+  /* Fit every card: each group shows its first card whole and the rest fanned by an equal step. */
+  #app.gameplay-page .hand-scroll .cards .card + .card {
+    margin-left: clamp(calc(20px - var(--w)),
+      calc((100cqw - 6px - var(--hand-groups, 1) * var(--w) - (var(--hand-groups, 1) - 1) * 13px) / max(1, var(--hand-cards, 13) - var(--hand-groups, 1)) - var(--w)),
+      4px);
+  }
+  .roomy-cards #app.gameplay-page .hand-scroll .cards .card + .card { margin-left: 4px; }
+  #app.gameplay-page .hand-scroll .cards .card.selected { transform: translateY(-10px); }
+  #app.gameplay-page .hand-footer { gap: 6px 12px; padding: 6px 0 calc(8px + env(safe-area-inset-bottom)); }
+  #app.gameplay-page .hand-decision { flex: 1 1 100%; gap: 10px; }
+  #app.gameplay-page .selection-summary strong { font-size: 14px; }
+  #app.gameplay-page .hand-hint { display: none; }
+  #app.gameplay-page .hand-footer .button-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  #app.gameplay-page .hand-footer .button-row .button { min-width: 0; min-height: 46px; padding: 8px 6px; white-space: nowrap; }
+}
+
+/* Sideways phones: tools and actions share rows so the table keeps its height. */
+@media (max-height: 500px) and (orientation: landscape) {
+  body:has(#app.gameplay-page) .site-header { display: none; }
+  #app.gameplay-page { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 6px 10px; }
+  #app.gameplay-page > .room-heading { grid-column: 1; grid-row: 1; }
+  #app.gameplay-page > #table-switcher { display: none; }
+  #app.gameplay-page .seats > :first-child { margin-left: auto; }
+  #app.gameplay-page > .board-toolbar { grid-column: 2 !important; grid-row: 1; margin: 0; padding: 0; }
+  #app.gameplay-page > .game-layout { grid-column: 1 / -1; grid-row: 2; }
+  #app.gameplay-page .room-heading .button-row .button.secondary { display: none; }
+  #app.gameplay-page .felt-table { flex-direction: row; align-items: center; justify-content: space-between; padding: 6px 12px; gap: 12px; }
+  #app.gameplay-page .seats { flex: 1 1 auto; min-width: 0; }
+  #app.gameplay-page .deck-area { flex: none; gap: 14px; margin-block: 0; }
+  #app.gameplay-page .deck-area .card { --w: 50px; --h: 72px; }
+  #app.gameplay-page .deck-area .card-corner { font-size: 15px; }
+  #app.gameplay-page .deck-area .card-suit { font-size: 22px; }
+  #app.gameplay-page .deck-area .pile-caption { display: none; }
+  /* Cards on top; arrange tools and play buttons share the row beneath them. */
+  #app.gameplay-page .hand-panel { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "scroll scroll" "tools footer"; align-items: center; column-gap: 10px; }
+  #app.gameplay-page .hand-header { grid-area: tools; min-width: 0; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  #app.gameplay-page .hand-identity { display: none; }
+  #app.gameplay-page .hand-tools { width: 100%; }
+  #app.gameplay-page .hand-scroll { grid-area: scroll; padding-top: 12px; }
+  #app.gameplay-page .hand-footer { grid-area: footer; flex-wrap: nowrap; border-top: 0; padding-top: 0; }
+  #app.gameplay-page .hand-decision { flex: none; }
+  #app.gameplay-page .selection-summary { display: none; }
+  #app.gameplay-page .hand-turn-timing { width: auto; min-width: 96px; }
+  #app.gameplay-page .hand-footer .button-row { width: auto; flex: none; display: flex; }
+  #app.gameplay-page .hand-footer .button-row .button { min-width: 0; min-height: 40px; padding: 6px 12px; }
+}
+
+/* Phone waiting room: every seat and the host's Deal button fit the first screen.
+   Seats are compact three-column tiles; the deal bar sticks to the bottom edge while the table is in view. */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  /* One-line table heading outside play (play has its own slimmer row). */
+  #app.room-page:not(.gameplay-page) .room-heading { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  /* Same slim row as during play: round badge and connection, then invite and leave.
+     The generic "The friends' table" title stays in the accessible heading only. */
+  #app.room-page:not(.gameplay-page) .room-heading > div:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #app.room-page:not(.gameplay-page) .room-heading .eyebrow { order: 2; font-size: 0; }
+  #app.room-page:not(.gameplay-page) .room-heading .connection { font-size: 12px; }
+  #app.room-page:not(.gameplay-page) .room-heading h1 { display: flex; flex-wrap: nowrap; align-items: center; flex: none; font-size: 0; line-height: 1; }
+  #app.room-page:not(.gameplay-page) .room-heading .round-badge { flex: none; margin: 0; font-size: 12px; }
+  #app.room-page:not(.gameplay-page) .room-heading .button-row { flex-wrap: nowrap; }
+  #app.room-page:not(.gameplay-page) .room-heading .button { min-height: 40px; padding: 6px 12px; font-size: 13px; }
+  #app.room-page:not(.gameplay-page) .room-heading .leave-button { width: 40px; height: 40px; min-height: 40px; }
+  .waiting-emblem { display: none; }
+  .waiting-table { gap: 12px; }
+  .waiting-intro { gap: 6px; }
+  .waiting-intro h2 { font-size: 22px; }
+  .waiting-intro p { font-size: 14px; line-height: 1.4; }
+  .waiting-seats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .waiting-seat { min-height: 0; padding: 8px 4px; gap: 1px; border-radius: 14px; }
+  .waiting-avatar { width: 40px; height: 40px; margin-bottom: 2px; font-size: 18px; }
+  .waiting-seat strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .waiting-seat > span:not(.waiting-avatar) { font-size: 11px; }
+  /* Only problems are worth a line on a phone: away, not responding, reconnecting. */
+  .waiting-seat .player-presence:is([data-presence="online"], [data-presence="unknown"], [data-presence="bot"]),
+  .waiting-seat .player-presence:not([data-presence]) { display: none; }
+  .waiting-remove { min-height: 32px; padding: 2px 8px; font-size: 11px; }
+  .waiting-deal {
+    position: sticky; bottom: 0; z-index: 5; gap: 8px; margin: 0 -6px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: #0a2a2df2; box-shadow: 0 -8px 24px #00000059; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .waiting-deal > div:first-child { flex: 1 1 100%; }
+  /* The sentence still describes the Deal button for screen readers. */
+  .waiting-deal p { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .waiting-deal .button-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 100%; }
+  .waiting-deal .button-row .button { min-height: 48px; padding: 10px 12px; white-space: nowrap; }
+  .waiting-deal .button-row:has(.waiting-host-status) { display: flex; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .waiting-seats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .waiting-intro p, .waiting-progress { display: none; }
+  .waiting-deal > div:first-child { flex: 1 1 auto; }
+  .waiting-deal .button-row { width: auto; }
+}
+
+
+/* Phone sign-in: the account form starts on the first screen and never overflows.
+   Only the headline and one line of promise stay above it; the art and stats are desktop extras. */
+@media (max-width: 700px) {
+  #app.landing { gap: 16px; }
+  .entry-section { grid-template-columns: minmax(0, 1fr); }
+  .hero-copy { gap: 10px; }
+  .hero-copy h1 { font-size: clamp(32px, 10vw, 42px); line-height: 1.02; }
+  .hero-copy .hero-sub, .hero-copy .hero-details, .entry-section .card-art { display: none; }
+  .hero-copy .hero-note { font-size: 14px; }
+  .entry-card .button { white-space: normal; text-align: center; }
+}
+
+/* Phone round results: the outcome and "Deal another round" lead the page.
+   Order: result, your hand, then the finished table. The "X declared!" banner repeats the
+   result heading, so it stays only as the screen-reader announcement. */
+@media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  #app.room-page:has(.results) .table-column { display: flex; flex-direction: column; gap: 12px; }
+  #app.room-page:has(.results) .results { order: -2; }
+  #app.room-page:has(.results) .hand-panel { order: -1; }
+  #app.room-page:has(.results) .opponent-declaration {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  /* After the round there is nothing to drop, discard or declare, and the result is already on top. */
+  #app.room-page:has(.results) .hand-footer .button-row { display: none; }
+  #app.room-page:has(.results) .hand-panel { position: static; }
+  .results { gap: 14px; }
+  .results .button-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .results .button-row .button { min-width: 0; min-height: 46px; white-space: normal; text-align: center; }
+  .results .button-row .button.cream, .results .button-row [data-action="start"] { grid-column: 1 / -1; }
+  /* Your outcome, then "Deal another round", then the full score table and winning groups. */
+  .results > .round-next-step { order: 1; }
+  .results > .score-table-wrap, .results > .winner-hand { order: 2; }
+  .results .results-title h2, .results h2#round-results-title { font-size: clamp(24px, 7vw, 30px); line-height: 1.1; }
+  .results .personal-round { padding: 12px 14px; }
+  .results .score-table th, .results .score-table td { padding: 10px 6px; }
+  .results .score-table thead th { white-space: normal; }
+  /* Seat chips: one line of status at most, never spilling out of the chip. */
+  .seat > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Narrow phones: while all is well the connection label is just its green dot (screen readers
+   still hear "Connected"); Syncing and Reconnecting always show in full. */
+@media (max-width: 400px) {
+  #app.room-page .room-heading .connection:not(.offline) { display: inline-block; width: 1.05em; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+}
+
+/* Phone sheets: the main action of a long sheet stays reachable at the bottom edge,
+   matching the sticky sheet header. */
+@media (max-width: 640px) {
+  #tutorial-dialog .tutorial-navigation, #game-dialog .hand-view-footer {
+    position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); z-index: 2;
+    margin: 16px -20px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+    background: var(--ui-surface); border-top: 1px solid var(--ui-border); box-shadow: 0 -10px 24px #061a1d14;
+  }
+  #tutorial-dialog .tutorial-navigation .button { flex: 1; }
+}
+
+/* Phone profile: history filters are one swipeable row. */
+@media (max-width: 640px) {
+  .profile-history-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -20px; padding: 2px 20px; }
+  .profile-history-filters::-webkit-scrollbar { display: none; }
+  .profile-history-filters button { flex: none; }
+}

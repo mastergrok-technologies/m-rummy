@@ -42,4 +42,4 @@ Players add each other by username, see which friends are online, and invite a f
 
 ## Tests
 
-`test/friends.php` (uniform requests, accept/decline, mutual requests, presence and privacy, remove, invite rules and expiry, password bypass once and only for its table, routes), `test/ui-modules.test.mjs` (page, banner, badge, invite list) and `test/ui.test.mjs` (requests, adding, two-tap remove, joining from an invite at 390×844 and 844×390; inviting from the table).
+`test/friends.php` (uniform requests, accept/decline, mutual requests, presence and privacy, remove, invite rules and expiry, password bypass once and only for its table, routes), `test/ui-modules/` (page, banner, badge, invite list) and `test/ui/` (requests, adding, two-tap remove, joining from an invite at 390×844 and 844×390; inviting from the table).

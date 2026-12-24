@@ -17,4 +17,4 @@ Bots never see the stock order or another player's hand. They read only their ow
 
 ## Tests
 
-`test/bots.php` fixes the bot's 13 cards, the open card and the next closed card, so each decision is deterministic: open picks by level, useless and joker open cards left alone, Easy breaking a set, Hard keeping near-groups and starving the next player, Hard's first-turn drop, every level declaring, the pickup log, and all-bot tables playing out at every level. `test/ui-modules.test.mjs` and `test/ui.test.mjs` cover the picker, captions and the `level` sent with `addBot`.
+`test/bots.php` fixes the bot's 13 cards, the open card and the next closed card, so each decision is deterministic: open picks by level, useless and joker open cards left alone, Easy breaking a set, Hard keeping near-groups and starving the next player, Hard's first-turn drop, every level declaring, the pickup log, and all-bot tables playing out at every level. `test/ui-modules/` and `test/ui/` cover the picker, captions and the `level` sent with `addBot`.

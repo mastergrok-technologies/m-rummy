@@ -17,9 +17,9 @@ python3 tools/package.py    # build dist/m-rummy-hostinger.zip upload layout
 
 Run a single suite:
 - PHP rules/game: `php test/run.php` (also `test/accounts.php`, `test/account-settings.php`, `test/tables.php`, `test/presence.php`, `test/deploy.php`)
-- Node unit: `node --test test/board-state.test.mjs` or `node --test test/ui-modules.test.mjs`
+- Node unit: `node --test test/board-state.test.mjs` or `node --test test/ui-modules/*.test.mjs` (one file per area; shared helpers in `test/ui-modules/helpers.mjs`)
 - HTTP integration (spawns a temp PHP server with `RUMMY_TEST_DATA_DIR`): `node --test test/http.test.mjs`
-- Filter by name: `node --test --test-name-pattern="<regex>" test/ui-modules.test.mjs`
+- Filter by name: `node --test --test-name-pattern="<regex>" test/ui-modules/*.test.mjs`
 - Browser (optional, Playwright, not in `npm test`): `npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium && npm run test:ui`
 
 The PHP test harness is homemade (`test/helpers.php`: `test()`, `same()`, `check()`, `rejects()`, `cards('S1 H13 J0')` card-spec builder, `table()`). It stops at the first failure.
@@ -40,13 +40,14 @@ The PHP test harness is homemade (`test/helpers.php`: `test()`, `same()`, `check
 - **No background process:** turn timers and bot moves advance lazily in `rummy_tick` on any request from a seated player.
 - **Information hiding:** `rummy_public` must never leak opponents' hands or stock order during a round. Hands become public only in finished-round results.
 
-**Adding an API route needs three edits:** the route allowlist in `rummy_api()`, the `RewriteRule` in `public/.htaccess` (production Apache/LiteSpeed), and the handler in `rummy_handle()`. `public/router.php` (dev server only) matches `/api/[a-z]+` generically, but **new static files must be added to its explicit allowlist** (currently `ui/**.js`, `assets/figma/**`, `fonts/*.woff2` plus named files) or they 404 locally. The production CSP is `default-src 'self'`, so fonts and scripts must be self-hosted.
+**Adding an API route needs three edits:** the route allowlist in `rummy_api()`, the `RewriteRule` in `public/.htaccess` (production Apache/LiteSpeed), and the handler in `rummy_handle()`. `public/router.php` (dev server only) matches `/api/[a-z]+` generically, but **new static files must be added to its explicit allowlist** (currently `ui/**.js`, `app/**.js`, `voice/**.js`, `styles/*.css`, `assets/figma/**`, `fonts/*.woff2` plus named files) or they 404 locally. The production CSP is `default-src 'self'`, so fonts and scripts must be self-hosted.
 
 ### Frontend (`public/`)
 
-- `public/app.js` is the single controller: state, polling (~1.2s `/api/tables`), timers, requests, DOM event delegation, view orchestration.
+- The controller is `public/app.js` (entry: installs listeners in order, boots) plus feature modules in `public/app/*.js`: state, polling (~1.2s `/api/tables`), timers, requests, DOM event delegation, view orchestration. Shared mutable state is the `S` object in `app/core.js` (`S.state`, `S.account`, `S.busy`…). See `docs/frontend-modules.md` for the module map.
+- **Keep every file under 400 lines.** Split by feature into a new module (and add it to the `check` script) rather than growing a file.
 - `public/ui/**` and `public/board-state.js` are **pure rendering/calculation functions** taking explicit inputs (including an escape helper) and returning HTML strings. They are unit-tested in `test/ui-modules.test.mjs`. Follow `docs/frontend-modules.md`: keep state, listeners, requests and timers in `app.js`. Don't import mutable globals into UI modules. Escape untrusted values. Preserve existing DOM IDs/data attributes, since `app.js` and the Playwright tests depend on them.
-- Styles: `design-system.css` holds tokens, self-hosted fonts and shared controls, all inside `:where()` (zero specificity). `style.css` holds every screen. It loads first, yet its rules still win. Table pages use a night theme through `body:has(#app.room-page)`. See the "Shared visual foundation" section of `docs/frontend-modules.md` for the responsive rules (e.g. the phone hand dock).
+- Styles: `design-system.css` holds tokens, self-hosted fonts and shared controls, all inside `:where()` (zero specificity). `public/styles/*.css` hold every screen, split into ordered files (`01-…` to `09-…`) linked in that order from `index.html` and `offline.html` and listed in `sw.js` `STYLES`. They load first, yet their rules still win. Table pages use a night theme through `body:has(#app.room-page)`. See the "Shared visual foundation" section of `docs/frontend-modules.md` for the responsive rules (e.g. the phone hand dock).
 - `sw.js` only caches the offline page assets (`CACHE` name versioned). It must never intercept `/api/*`. Bump the cache name when changing cached files.
 
 ### Deployment layout

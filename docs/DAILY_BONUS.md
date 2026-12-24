@@ -22,4 +22,4 @@ A free play-points bonus, claimed once per day from the **Daily bonus** card on 
 
 ## Tests
 
-`test/accounts.php` (IST day boundary, amounts and cap, once per day, streak reset, history tab, leaderboard exclusion, privacy), `test/rounds.php` (route method and body), `test/ui-modules.test.mjs` (card states) and `test/ui.test.mjs` (claim, figures, refused claim at 390 px and 320 px).
+`test/accounts.php` (IST day boundary, amounts and cap, once per day, streak reset, history tab, leaderboard exclusion, privacy), `test/rounds.php` (route method and body), `test/ui-modules/` (card states) and `test/ui/` (claim, figures, refused claim at 390 px and 320 px).

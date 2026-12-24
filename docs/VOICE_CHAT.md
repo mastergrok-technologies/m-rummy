@@ -160,5 +160,5 @@ If someone tapped "Don't allow", they can change it, then reload the page and jo
 - For each pair, the player with the lexicographically smaller ID makes the offer. It retries once if a connection fails or isn't up within 15 s.
 - Voice changes never bump the game's room version, so they cannot make a move stale.
 - Code: [`server/voice.php`](../server/voice.php) (membership, signals, credentials), `rummy_voice_action` in [`server/bootstrap.php`](../server/bootstrap.php), [`public/voice.js`](../public/voice.js) (microphone and connections), [`public/ui/voice.js`](../public/ui/voice.js) (markup).
-- Tests: [`test/voice.php`](../test/voice.php), [`test/http.test.mjs`](../test/http.test.mjs), [`test/ui-modules.test.mjs`](../test/ui-modules.test.mjs), [`test/ui.test.mjs`](../test/ui.test.mjs) (optional browser test).
+- Tests: [`test/voice.php`](../test/voice.php), [`test/http.test.mjs`](../test/http.test.mjs), [`test/ui-modules/`](../test/ui-modules/), [`test/ui/`](../test/ui.test.mjs) (optional browser test).
 - Design: [voice chat spec](superpowers/specs/2026-12-22-voice-chat-design.md).

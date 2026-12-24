@@ -176,9 +176,9 @@ Payments never take a balance below zero, and the winner receives exactly what w
   outside rank and privacy.
 - HTTP: `test/http.test.mjs` covers the arrange action and the leaderboard's
   auth and response shape.
-- Node: `test/ui-modules.test.mjs` covers the mode pills, banner, labels,
+- Node: `test/ui-modules/` covers the mode pills, banner, labels,
   results, tie notes, arrange helper and leaderboard markup.
-- Browser: `test/ui.test.mjs` covers creating with a mode (390 and 320 px),
+- Browser: `test/ui/` covers creating with a mode (390 and 320 px),
   Arrange, pool banner and game over, deals tie results, and the leaderboard
   tabs and error retry (390 and 320 px). Set `MODE_SCREENSHOT_DIR` to save phone
   screenshots.
