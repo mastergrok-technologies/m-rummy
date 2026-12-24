@@ -13,7 +13,7 @@ One tap from the home screen seats a signed-in player at a table in their chosen
 
 - `rummy_quick_play` looks for open quick tables in the same mode and target: not playing, no game in progress, no password, fewer than 6 seats, at least one human. It joins the one with the most humans waiting. Already waiting at one in that mode? It returns that table.
 - Otherwise it opens a new quick table with you as host. With a host access code configured (`create_room_key`), Quick Play can join tables but not open them.
-- The usual limits apply: 3 tables per player and `max_rooms`.
+- The usual limits apply: one table per player and `max_rooms`.
 
 ## Dealing by itself
 

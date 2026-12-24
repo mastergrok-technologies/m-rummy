@@ -33,7 +33,7 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
         $humans = count(array_filter($room['players'], fn($p) => !$p['bot']));
         if ($humans > $bestHumans) { $best = $code; $bestHumans = $humans; }
     }
-    rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
+    rummy_require(count(rummy_joined_codes($store, $id)) < rummy_table_limit($config), 'Leave your current table before you start or join another game.');
     $name = $store['users'][$id]['name'];
     if ($best !== null) {
         $room = &$store['rooms'][$best];

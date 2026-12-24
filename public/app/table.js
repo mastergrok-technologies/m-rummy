@@ -5,10 +5,10 @@ import { modeBadgeMarkup } from '../ui/game-modes.js';
 import { avatarSource } from '../ui/avatars.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
 import { gameplayMarkup } from '../ui/gameplay.js';
-import { remainingSeconds } from '../board-state.js';
+import { arranging, gameplayGuidance, remainingSeconds } from '../board-state.js';
 import { isRoomCode } from '../ui/invite.js';
 import { joinedTablesMarkup, tablePickerMarkup } from '../ui/tables.js';
-import { action, poll, setConnection, syncControls, syncVoice } from './sync.js';
+import { action, poll, setConnection, submitCards, syncControls, syncVoice } from './sync.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, label, number, ranks, request, saveGroups, tableUi, toast, turnWarnings } from './core.js';
 import { dragDiscardLegal, endCardDrag, markDropPlaces, markHandFit, scheduleDragFrame } from './drag.js';
 import { accept, landing, refreshHomeTables, refreshOpenProfile, setAccount, showHome } from './home.js';
@@ -39,6 +39,7 @@ export function syncFlowControls() {
 export function turnText() {
   if (S.state.status === 'lobby') return 'The table is yours. Invite your people.';
   if (S.state.status === 'finished') return `${S.state.result.winnerName} takes the round.`;
+  if (S.state.showdown) return `${gameplayGuidance(S.state, new Set()).title}.`;
   const p = S.state.players.find(p => p.id === S.state.turn);
   return S.state.turn === S.state.me ? S.state.phase === 'draw' ? 'Your turn. Pick a card.' : 'Select a discard. Make your move.' : `${p.name} is ${S.state.phase === 'draw' ? 'drawing' : 'choosing a discard'}…`;
 }
@@ -206,6 +207,8 @@ export function updateClock() {
     ring.style.setProperty('--progress', current ? String(Math.min(1, seconds / 60)) : '0');
     ring.classList.toggle('urgent', current && seconds <= 15);
   }
+  // Time is nearly up after a declaration: send the groups as they stand.
+  if (seconds <= 2 && arranging(S.state) && !S.busy) submitCards();
   const el = document.querySelector('#turn-clock'); if (!el) return;
   el.textContent = `${seconds}s`; el.classList.toggle('urgent', seconds <= 15);
   const timing = document.querySelector('#hand-turn-timing');

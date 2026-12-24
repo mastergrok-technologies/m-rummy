@@ -98,6 +98,8 @@ export function syncControls(fresh = false) {
   if (status) status.textContent = S.busy ? 'Sending your action…' : '';
 }
 export function setConnection(next) { S.connection = next; syncControls(); }
+/** After a declaration: score me on the groups I have on screen. */
+export const submitCards = () => action('submit', { groups: S.groups.map(group => group.ids) });
 export async function action(actionName, extra = {}) {
   if (S.busy || !S.state || S.connection !== 'connected') return false;
   S.tableEpoch++; S.busy = true; syncControls();

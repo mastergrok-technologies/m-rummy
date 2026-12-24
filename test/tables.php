@@ -9,7 +9,7 @@ function tables_store(): array {
     $_COOKIE['mr_session'] = 'test-token'; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'test-csrf';
     return $store;
 }
-function tables_config(): array { return ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100]; }
+function tables_config(): array { return ['max_tables' => 3, 'create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100]; }
 function tables_add(array &$store, string $id): string {
     $r = rummy_create($id, "Player $id"); $store['rooms'][$r['code']] = $r; return $r['code'];
 }
@@ -17,20 +17,28 @@ test('One account can create three tables; cap and same-table rejoin are enforce
     $s = tables_store(); $codes = [];
     for ($i = 0; $i < 3; $i++) $codes[] = rummy_handle($s, tables_config(), 'create', 'POST', [])['code'];
     same(count(rummy_joined_codes($s, 'a')), 3);
-    rejects(function() use (&$s) { rummy_handle($s, tables_config(), 'create', 'POST', []); }, 'up to 3');
+    rejects(function() use (&$s) { rummy_handle($s, tables_config(), 'create', 'POST', []); }, 'Leave your current table');
     same(rummy_handle($s, tables_config(), 'join', 'POST', ['code' => $codes[0]])['code'], $codes[0]);
     $other = tables_add($s, 'b');
-    rejects(function() use (&$s, $other) { rummy_handle($s, tables_config(), 'join', 'POST', ['code' => $other]); }, 'up to 3');
+    rejects(function() use (&$s, $other) { rummy_handle($s, tables_config(), 'join', 'POST', ['code' => $other]); }, 'Leave your current table');
     $first = $s['rooms'][$codes[0]];
     rummy_handle($s, tables_config(), 'action', 'POST', ['code' => $codes[0], 'action' => 'leave', 'version' => $first['version']]);
     same(rummy_handle($s, tables_config(), 'join', 'POST', ['code' => $other])['code'], $other);
     same(count(rummy_joined_codes($s, 'a')), 3);
 });
+test('One game at a time: a player leaves their table before joining another', function() {
+    $s = tables_store(); $config = ['max_tables' => 1] + tables_config(); $code = rummy_handle($s, $config, 'create', 'POST', [])['code']; $other = tables_add($s, 'b');
+    rejects(function() use (&$s, $config) { rummy_handle($s, $config, 'create', 'POST', []); }, 'Leave your current table');
+    rejects(function() use (&$s, $config, $other) { rummy_handle($s, $config, 'join', 'POST', ['code' => $other]); }, 'Leave your current table');
+    rejects(function() use (&$s, $config) { rummy_quick_play($s, $config, 'a', 'points', null); }, 'Leave your current table');
+    rummy_handle($s, $config, 'action', 'POST', ['code' => $code, 'action' => 'leave', 'version' => $s['rooms'][$code]['version']]);
+    same(rummy_handle($s, $config, 'join', 'POST', ['code' => $other])['code'], $other);
+});
 test('Summary only lists own memberships and never leaks private hands or credentials', function() {
     $s = tables_store(); $own = tables_add($s, 'a'); $other = tables_add($s, 'b');
     rummy_join($s['rooms'][$own], 'b', 'Player b', ''); rummy_start($s['rooms'][$own], 'a', array_keys($s['users']));
     $view = rummy_tables_view($s, 'a', $own);
-    same(count($view['tables']), 1); same($view['tables'][0]['code'], $own); same($view['tableLimit'], 3);
+    same(count($view['tables']), 1); same($view['tables'][0]['code'], $own); same($view['tableLimit'], 1);
     same(count($view['active']['hand']), 13); check($view['tables'][0]['yourTurn']);
     $json = json_encode($view['tables']);
     foreach (['hand', 'stock', 'password', 'csrf', 'session', $other] as $secret) check(!str_contains($json, $secret));

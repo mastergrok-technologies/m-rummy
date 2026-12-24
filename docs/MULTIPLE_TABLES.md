@@ -5,7 +5,7 @@ private, free-play engine. This is not a claim of exact Figma visual fidelity.
 
 ## Contract
 
-- An account may occupy at most three tables, including waiting/finished tables.
+- An account may occupy `max_tables` tables (config, 1 by default: one game at a time), including waiting/finished tables.
   The limit is enforced under the existing exclusive storage lock.
 - Existing `/api/room` and command contracts remain compatible. Session responses
   add `rooms` and `tableLimit`; the original `room` field remains a fallback.

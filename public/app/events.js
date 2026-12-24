@@ -4,7 +4,7 @@ import { dropConsequence, gameplayGuidance } from '../board-state.js';
 import { inviteMarkup } from '../ui/table-flows.js';
 import { accountValidation } from '../ui/account.js';
 import { S, app, authIdentity, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, label, request, saveGroups, tableUi, toast } from './core.js';
-import { action, poll, setConnection, syncControls, voiceCommand } from './sync.js';
+import { action, poll, setConnection, submitCards, syncControls, voiceCommand } from './sync.js';
 import { sendChat, showGamePanel, showTutorial } from './panels.js';
 import { authError, changeAuthMode, openProfile, syncAuthControls } from './account.js';
 import { confirm, renderRoom, restoreTables, syncFlowControls } from './table.js';
@@ -103,6 +103,7 @@ export function install() {
         // falls through: the same discard as the Discard button.
       case 'discard': await discardCard([...S.selected][0]); break;
       case 'arrange': await action('arrange'); break;
+      case 'submit': await submitCards(); break;
       case 'newGame': await action('newGame'); break;
       case 'start': enterTableFullscreen(); await action('start'); break;
       case 'addBot': await action('addBot', { level: S.botLevel }); break;
