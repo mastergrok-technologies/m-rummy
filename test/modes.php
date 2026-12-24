@@ -86,7 +86,7 @@ test('Pool 101: exactly 101 eliminates, 100 does not, and eliminated players are
 
 test('Pool 201: exactly 201 eliminates, 200 does not', function() {
     $r = mode_table('pool', 201, 3);
-    set_total($r, 'p1', 176); set_total($r, 'p2', 175);
+    set_total($r, 'p1', 181); set_total($r, 'p2', 180);
     rummy_drop($r, 'p1'); rummy_drop($r, 'p2');
     same([seat($r, 'p1')['total'], seat($r, 'p1')['eliminated']], [201, 1]);
     same([seat($r, 'p2')['total'], seat($r, 'p2')['eliminated']], [200, 0]);
