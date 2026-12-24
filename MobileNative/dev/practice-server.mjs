@@ -13,7 +13,7 @@ const port = Number(process.env.PORT || 3177), wait = Number(process.env.WAIT ||
 const sessions = new Map(); let room = null, failures = 0;
 const bonus = { available: true, streak: 2, day: 3, amount: 300, nextAmount: 400, capDay: 7, resetsAt: Date.now() + 3600000 };
 let points = 1000, avatar = null, invites = [];
-let friends = [{ username: 'priya', name: 'Priya', avatar: 2, presence: 'online' }, { username: 'ravi_k', name: 'Ravi Kumar', avatar: 4, presence: 'offline' }], requests = [{ username: 'meena', name: 'Meena', avatar: 3 }];
+let friends = [{ username: 'priya', name: 'Priya', avatar: 2, presence: 'online' }, { username: 'ravi_k', name: 'Ravi Kumar', avatar: 4, presence: 'offline' }], requests = [{ username: 'meena', name: 'Meena', avatar: 3 }], people = ['Anita', 'Farhan', 'Joseph'].map((name, i) => ({ key: name, name, avatar: i + 5, asked: false }));
 const hex = bytes => randomBytes(bytes).toString('hex'), card = (suit, rank, pack = 0) => ({ id: `${pack}-${suit}-${rank}`, suit, rank });
 const groups = [['pure', [card('S', 4), card('S', 5), card('S', 6)]], ['pure', [card('H', 9), card('H', 10), card('H', 11), card('H', 12)]],
   ['set', [card('C', 7), card('D', 7), card('H', 7)]], ['sequence', [card('D', 2), { id: '0-J', suit: 'J', rank: 0 }, card('D', 4)]]];
@@ -63,7 +63,7 @@ const view = id => {
   return { code: room.code, host: room.host, status: room.status, round: room.round, version: room.version, me: id, hand: me.hand, handValue: me.hand.length === 13 ? 10 : null,
     players: room.players.map(({ hand, ...p }) => ({ ...p, count: hand.length, presence: p.bot ? 'bot' : 'online', avatar: null })), stockCount: room.stock.length, topDiscard: room.discard.at(-1) ?? null,
     indicator: room.indicator, wildRank: room.indicator?.rank ?? 0, turn, phase: room.phase, deadline: room.deadline, serverTime: Date.now(), drawnOpen: turn === id ? room.drawnOpen : null,
-    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value, showdown: room.showdown, voiceEnabled: true, voice: callers() };
+    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value, showdown: room.showdown, watch: me.dropped && room.status === 'playing' ? room.players.filter(p => !p.dropped && !p.bot).map(({ id, name, hand }) => ({ id, name, hand })) : null, voiceEnabled: true, voice: callers() };
 };
 const actions = {
   addBot(me, { level = 'medium' } = {}) { need(room.players.length < 6, 'This table is full.'); room.players.push({ ...player(`bot-${hex(8)}`, `Bot ${room.players.length}`, true), level }); },
@@ -94,7 +94,7 @@ const actions = {
   },
   /** The real server checks the groups; here ungrouped cards cost 5 each. */
   submit(me, { groups: sent }) { need(room.showdown, 'There is nothing to submit now.'); room.submitted = 5 * (13 - sent.filter(g => g.length > 2).flat().length); finish(room.players.find(p => p.id === room.showdown.id), 'declaration'); },
-  drop(me) { need(room.phase === 'draw', 'Discard before dropping.'); me.dropped = true; me.penalty = me.turns ? 40 : 20; finish(room.players.find(p => !p.dropped), 'last-player'); },
+  drop(me) { need(room.phase === 'draw', 'Discard before dropping.'); me.dropped = true; me.penalty = me.turns ? 40 : 20; if (room.players.filter(p => !p.dropped).length > 1) next(); else finish(room.players.find(p => !p.dropped), 'last-player'); },
 };
 const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 1, account: s.name ? { name: s.name, username: s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
 async function handle(request, response, body) {
@@ -130,8 +130,9 @@ async function handle(request, response, body) {
     if (op === 'accept') friends.push({ ...asked, presence: 'online' });
     if (op === 'accept' || op === 'decline') { need(asked, 'That friend request is no longer waiting.'); requests = requests.filter(r => r !== asked); }
     if (op === 'remove') friends = friends.filter(f => f.username !== username);
+    if (op === 'request') people = people.map(p => p.key === body.player ? { ...p, asked: true } : p);
     if (op === 'dismiss') invites = [];
-    return { friends, requests, invites };
+    return { friends, people, requests, invites };
   }
   if (route === 'create') { newRoom(session, body); return view(session.id); }
   if (route === 'quickplay') { newRoom(session, body); Object.assign(room, { quick: true, quickStartAt: Date.now() + 8000 }); return view(session.id); }

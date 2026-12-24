@@ -9,7 +9,7 @@ import { presenceName } from './counts.js';
 
 export function Person({ person, children }) {
   return <View style={styles.person}><View><Avatar person={person} size={44} />{person.presence && <View style={[styles.dot, { backgroundColor: person.presence === 'online' ? '#3cc28a' : person.presence === 'away' ? color.marigold : color.line }]} />}</View>
-    <View style={{ flex: 1 }}><Text strong numberOfLines={1} style={{ fontSize: 16 }}>{person.name}</Text><Text soft numberOfLines={1} style={{ fontSize: 13 }}>{person.presence ? `${presenceName(person.presence)}, ` : ''}@{person.username}</Text></View>{children}</View>;
+    <View style={{ flex: 1 }}><Text strong numberOfLines={1} style={{ fontSize: 16 }}>{person.name}</Text>{!!person.username && <Text soft numberOfLines={1} style={{ fontSize: 13 }}>{person.presence ? `${presenceName(person.presence)}, ` : ''}@{person.username}</Text>}</View>{children}</View>;
 }
 /** Removing takes two taps; the second must come soon. */
 function Remove({ friend, busy, onRemove }) {
@@ -24,6 +24,7 @@ export function Friends({ game }) {
     if (!/^@?[a-z0-9_]{3,24}$/i.test(username)) return game.say('Enter your friend’s username: 3–24 letters, numbers or underscores.', true);
     if (await change('request', { username })) { input.current?.clear(); name.current = ''; game.say('Request sent. You’ll be friends when they accept.'); }
   };
+  const ask = async person => { if (await change('request', { player: person.key })) game.say('Request sent. You’ll be friends when they accept.'); };
   const friends = data?.friends || [], online = friends.filter(friend => friend.presence === 'online').length;
   return <Page onRefresh={load}>
     <View><Text display style={{ fontSize: 30, lineHeight: 40 }}>Friends</Text>{!!friends.length && <Text soft>{online ? `${online} online now` : 'Nobody online right now'}</Text>}</View>
@@ -36,6 +37,8 @@ export function Friends({ game }) {
       {status === 'loading' && <Text soft>Loading your friends…</Text>}
       {status === 'error' && <View style={{ gap: 10 }}><Text style={{ color: color.danger }}>{error}</Text><Button kind="secondary" title="Try again" onPress={load} /></View>}
       {status === 'ready' && !friends.length && <Text>No friends yet. When someone accepts your request, you’ll see when they’re online and can invite them to your table.</Text>}</View>
+    {!!data?.people?.length && <View style={styles.list}><Text strong style={styles.heading}>Players</Text>
+      {data.people.map(person => <Person key={person.key} person={person}>{person.asked ? <Text soft>Request sent</Text> : <Button small kind="secondary" title="Add" label={`Add ${person.name}`} disabled={busy} onPress={() => ask(person)} />}</Person>)}</View>}
   </Page>;
 }
 const styles = StyleSheet.create({

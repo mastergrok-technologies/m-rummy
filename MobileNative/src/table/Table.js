@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { arrangedGroups, arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance } from '../../../public/board-state.js';
+import { arrangedGroups, arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance, watching } from '../../../public/board-state.js';
 import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
 import { Button, IconButton, Text, useBack, useNow } from '../ui.js';
@@ -11,6 +11,7 @@ import { ChatSheet } from '../social/ChatSheet.js';
 import { InviteSheet } from '../social/InviteSheet.js';
 import { color } from '../theme.js';
 import { feel } from '../feel.js';
+import { CardFace, cardName } from './CardFace.js';
 import { FLIGHT, HandCard } from './HandCard.js';
 import { Clock, GroupLabels, Pile, PlayZone, Seat, TableTabs } from './Places.js';
 import { Confirm, Results } from './Panels.js';
@@ -34,6 +35,11 @@ function LastCall({ room, offset, onTime }) {
   useEffect(() => { if (late) onTime(); }, [late]);
   return null;
 }
+/** A friend's cards, to look at only, where your own hand usually lies. */
+function FriendHand({ friend, table, isWild }) {
+  const step = Math.min(table.cardWidth + 4, (table.hand.width - table.cardWidth) / Math.max(1, friend.hand.length - 1));
+  return friend.hand.map((card, i) => <View key={card.id} accessible accessibilityLabel={cardName(card)} style={{ position: 'absolute', left: table.hand.x + i * step, top: table.hand.y }}><CardFace card={card} width={table.cardWidth} height={table.cardHeight} wild={isWild(card)} /></View>);
+}
 export function Table({ game }) {
   useKeepAwake();
   const { room, busy, clockOffset } = game, insets = useSafeAreaInsets(), { width, height } = useWindowDimensions();
@@ -51,6 +57,8 @@ export function Table({ game }) {
   const guide = gameplayGuidance(room, chosen), canDraw = myTurn && room.phase === 'draw' && !busy;
   const isWild = card => !!card && (card.rank === 0 || card.rank === room.wildRank);
 
+  // Out of this round: the friend whose cards you are looking at.
+  const [watched, setWatched] = useState(''), { any: canWatch, friend, next: nextFriend } = watching(room, watched);
   const box = { width: table.hand.width, left: table.hand.x, cardWidth: table.cardWidth, skip: flying };
   const base = useMemo(() => layoutHand(arrangement, box), [arrangement, table, flying]);
   const preview = held ? moveCard(arrangement, held.id, held.target) : arrangement;
@@ -147,22 +155,23 @@ export function Table({ game }) {
     </View>
 
     {playing && <>
-      <PlayZone box={table.declare} index={1} title="Declare" hint="Drop your last card" ready={finishing} hover={hover} onPress={() => declare(only())} />
+      {friend ? <View style={[styles.watching, { left: table.declare.x, top: table.declare.y, width: table.declare.width, height: table.declare.height }]}><Text strong numberOfLines={2} style={{ textAlign: 'center' }}>{friend.name}’s cards</Text><Text soft>You’re watching</Text></View> : <PlayZone box={table.declare} index={1} title="Declare" hint="Drop your last card" ready={finishing} hover={hover} onPress={() => declare(only())} />}
       <PlayZone box={table.discard} index={2} title="Discard" hint="Drop a card here" ready={finishing} hover={hover} onPress={() => discard(only())} />
       <Pile box={table.joker} label="Joker" card={room.indicator} wild />
       <Pile testID="stock" box={table.stock} label={`Closed (${room.stockCount})`} back active={canDraw} onPress={canDraw ? () => draw('stock') : undefined} />
       <Pile testID="open" box={table.open} label="Open" card={room.topDiscard} wild={isWild(room.topDiscard)} active={canDraw && !isWild(room.topDiscard)} onPress={canDraw ? () => draw('discard') : undefined} />
     </>}
     <View style={[styles.row, { left: table.tools.x, top: table.tools.y, width: table.tools.width, height: table.tools.height }]}>
-      <Button small kind="secondary" title="Sort" disabled={!room.hand.length} onPress={() => { feel.tick(); arrange(sortBySuit(room.hand)); setSelected(new Set()); }} />
-      <Button small kind="secondary" title="Arrange" disabled={!room.hand.length || busy} onPress={autoArrange} />
+      <Button small kind="secondary" title="Sort" disabled={!!friend || !room.hand.length} onPress={() => { feel.tick(); arrange(sortBySuit(room.hand)); setSelected(new Set()); }} />
+      <Button small kind="secondary" title="Arrange" disabled={!!friend || !room.hand.length || busy} onPress={autoArrange} />
       <Button small kind="secondary" title="Group" disabled={chosen.size < 2} onPress={() => { feel.tick(); arrange(groupCards(arrangement, chosen)); setSelected(new Set()); }} />
       <View style={{ flex: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} accessibilityLiveRegion="polite" style={[styles.guide, !game.connected && { color: color.danger }]}>{game.connected ? guide.title : 'Reconnecting…'}</Text>{!!latestNews && <Text soft numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ textAlign: 'center', fontSize: 12 }}>{latestNews}</Text>}</View>
-      {mustSubmit ? <Button small title="Submit cards" busy={busy} onPress={submit} /> : <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy || !!room.showdown} onPress={() => setOpen('drop')} />}
+      {mustSubmit ? <Button small title="Submit cards" busy={busy} onPress={submit} /> : canWatch ? <Button small title={nextFriend ? `Watch ${nextFriend.name}` : 'My cards'} onPress={() => { feel.tick(); setSelected(new Set()); setWatched(nextFriend?.id || ''); }} /> : <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy || !!room.showdown} onPress={() => setOpen('drop')} />}
     </View>
+    {friend ? <FriendHand friend={friend} table={table} isWild={isWild} /> : <>
     <GroupLabels sections={layout.sections} types={types} top={table.hand.y - 19} onUngroup={index => { feel.tick(); arrange(ungroup(arrangement, index)); }} />
     {[...room.hand].sort((a, b) => a.id < b.id ? -1 : 1).map(card => <HandCard key={card.id} card={card} table={table} slot={slots.get(card.id)?.x ?? table.open.x} order={slots.get(card.id)?.order ?? 0}
-      mode={flying === card.id ? 'flying' : held?.id === card.id ? 'held' : 'rest'} drops={drops} selected={chosen.has(card.id)} wild={isWild(card)} drawn={finishing && card.id === newest.current} from={seen.current.from.get(card.id)} hover={hover} on={on} />)}
+      mode={flying === card.id ? 'flying' : held?.id === card.id ? 'held' : 'rest'} drops={drops} selected={chosen.has(card.id)} wild={isWild(card)} drawn={finishing && card.id === newest.current} from={seen.current.from.get(card.id)} hover={hover} on={on} />)}</>}
 
     {room.status === 'finished' && room.result && <Results game={game} insets={insets} onChat={() => setOpen('chat')} onMenu={() => setOpen('menu')} />}
     {open === 'drop' && <Confirm insets={insets} title="Drop this round?" detail={dropConsequence(room)} yes="Drop" onNo={close} onYes={() => { close(); game.act('drop'); }} />}
@@ -176,5 +185,6 @@ const styles = StyleSheet.create({
   felt: { position: 'absolute', borderRadius: 22, backgroundColor: color.felt, borderWidth: 1.5, borderColor: color.brass },
   row: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 }, seats: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   mine: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.raised, borderWidth: 1.5, borderColor: 'transparent' },
+  watching: { position: 'absolute', alignItems: 'center', justifyContent: 'center', gap: 2, padding: 6, borderRadius: 16, borderWidth: 1.5, borderColor: color.marigold },
   guide: { textAlign: 'center', fontSize: 15 },
 });
