@@ -6,6 +6,7 @@ import { avatarSource } from '../ui/avatars.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
 import { gameplayMarkup } from '../ui/gameplay.js';
 import { remainingSeconds } from '../board-state.js';
+import { isRoomCode } from '../ui/invite.js';
 import { joinedTablesMarkup, tablePickerMarkup } from '../ui/tables.js';
 import { action, poll, setConnection, syncControls, syncVoice } from './sync.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, label, number, ranks, request, saveGroups, tableUi, toast, turnWarnings } from './core.js';
@@ -306,7 +307,7 @@ export async function restoreTables() {
   const memberships = S.session.rooms || (S.session.room ? [S.session.room] : []);
   const code = memberships.includes(preferred) ? preferred : memberships[0];
   const result = await request(`/api/tables${code ? `?code=${encodeURIComponent(code)}` : ''}`); acceptTableList(result);
-  if (S.account && /^[A-F0-9]{12}$/.test(invite || '') && !memberships.includes(invite)) { landing(); return; }
+  if (S.account && isRoomCode(invite || '') && !memberships.includes(invite)) { landing(); return; }
   if (result.active) { accept(result.active); history.replaceState({}, '', `/?room=${S.state.code}`); }
   else if (!S.tables.length) landing();
   else tablePicker();

@@ -7,7 +7,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Sign up with a username and password and receive **10,000 play points once**.
 - Keep a permanent player profile with a saved balance, wins, played rounds, and paginated points history.
 - Play for play points like real Points rummy: each registered loser pays their round penalty (× the configurable point value, default 1) to the winner, never more than they hold. Pool and Deals winners collect every player's final total when the game ends. Bot-only practice moves no points.
-- Create an invite-only table with a random 12-character code and optional password.
+- Create an invite-only table with a random 5-digit code and optional password.
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
 - Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).

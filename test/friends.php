@@ -19,6 +19,33 @@ function friends_table(array &$s, string $password = ''): string {
 }
 const T0 = 1798000200000;
 
+test('Table codes are five digits, and a new table never takes a code still in use or invited to', function() {
+    for ($i = 0; $i < 200; $i++) check(preg_match('/^[1-9][0-9]{4}$/D', rummy_code()) === 1, 'Five digits, no leading zero.');
+    foreach (['48213' => 1, 'ABCDEF123456' => 1, '4821' => 0, '482135' => 0, '4821A' => 0, "48213\n" => 0] as $code => $valid) same(preg_match(RUMMY_CODE_PATTERN, (string)$code), $valid, (string)$code);
+    // Leave exactly one free code: it must be the one picked.
+    $s = befriended(); foreach (range(10000, 99999) as $n) $s['rooms'][(string)$n] = [];
+    unset($s['rooms']['48213'], $s['rooms']['50001']);
+    $s['users']['b']['tableInvites'] = ['x' => ['code' => '50001']];
+    same(rummy_free_code($s), '48213');
+});
+test('A numeric code still works as a key after saving and loading', function() {
+    $s = befriended(); $code = friends_table($s, 'secret');
+    $s = json_decode(json_encode($s), true);
+    same(rummy_joined_codes($s, 'a'), [$code]); same(rummy_tables_view($s, 'a', $code)['active']['code'], $code);
+    rummy_friend_invite($s, 'a', 'user_b', $code, T0); $invite = rummy_social_summary($s, 'b', T0)['invites'][0];
+    same($invite['code'], $code); rummy_take_invite($s, 'b', $invite['id'], $code, T0);
+});
+test('Trying table codes is limited, for wrong codes and for tables you do not sit at', function() {
+    $s = befriended(); $code = friends_table($s, 'secret'); $now = rummy_now();
+    foreach (['a', 'c'] as $id) $s['sessions'][$id] = ['id' => $id, 'csrf' => 'x', 'expires' => $now + 60000, 'accountId' => $id];
+    $_GET = ['code' => '1']; $_COOKIE['mr_session'] = 'c';
+    $try = function(string $code) use (&$s) { return function() use (&$s, $code) { $_GET['code'] = $code; rummy_handle($s, [], 'room', 'GET', []); }; };
+    for ($i = 0; $i < 10; $i++) { rejects($try('00000'), 'not found'); rejects($try($code), 'Join this room first'); }
+    rejects($try('00000'), 'Too many'); rejects($try($code), 'Too many');
+    $_COOKIE['mr_session'] = 'a'; for ($i = 0; $i < 30; $i++) $try($code)();
+    $_GET = []; $_COOKIE = [];
+});
+
 test('A request reads the same whether or not the username exists', function() {
     $s = friends_store(); $before = $s;
     foreach (['nobody_here', 'user_a', '@User_A'] as $name) same(rummy_friend_request($s, 'a', $name), ['sent' => true]);

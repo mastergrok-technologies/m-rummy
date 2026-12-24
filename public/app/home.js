@@ -4,7 +4,7 @@ import { dailyBonusMarkup, homeAttentionMarkup, homeAvatarMarkup, homeMarkup, ho
 import { modeFromKey, modePickerMarkup, normalizeMode } from '../ui/game-modes.js';
 import { avatarSource } from '../ui/avatars.js';
 import { setupSummary } from '../ui/table-flows.js';
-import { inviteCode } from '../ui/invite.js';
+import { inviteCode, isRoomCode } from '../ui/invite.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, groupKey, label, looseKey, number, request, suits, tableUi, toast } from './core.js';
 import { chatIsRead, connectionNotice, markChatRead, rememberTable, renderRoom, renderTableSwitcher, stashTableUi, switchTable, syncChatIndicators, updateClock, updateTableClocks } from './table.js';
 import { poll, setConnection, syncControls, syncVoice } from './sync.js';
@@ -43,7 +43,7 @@ export function accept(next) {
 export function landing() {
   if (S.account) {
     const invite = new URLSearchParams(location.search).get('room') || '';
-    if (/^[a-fA-F0-9]{12}$/.test(invite) && !S.tables.some(t => t.code === invite.toUpperCase())) S.pendingHomeInvite = invite;
+    if (isRoomCode(invite) && !S.tables.some(t => t.code === invite.toUpperCase())) S.pendingHomeInvite = invite;
     showHome('points');
     return;
   }
@@ -54,7 +54,7 @@ export function landing() {
   if (invite) S.mode = 'join';
   app.innerHTML = `<section class="hero-copy"><div class="eyebrow"><span class="tiny-club">♣</span> The best seat is with friends</div><h1>Good cards.<br><em>Better company.</em></h1><p class="hero-sub">Your people. Your table. Bring everyone together for a little rummy, wherever the evening finds you.</p><div class="hero-details"><span><b>13</b> cards</span><i></i><span><b>2–6</b> players</span><i></i><span><b>∞</b> good times</span></div><div class="hero-note"><span>✦</span> Private rooms. Friendly points. Always free.</div></section>
     <section class="entry-section"><div class="card-art" aria-hidden="true"><div class="art-ring"></div><div class="art-card art-one">${card({ id: 'hero1', rank: 11, suit: 'S' })}</div><div class="art-card art-two">${card({ id: 'hero2', rank: 12, suit: 'H' })}</div><div class="art-card art-three">${card({ id: 'hero3', rank: 13, suit: 'C' })}</div><span class="art-star">✧</span><span class="art-caption">A little luck. A little skill.</span></div>
-    <div class="entry-card"><div class="tabs" role="tablist" aria-label="Table options"><button role="tab" aria-selected="${S.mode === 'create'}" data-mode="create">Create a table</button><button role="tab" aria-selected="${S.mode === 'join'}" data-mode="join">Join friends</button></div><form id="entry-form"><label for="player-name">What should we call you?</label><input id="player-name" name="name" placeholder="Your name" minlength="2" maxlength="24" autocomplete="nickname" required value="${esc(localStorage.getItem('mr-name') || '')}">${S.mode === 'join' ? `<label for="room-code">Your invite code</label><input id="room-code" name="code" class="code-input" placeholder="e.g. A1B2C3D4E5F6" maxlength="12" pattern="[a-fA-F0-9]{12}" required value="${esc(invite)}">` : ''}<label for="room-password">Room password <span>${S.mode === 'create' ? '(optional)' : '(if your host set one)'}</span></label><input id="room-password" name="password" type="password" maxlength="100" placeholder="${S.mode === 'create' ? 'A little extra privacy' : 'Ask your host'}" autocomplete="off">${S.mode === 'create' ? '<details class="access-details"><summary>Have a host access code?</summary><label for="access-key">Server access code</label><input id="access-key" name="accessKey" type="password" autocomplete="off" maxlength="200" placeholder="Only if configured on your server"></details>' : ''}<button class="button primary full" type="submit">${S.mode === 'create' ? 'Create your table' : 'Take your seat'} <span aria-hidden="true">↗</span></button><p class="entry-note">${S.mode === 'create' ? 'Invite friends with a link, or warm up with a bot.' : 'One invite link. A whole evening of possibilities.'}</p></form></div></section>
+    <div class="entry-card"><div class="tabs" role="tablist" aria-label="Table options"><button role="tab" aria-selected="${S.mode === 'create'}" data-mode="create">Create a table</button><button role="tab" aria-selected="${S.mode === 'join'}" data-mode="join">Join friends</button></div><form id="entry-form"><label for="player-name">What should we call you?</label><input id="player-name" name="name" placeholder="Your name" minlength="2" maxlength="24" autocomplete="nickname" required value="${esc(localStorage.getItem('mr-name') || '')}">${S.mode === 'join' ? `<label for="room-code">Your invite code</label><input id="room-code" name="code" class="code-input" placeholder="e.g. 48213" inputmode="numeric" maxlength="12" pattern="[0-9]{5}|[a-fA-F0-9]{12}" required value="${esc(invite)}">` : ''}<label for="room-password">Room password <span>${S.mode === 'create' ? '(optional)' : '(if your host set one)'}</span></label><input id="room-password" name="password" type="password" maxlength="100" placeholder="${S.mode === 'create' ? 'A little extra privacy' : 'Ask your host'}" autocomplete="off">${S.mode === 'create' ? '<details class="access-details"><summary>Have a host access code?</summary><label for="access-key">Server access code</label><input id="access-key" name="accessKey" type="password" autocomplete="off" maxlength="200" placeholder="Only if configured on your server"></details>' : ''}<button class="button primary full" type="submit">${S.mode === 'create' ? 'Create your table' : 'Take your seat'} <span aria-hidden="true">↗</span></button><p class="entry-note">${S.mode === 'create' ? 'Invite friends with a link, or warm up with a bot.' : 'One invite link. A whole evening of possibilities.'}</p></form></div></section>
     <section class="bottom-strip"><span class="mini-suits">♠ <span>♥</span> ♣ <span>♦</span></span><p>Same favourite game.<br><strong>A table that’s all yours.</strong></p><div><span>1. Make a table</span><span>2. Invite your people</span><span>3. Let the cards talk</span></div></section>`;
   if (!S.account) renderAuth();
   else {
@@ -279,7 +279,7 @@ export function install() {
     if (tableEntryMode === 'join') {
       const code = inviteCode(data.code,location.origin);
       if (!code) {
-        document.querySelector('#table-entry-error').textContent = 'Enter a 12-character invite code or a full invite link from this site.';
+        document.querySelector('#table-entry-error').textContent = 'Enter the 5-digit table code or a full invite link from this site.';
         document.querySelector('#new-table-code').setAttribute('aria-invalid','true'); document.querySelector('#new-table-code').focus(); return;
       }
       data.code = code; document.querySelector('#new-table-code').value = code;

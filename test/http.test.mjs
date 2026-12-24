@@ -98,7 +98,7 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   assert.equal((await request(a, 'profile?filter=invalid')).status, 400);
   assert.equal((await request(a, 'profile?filter=win')).body.historyTotal, 0);
   const created = await request(a, 'create', { name: 'Sunil', password: 'friends' }); assert.equal(created.status, 200);
-  const code = created.body.code;
+  const code = created.body.code; assert.match(code, /^[1-9]\d{4}$/);
   assert.equal(created.body.players.find(p => p.id === a.id).avatar, 2);
   const voiceOff = await request(a, 'action', { code, action: 'voice', op: 'join' });
   assert.equal(voiceOff.status, 400); assert.equal(voiceOff.body.error, 'Voice chat is not set up on this server.');
