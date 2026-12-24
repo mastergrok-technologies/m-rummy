@@ -100,7 +100,7 @@ test('Every level declares a valid hand instead of discarding', function() {
     foreach (RUMMY_BOT_LEVELS as $level) {
         $r = bot_table($level, 'S1 S3 S4 H4 H5 H6 D7 C7 H7 S9 S10 S11 S12', 'D1', 'S5');
         rummy_tick($r);
-        same([$r['status'], $r['result']['winner'], $r['result']['reason']], ['finished', $r['players'][1]['id'], 'declaration'], $level);
+        rummy_submit($r, 'p0', []); same([$r['status'], $r['result']['winner'], $r['result']['reason']], ['finished', $r['players'][1]['id'], 'declaration'], $level);
     }
 });
 
