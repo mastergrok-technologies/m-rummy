@@ -103,7 +103,8 @@ deal is cleared. The host deals again to replay that deal.
 
 `create` also takes `seats` (2–6, or 0 when the host deals) and `value` (1–100 play points per card point). With `seats`
 set, the table holds exactly that many people, takes no bots, and the first round is dealt when the last one joins
-(`rummy_table_terms`, the join route). After that the host deals each round.
+(`rummy_table_terms`, the join route). After that a Points table deals the next round 20 seconds after each result (the host can deal sooner);
+in Pool and Deals the host deals each round.
 
 If voice is set up (docs/VOICE_CHAT.md), everyone at a friends table joins the call by themselves when the cards are dealt,
 muted, with only a Mute/Unmute button (`voiceCommand('auto')` in `public/app/sync.js`).

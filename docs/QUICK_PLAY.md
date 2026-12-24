@@ -6,7 +6,7 @@ One tap from the home screen seats a signed-in player at a table in their chosen
 
 - **Home → Play tab → Quick Play.** Pick Points, Pool 101, Pool 201 or Deals 2 (remembered on the device, `mr-quick-mode`) and tap **Play now**.
 - You land in the waiting room of a Quick Play table. A banner counts down: "First deal in 12 s". Alone, it adds "practice bots fill empty seats".
-- After each result the banner reads "Next deal in 15 s". Leave between rounds as usual.
+- After each result the banner reads "Next deal in 20 s". Leave between rounds as usual.
 - Quick tables keep their mode (the mode picker is hidden; `setMode` is refused). The host can still deal early, add bots or invite friends.
 
 ## Matching (`server/quickplay.php`)
@@ -23,7 +23,7 @@ One tap from the home screen seats a signed-in player at a table in their chosen
 | --- | --- |
 | A table opens | 20 s later (`RUMMY_QUICK_FILL_MS`) |
 | A second player joins the waiting room | within 8 s (`RUMMY_QUICK_GATHER_MS`); at once when 6 are seated |
-| A round or deal finishes | 15 s after the result (`RUMMY_QUICK_NEXT_MS`), scheduled once per round |
+| A round or deal finishes | 20 s after the result (`RUMMY_QUICK_NEXT_MS`), scheduled once per round. Every Points table does this, not only Quick Play |
 
 When the deal is due: a finished Pool or Deals game starts a new game; a player alone gets two Medium bots (up to 3 seats); then the host's deal runs with the configured point value. A deal that cannot start never fails the poll.
 

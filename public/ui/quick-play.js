@@ -11,12 +11,12 @@ export function quickPlayMarkup(choice = { mode: 'points', target: 0 }) {
 export function quickSeconds(startAt, now) {
   return Number.isFinite(startAt) ? Math.max(0, Math.ceil((startAt - now) / 1000)) : null;
 }
-/** "Dealing in 12 s" banner for a quick table between rounds, or '' for other tables. */
+/** "Dealing in 12 s" banner for a table that deals itself: a quick table, or any Points table between rounds. */
 export function quickBannerMarkup(state, now) {
-  if (!state?.quick || state.status === 'playing') return '';
+  if (!(state?.quick || state?.quickStartAt) || state.status === 'playing') return '';
   const seconds = quickSeconds(state.quickStartAt, now);
   const lone = state.players.filter(p => !p.bot).length === 1;
   const what = state.status === 'lobby' ? 'First deal' : 'Next deal';
   const text = seconds === null ? `${what} starts when the table is ready` : `${what} in <strong data-quick-countdown>${seconds}</strong> s`;
-  return `<p class="quick-banner" role="status"><span class="quick-banner-tag">Quick Play</span><span>${text}${lone && state.status === 'lobby' ? ' · practice bots fill empty seats' : ''}</span></p>`;
+  return `<p class="quick-banner" role="status">${state.quick ? '<span class="quick-banner-tag">Quick Play</span>' : ''}<span>${text}${lone && state.status === 'lobby' ? ' · practice bots fill empty seats' : ''}</span></p>`;
 }

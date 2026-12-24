@@ -25,7 +25,9 @@ test('quick banner counts down to the deal and only shows on quick tables betwee
   assert.doesNotMatch(quickBannerMarkup({ ...state, players: [{ id: 'me' }, { id: 'x' }] }, 0), /practice bots/);
   assert.match(quickBannerMarkup({ ...state, quickStartAt: null }, 0), /starts when the table is ready/);
   assert.equal(quickBannerMarkup({ ...state, status: 'playing' }, 0), '');
-  assert.equal(quickBannerMarkup({ ...state, quick: false }, 0), '');
+  assert.equal(quickBannerMarkup({ ...state, quick: false, quickStartAt: null }, 0), '');
+  const points = quickBannerMarkup({ ...state, quick: false, status: 'finished', quickStartAt: 20_000 }, 0);
+  assert.match(points, /Next deal in <strong data-quick-countdown>20/); assert.doesNotMatch(points, /Quick Play/);
 });
 
 test('the waiting room of a quick table shows the countdown and no mode picker', () => {
