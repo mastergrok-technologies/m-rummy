@@ -1,6 +1,6 @@
 /* M Rummy design system: tokens, type, base elements and shared controls.
-   Loads after style.css. Everything below the tokens is wrapped in :where() so it
-   carries zero specificity: screen rules in style.css always win without !important. */
+   Loads after the screen styles in styles/*.css. Everything below the tokens is wrapped in :where() so it
+   carries zero specificity: screen rules in styles/*.css always win without !important. */
 
 @font-face {
   font-family: 'Rozha One';

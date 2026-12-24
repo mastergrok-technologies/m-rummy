@@ -22,4 +22,4 @@ Players can reopen any of their last 50 finished rounds or deals, after the tabl
 
 ## Tests
 
-`test/rounds.php` (saving, owners, cap and cleanup, pool awards, privacy of IDs, route validation), `test/ui-modules.test.mjs` (markup) and `test/ui.test.mjs` (list, paging, detail, errors and entry points at 390×844 and 844×390).
+`test/rounds.php` (saving, owners, cap and cleanup, pool awards, privacy of IDs, route validation), `test/ui-modules/` (markup) and `test/ui/` (list, paging, detail, errors and entry points at 390×844 and 844×390).

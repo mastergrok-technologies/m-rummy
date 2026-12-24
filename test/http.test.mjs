@@ -34,13 +34,19 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
     const response = await fetch(`${base}/fonts/${font}`); assert.equal(response.status, 200, `${font} must be served by the PHP router`);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(`public/fonts/${font}`));
   }
-  for (const file of ['offline.js', 'app.js', 'board-state.js', 'tutorial.js', 'ui/gameplay.js', 'ui/waiting-room.js', 'ui/panels/chat.js', 'ui/profile.js', 'ui/avatars.js', 'ui/account-pages.js', 'ui/round-results.js', 'ui/tutorial.js', 'ui/invite.js', 'ui/table-flows.js']) {
+  for (const file of ['offline.js', 'app.js', 'board-state.js', 'tutorial.js', 'ui/gameplay.js', 'ui/waiting-room.js', 'ui/panels/chat.js', 'ui/profile.js', 'ui/avatars.js', 'ui/account-pages.js', 'ui/round-results.js', 'ui/tutorial.js', 'ui/invite.js', 'ui/table-flows.js', 'app/core.js', 'app/sync.js', 'app/social.js', 'voice.js', 'voice/support.js', 'voice/ice.js', 'voice/debug.js']) {
     const module = await fetch(`${base}/${file}`); assert.equal(module.status, 200, `${file} must be served by the PHP router`);
     assert.match(module.headers.get('content-type'), /javascript/);
     // Drain and verify full source; leaving a large response unread can pause
     // Node's fetch parser while the PHP development server closes the socket.
     assert.equal(await module.text(), await readFile(`public/${file}`, 'utf8'));
   }
+  // Screen styles are split into ordered files under styles/.
+  for (const file of ['styles/01-shell-cards-landing-table.css', 'styles/09-features.css']) {
+    const sheet = await fetch(`${base}/${file}`); assert.equal(sheet.status, 200, `${file} must be served`);
+    assert.match(sheet.headers.get('content-type'), /css/); assert.equal(await sheet.text(), await readFile(`public/${file}`, 'utf8'));
+  }
+  assert.equal((await fetch(`${base}/styles/missing.css`)).status, 404);
   for (const file of ['assets/figma/waiting-table.png', 'assets/figma/avatar-2.svg', 'assets/figma/home/pattern.png']) {
     const asset = await fetch(`${base}/${file}`);
     assert.equal(asset.status, 200, `${file} must be served`);
