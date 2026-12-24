@@ -90,10 +90,11 @@ test('the turn-start chime and vibration fire once per real turn start, never on
 
 test('the last ten seconds of your turn tick once a second and vibrate once', async t => {
   const init = () => { window.__soundLog = []; window.__vibrations = []; Navigator.prototype.vibrate = function (p) { window.__vibrations.push(p); return true; }; };
-  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { deadline: Date.now() + 13000 }, { init });
-  await page.waitForTimeout(6000);
-  const ticks = await page.evaluate(() => window.__soundLog.filter(cue => cue === 'tick').length);
-  assert.ok(ticks >= 2 && ticks <= 4, `ticks in the last seconds: ${ticks}`);
+  // The browser takes a while to open, so compare with the time really left instead of a fixed count.
+  const deadline = Date.now() + 16000, { page, errors } = await fixture(t, { width: 390, height: 844 }, false, { deadline }, { init });
+  await page.waitForTimeout(Math.max(0, deadline - 5500 - Date.now()));
+  const { ticks, left } = await page.evaluate(end => ({ ticks: window.__soundLog.filter(cue => cue === 'tick').length, left: Math.ceil((end - Date.now()) / 1000) }), deadline);
+  assert.ok(ticks >= 2 && Math.abs(ticks - (10 - left)) <= 1, `${ticks} ticks with ${left} s left`);
   assert.deepEqual(await page.evaluate(() => window.__vibrations), [[90]]);
   assert.deepEqual(errors, []);
 });
