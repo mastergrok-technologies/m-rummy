@@ -3,7 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browser, cardPoint, cardTap, dragShot, fixture, groupEnd, groupIds, liftCard, makeGroup, nextPoll, open, page, touchDrag } from './helpers.mjs';
+import { cardPoint, cardTap, dragShot, fixture, groupEnd, groupIds, liftCard, makeGroup, nextPoll, open, touchDrag } from './helpers.mjs';
 
 test('a poll arriving mid-drag keeps the lifted card and the drag still drops', async t => {
   const { page, room, requests, errors } = await fixture(t, { width: 390, height: 844 });

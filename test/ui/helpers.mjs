@@ -95,11 +95,6 @@ export const cardTap = { position: { x: 8, y: 24 } };
 export const typeSidebarDraft = async (page, text) => { const input = page.locator('#chat-input'); if (await input.isVisible()) await input.fill(text); else await input.evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); }, text); };
 export const showHand = async page => { const button = page.locator('[data-action="show-hand"]'); if (await button.isVisible()) await button.click(); };
 export const close = page => page.getByRole('button', { name: 'Close table panel' }).click();
-export const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
-export const page = await browser.newPage({viewport:{width:1920,height:1080}});
-export let release;const gate=new Promise(r=>release=r);
-export const path=new URL(route.request().url()).pathname;
-export const file=path==='/'?'index.html':path.slice(1);
 export const waitingPlayer = (id, name, extra = {}) => ({ id, name, total: 0, count: 0, turns: 0, presence: 'online', ...extra });
 export async function waitingScreenshot(page, name) {
   await page.locator('.waiting-page img').evaluateAll(images => Promise.all(images.map(image => image.decode())));

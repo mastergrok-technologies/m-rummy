@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { browser, cardTap, dragTo, figmaPlayers, fixture, groupIds, hitMisses, joinVoice, lobby, makeGroup, open, overlaps, page, path, phone, pressCard, release, requested, screenCalls, screenStub, voiceFit, voiceShot, voiceTable } from './helpers.mjs';
+import { cardTap, dragTo, figmaPlayers, fixture, groupIds, hitMisses, joinVoice, lobby, makeGroup, open, overlaps, phone, pressCard, requested, screenCalls, screenStub, voiceFit, voiceShot, voiceTable } from './helpers.mjs';
 
 test('the toggle off skips full screen', async t => {
   const { page, errors } = await fixture(t, phone, false, {}, { init: screenStub });

@@ -3,7 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountFixture, cardPoint, center, dragShot, fixture, groupEnd, groupIds, liftCard, lobby, makeGroup, modeShot, nextPoll, noOverflow, open, page, touchDrag } from './helpers.mjs';
+import { accountFixture, cardPoint, center, dragShot, fixture, groupEnd, groupIds, liftCard, lobby, makeGroup, modeShot, nextPoll, noOverflow, open, touchDrag } from './helpers.mjs';
 
 // ---------- Friends, requests and table invites (server/friends.php) ----------
 for (const [width, height] of [[390, 844], [844, 390]]) {

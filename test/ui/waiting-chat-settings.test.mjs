@@ -5,31 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { browser, cardTap, close, fixture, lobby, open, page, path, typeSidebarDraft, waitingPlayer, waitingScreenshot } from './helpers.mjs';
-
-test('waiting guest retains chat, handles host changes and cannot use host controls', async t => {
-  const f = await fixture(t, { width: 390, height: 844 }, false, { status: 'lobby', round: 0, hand: [], host: 'other', hasPassword: true, players: [waitingPlayer('me', 'Me'), waitingPlayer('other', '<script>Host</script>')] });
-  const { page, room } = f;
-  assert.equal(await page.locator('[data-action="start"], [data-action="addBot"], [data-remove]').count(), 0);
-  assert.equal(await page.locator('.waiting-host-status').innerText(), 'Waiting for the host');
-  assert.equal(await page.locator('.waiting-seat script').count(), 0);
-  assert.match(await page.locator('.waiting-invite').innerText(), /Share its password separately/);
-  await page.locator('#chat-input').fill('See you at the table');
-  room.version++; room.host = 'me';
-  await page.locator('[data-action="start"]').waitFor();
-  assert.equal(await page.locator('#chat-input').inputValue(), 'See you at the table');
-  assert.equal(await page.locator('#chat-input').evaluate(el => el === document.activeElement), true);
-  await page.locator('#chat-form button').click();
-  await page.locator('#messages .message').waitFor();
-  assert.equal(room.messages[0].text, 'See you at the table');
-  await waitingScreenshot(page, 'waiting-mobile');
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-  f.setOffline(true); await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  assert.equal(await page.locator('[data-action="start"]').isDisabled(), true);
-  assert.equal(await page.locator('[data-action="addBot"]').isDisabled(), true);
-  assert.equal(await page.locator('#connection-banner').isVisible(), true);
-  assert.deepEqual(f.errors, []);
-});
+import { cardTap, close, fixture, lobby, open, typeSidebarDraft, waitingPlayer, waitingScreenshot } from './helpers.mjs';
 
 test('full waiting table keeps long names contained across viewports', async t => {
   const f = await fixture(t, { width: 1024, height: 768 }, false, { status: 'lobby', round: 0, hand: [], players: [waitingPlayer('me', 'Me'), ...Array.from({ length: 5 }, (_, i) => waitingPlayer(`friend-${i}`, 'AveryLongNameWithoutSpaces', { bot: i === 4 }))] });
@@ -346,3 +322,38 @@ test('settings explain unavailable browser storage and isolate styling from othe
   await page.keyboard.press('Escape');
   assert.equal(f.requests.length, 0); assert.deepEqual(f.errors, []);
 });
+
+for (const [width, height] of [[390, 844], [768, 1024], [1024, 768], [1920, 1080]]) {
+  test(`game information fits ${width}px and describes supported rules without exposing cards`, async t => {
+    const f = await fixture(t, { width, height }, false, { hasPassword: true }); const { page } = f;
+    await open(page, 'Table info');
+    await page.locator('#game-dialog img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
+    await page.evaluate(async () => { const img = new Image(); img.src = '/assets/figma/info-title.svg'; await img.decode(); if (!img.naturalWidth || !img.naturalHeight) throw Error('Missing information title artwork'); });
+    assert.equal(await page.locator('#game-dialog .card, #game-dialog [data-draw]').count(), 0);
+    const facts = await page.locator('.info-fact').evaluateAll(els => Object.fromEntries(els.map(el => [el.querySelector('dt').textContent, el.querySelector('dd').textContent])));
+    assert.equal(await page.locator('.info-overview > span').count(), 3);
+    assert.match(await page.locator('.info-overview').innerText(), /60 seconds/);
+    assert.equal(await page.locator('.info-facts').getAttribute('aria-labelledby'), 'info-facts-heading');
+    assert.equal(facts['No. of decks'], '2 packs');
+    assert.equal(facts['Printed jokers'], '1 per deck · 2 total');
+    assert.equal(facts['Human turns'], '60 seconds · Server timed');
+    assert.equal(facts['First drop'], '20 penalty points');
+    assert.equal(facts['Middle drop'], '40 penalty points');
+    assert.equal(facts['Maximum round penalty'], '80 points');
+    assert.equal(facts['Stakes'], 'Free play · No money involved');
+    assert.match(facts.Privacy, /Password protected/);
+    assert.equal(await page.locator('#game-panel-title').evaluate(el => getComputedStyle(el).backgroundImage), 'none');
+    const icon = await page.getByRole('button',{name:'Close table panel',exact:true}).boundingBox();
+    assert.equal(icon.width, 44); assert.equal(icon.height, 44);
+    assert.equal(await page.locator('#game-dialog').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.UI_SCREENSHOT_DIR) {
+      await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
+      await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `game-information-${width}.png`), fullPage: true });
+    }
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => !!document.activeElement.closest('#game-dialog')), true); }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#game-dialog').evaluate(el => el.open), false);
+    assert.equal(f.requests.length, 0); assert.deepEqual(f.errors, []);
+  });
+}

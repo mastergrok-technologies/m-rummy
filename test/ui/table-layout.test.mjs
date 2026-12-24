@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { cardTap, close, figmaPlayers, fixture, lobby, open, openSettingsTool, page, path, phone, requested, screenCalls, screenStub, until } from './helpers.mjs';
+import { cardTap, close, figmaPlayers, fixture, lobby, open, openSettingsTool, phone, requested, screenCalls, screenStub, until } from './helpers.mjs';
 
 for (const [width, height] of [[667, 375], [844, 390], [1280, 720]]) {
   test(`Figma landscape table fits your turn with six players at ${width}x${height}`, async t => {
