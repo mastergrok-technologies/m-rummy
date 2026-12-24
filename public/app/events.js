@@ -1,6 +1,6 @@
 /** Click, keyboard and form handling on the main view. */
 import { modeFromKey, normalizeMode } from '../ui/game-modes.js';
-import { dropConsequence, gameplayGuidance } from '../board-state.js';
+import { dropConsequence, gameplayGuidance, watching } from '../board-state.js';
 import { inviteMarkup } from '../ui/table-flows.js';
 import { accountValidation } from '../ui/account.js';
 import { S, app, authIdentity, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, label, request, saveGroups, tableUi, toast } from './core.js';
@@ -104,6 +104,7 @@ export function install() {
       case 'discard': await discardCard([...S.selected][0]); break;
       case 'arrange': await action('arrange'); break;
       case 'submit': await submitCards(); break;
+      case 'watch': S.watching = watching(S.state, S.watching).next?.id || ''; S.selected.clear(); renderRoom(); break;
       case 'newGame': await action('newGame'); break;
       case 'start': enterTableFullscreen(); await action('start'); break;
       case 'addBot': await action('addBot', { level: S.botLevel }); break;

@@ -53,6 +53,11 @@ export function cardDescription(card) {
 }
 /** How long to wait before asking the server again: quickly while someone else is playing, so their move shows at once. */
 export const pollDelay = room => (room?.status === 'playing' && room.turn !== room.me ? 500 : 1200);
+/** Out of the round: the friend whose cards you chose to see, and who the Watch button shows next (null: your own cards). */
+export function watching(room, id) {
+  const friends = room?.watch || [], at = friends.findIndex(friend => friend.id === id);
+  return { any: friends.length > 0, friend: friends[at] || null, next: friends[at + 1] || null };
+}
 /** After someone declares in Points: whether the table waits for your cards. */
 export const arranging = room => !!room?.showdown?.waiting.includes(room.me);
 /** Describe only the selected player's current, server-supplied phase. */

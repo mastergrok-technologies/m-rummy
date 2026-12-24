@@ -1,6 +1,6 @@
 /** Presence, control state, table actions, voice chat wiring and the polling loop. */
 import { avatarSource } from '../ui/avatars.js';
-import { arrangedGroups, gameplayGuidance, presencePresentation } from '../board-state.js';
+import { watching, arrangedGroups, gameplayGuidance, presencePresentation } from '../board-state.js';
 import { declarationStatus } from '../ui/panels/declaration.js';
 import { seatVoiceState, voiceBarMarkup } from '../ui/voice.js';
 import { S, app, card, chatAttention, commandSelector, esc, feedback, label, request, saveGroups, tableUi, toast } from './core.js';
@@ -87,7 +87,7 @@ export function syncControls(fresh = false) {
     const text = declarationStatus(S.state, S.selected, S.busy, S.connection);
     if (declarationStatusEl.textContent !== text) declarationStatusEl.textContent = text;
   }
-  for (const arrange of arrangeButtons) arrange.disabled = blocked || S.state.status !== 'playing' || !S.state.hand.length;
+  for (const arrange of arrangeButtons) arrange.disabled = blocked || !!watching(S.state, S.watching).friend || S.state.status !== 'playing' || !S.state.hand.length;
   const dialogSend = document.querySelector('#dialog-chat-send');
   if (dialogSend) dialogSend.disabled = blocked || !S.chatDraft.trim();
   const counter = document.querySelector('#dialog-chat-count');
