@@ -11,8 +11,7 @@ import { installDebugHooks } from './voice/debug.js';
  * @param {{request: (path: string, body?: object) => Promise<any>, csrf?: () => string,
  *   onChange?: (snapshot: object) => void, myId: string | (() => string)}} options (the phone app also passes stand-ins for the page)
  */
-export function createVoice({ request, csrf = () => '', onChange = () => {}, myId, document = globalThis.document, audioRoot = pageAudio,
-  addEventListener = globalThis.addEventListener, removeEventListener = globalThis.removeEventListener }) {
+export function createVoice({ request, csrf = () => '', onChange = () => {}, myId, document = globalThis.document, audioRoot = pageAudio, addEventListener = globalThis.addEventListener, removeEventListener = globalThis.removeEventListener }) {
   const me = () => String(typeof myId === 'function' ? myId() : myId);
   let code = null, inCall = false, joining = false, muted = false, ack = 0, gen = 0;
   let stream = null, ctx = null, localMeter = null, speakTimer = 0;
