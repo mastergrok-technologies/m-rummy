@@ -1,0 +1,137 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/../server/bootstrap.php';
+require __DIR__ . '/helpers.php';
+
+function friends_store(array $ids = ['a', 'b', 'c']): array {
+    $s = rummy_migrate(['sessions' => [], 'rooms' => [], 'limits' => []]);
+    foreach ($ids as $id) rummy_register($s, $id, "user_$id", "Player $id", 'test-password-long');
+    return $s;
+}
+function befriended(array $ids = ['a', 'b', 'c']): array {
+    $s = friends_store($ids);
+    rummy_friend_request($s, 'a', 'user_b'); rummy_friend_answer($s, 'b', 'user_a', true);
+    return $s;
+}
+/** a hosts a table (optionally with a password); returns its code. */
+function friends_table(array &$s, string $password = ''): string {
+    $r = rummy_create('a', 'Player a', $password); $s['rooms'][$r['code']] = $r; return $r['code'];
+}
+const T0 = 1798000200000;
+
+test('A request reads the same whether or not the username exists', function() {
+    $s = friends_store(); $before = $s;
+    foreach (['nobody_here', 'user_a', '@User_A'] as $name) same(rummy_friend_request($s, 'a', $name), ['sent' => true]);
+    same($s['users'], $before['users'], 'Unknown names and yourself change nothing.');
+    same(rummy_friend_request($s, 'a', ' @USER_B '), ['sent' => true]);
+    same(array_keys($s['users']['b']['friendIn']), ['a']);
+    rejects(fn() => rummy_friend_request($s, 'a', 'x'), '3–24 letters');
+    rejects(fn() => rummy_friend_request($s, 'a', ['user_b']), '3–24 letters');
+});
+
+test('Accepting makes both players friends; declining forgets the request', function() {
+    $s = friends_store();
+    rummy_friend_request($s, 'a', 'user_b'); rummy_friend_request($s, 'c', 'user_b');
+    same(rummy_social_summary($s, 'b')['requests'], 2);
+    rummy_friend_answer($s, 'b', 'user_a', true, T0);
+    same([$s['users']['a']['friends'], $s['users']['b']['friends']], [['b' => T0], ['a' => T0]]);
+    rummy_friend_answer($s, 'b', 'user_c', false);
+    same($s['users']['b']['friendIn'], []); check(!rummy_are_friends($s, 'b', 'c'));
+    rejects(fn() => rummy_friend_answer($s, 'b', 'user_c', true), 'no longer waiting');
+    rejects(fn() => rummy_friend_answer($s, 'b', 'nobody_here', true), 'no longer waiting');
+});
+
+test('Asking someone who already asked you makes you friends at once', function() {
+    $s = friends_store();
+    rummy_friend_request($s, 'a', 'user_b'); rummy_friend_request($s, 'b', 'user_a');
+    check(rummy_are_friends($s, 'a', 'b') && rummy_are_friends($s, 'b', 'a'));
+    same([$s['users']['a']['friendIn'] ?? [], $s['users']['b']['friendIn']], [[], []]);
+    $again = $s; rummy_friend_request($s, 'a', 'user_b'); same($s, $again, 'Asking a friend again changes nothing.');
+});
+
+test('The friends page shows names, usernames and presence only for friends', function() {
+    $s = befriended(); rummy_friend_request($s, 'c', 'user_a');
+    $s['sessions']['tb'] = ['id' => 'b', 'csrf' => 'x', 'expires' => T0 + 60000, 'accountId' => 'b', 'presenceSeen' => true,
+        'presenceClients' => [str_repeat('1', 32) => ['seenAt' => T0 - 1000, 'visible' => true, 'sequence' => 1]]];
+    $view = rummy_friends_view($s, 'a', T0);
+    same($view['friends'], [['username' => 'user_b', 'name' => 'Player b', 'avatar' => null, 'presence' => 'online', 'since' => $s['users']['a']['friends']['b']]]);
+    same(array_column($view['requests'], 'username'), ['user_c']);
+    same(rummy_friends_view($s, 'a', T0 + 30000)['friends'][0]['presence'], 'away');
+    same(rummy_friends_view($s, 'a', T0 + 600000)['friends'][0]['presence'], 'offline');
+    foreach (['passwordHash', 'points', '"id"', 'friendIn'] as $secret) check(!str_contains(json_encode($view), $secret), $secret);
+    same(rummy_friends_view($s, 'c', T0)['friends'], [], 'A pending request shows no presence.');
+});
+
+test('Removing a friend works both ways and drops their invites', function() {
+    $s = befriended(); $code = friends_table($s);
+    rummy_friend_invite($s, 'a', 'user_b', $code, T0);
+    same(count(rummy_social_summary($s, 'b', T0)['invites']), 1);
+    rummy_friend_remove($s, 'b', 'user_a');
+    check(!rummy_are_friends($s, 'a', 'b') && !rummy_are_friends($s, 'b', 'a'));
+    same(rummy_social_summary($s, 'b', T0)['invites'], []);
+    rejects(fn() => rummy_friend_remove($s, 'b', 'user_a'), 'not on your friends list');
+});
+
+test('Invites need a friend and your own table; a repeat invite replaces the old one', function() {
+    $s = befriended(); $code = friends_table($s);
+    rejects(fn() => rummy_friend_invite($s, 'a', 'user_c', $code, T0), 'friends list');
+    rejects(fn() => rummy_friend_invite($s, 'b', 'user_a', $code, T0), 'one of your tables');
+    rejects(fn() => rummy_friend_invite($s, 'a', 'user_b', 'nope', T0), 'one of your tables');
+    rummy_friend_invite($s, 'a', 'user_b', strtolower($code), T0);
+    rummy_friend_invite($s, 'a', 'user_b', $code, T0 + 5000);
+    $invites = rummy_social_summary($s, 'b', T0 + 6000)['invites'];
+    same(count($invites), 1);
+    same([$invites[0]['fromName'], $invites[0]['code'], $invites[0]['mode'], $invites[0]['expiresAt']], ['Player a', $code, 'points', T0 + 5000 + RUMMY_TABLE_INVITE_MS]);
+    check(!isset($invites[0]['from']), 'The sender’s account ID is never sent.');
+    same(rummy_social_summary($s, 'b', T0 + 5000 + RUMMY_TABLE_INVITE_MS)['invites'], [], 'Invites expire after 15 minutes.');
+    rummy_join($s['rooms'][$code], 'b', 'Player b', '');
+    rejects(fn() => rummy_friend_invite($s, 'a', 'user_b', $code, T0), 'already at this table');
+});
+
+test('An invite stands in for the table password, once, for its own table only', function() {
+    $s = befriended(); $code = friends_table($s, 'secret-pass'); $other = friends_table($s);
+    rummy_friend_invite($s, 'a', 'user_b', $code, T0);
+    $inviteId = rummy_social_summary($s, 'b', T0)['invites'][0]['id'];
+    rejects(fn() => rummy_take_invite($s, 'b', $inviteId, $other, T0), 'expired');
+    rejects(fn() => rummy_take_invite($s, 'c', $inviteId, $code, T0), 'expired');
+    rejects(fn() => rummy_take_invite($s, 'b', $inviteId, $code, T0 + RUMMY_TABLE_INVITE_MS), 'expired');
+    rejects(fn() => rummy_join($s['rooms'][$code], 'b', 'Player b', ''), 'Incorrect room password');
+    rummy_take_invite($s, 'b', $inviteId, $code, T0);
+    rummy_join($s['rooms'][$code], 'b', 'Player b', '', true);
+    check(rummy_find($s['rooms'][$code], 'b') !== null);
+    rejects(fn() => rummy_take_invite($s, 'b', $inviteId, $code, T0), 'expired');
+});
+
+test('The friends and join routes: methods, ops, invite joins and quiet requests', function() {
+    $s = befriended(); $code = friends_table($s, 'secret-pass');
+    $config = ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1];
+    $as = function(string $id) use (&$s) {
+        $s['sessions']["t-$id"] = ['id' => $id, 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => $id];
+        $_COOKIE['mr_session'] = "t-$id"; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'c'; $_SERVER['HTTP_ORIGIN'] = ''; $_GET = [];
+    };
+    $as('a');
+    same(rummy_handle($s, $config, 'friends', 'POST', ['op' => 'request', 'username' => 'nobody_here'])['sent'], true);
+    rejects(fn() => rummy_handle($s, $config, 'friends', 'POST', ['op' => 'hack']), 'friends action');
+    same(rummy_handle($s, $config, 'friends', 'POST', ['op' => 'invite', 'username' => 'user_b', 'code' => $code])['invited'], true);
+    $as('b');
+    $view = rummy_handle($s, $config, 'friends', 'GET', []);
+    same(array_column($view['friends'], 'username'), ['user_a']);
+    $inviteId = $view['invites'][0]['id'];
+    same(rummy_tables_view($s, 'b')['account']['social']['invites'][0]['id'], $inviteId, 'Every poll carries live invites.');
+    $room = rummy_handle($s, $config, 'join', 'POST', ['code' => $code, 'invite' => $inviteId]);
+    same($room['code'], $code); check(rummy_find($s['rooms'][$code], 'b') !== null);
+    same(rummy_handle($s, $config, 'friends', 'GET', [])['invites'], []);
+    $as('c');
+    rejects(fn() => rummy_handle($s, $config, 'join', 'POST', ['code' => $code, 'invite' => $inviteId]), 'expired');
+    rejects(fn() => rummy_handle($s, $config, 'join', 'POST', ['code' => $code, 'password' => 'wrong']), 'Incorrect room password');
+    same(rummy_handle($s, $config, 'friends', 'POST', ['op' => 'dismiss', 'invite' => 'whatever'])['invites'], []);
+});
+
+test('Profiles never return raw friend data', function() {
+    $s = befriended(); rummy_friend_request($s, 'c', 'user_a');
+    $p = rummy_profile($s, 'a');
+    foreach (['friends', 'friendIn', 'tableInvites'] as $key) check(!array_key_exists($key, $p), $key);
+    same($p['social']['requests'], 1);
+});
+
+echo "$passed friends tests passed\n";

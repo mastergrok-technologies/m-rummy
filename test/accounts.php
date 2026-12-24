@@ -126,7 +126,7 @@ test('Account summary matches the profile balance and stats without reading the 
     $r = rummy_create('p0', 'Player'); rummy_join($r, 'p1', 'Friend', '');
     rummy_start($r, 'p0', array_keys($s['users'])); rummy_drop($r, 'p1'); rummy_settle($s, $r);
     $summary = rummy_account_summary($s, 'p0'); $profile = rummy_profile($s, 'p0');
-    same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed', 'bonus']);
+    same(array_keys($summary), ['id', 'name', 'username', 'avatar', 'points', 'wins', 'roundsPlayed', 'bonus', 'social']);
     foreach (array_keys($summary) as $key) same($summary[$key], $profile[$key]);
     same($summary['points'], 10020); same($summary['wins'], 1); same($summary['avatar'], 4);
     same(rummy_account_summary($s, 'p1')['avatar'], null); same(rummy_account_summary($s, 'p1')['roundsPlayed'], 1);

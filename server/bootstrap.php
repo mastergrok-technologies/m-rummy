@@ -172,6 +172,23 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(is_string($filter), 'Choose a valid history filter.');
         return rummy_profile($store, $id, $offset, $filter);
     }
+    if ($route === 'friends') {
+        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see your friends.', 401);
+        if ($method === 'GET') { rummy_limit($store, "friends:$id", 60); return rummy_friends_view($store, $id); }
+        $op = $input['op'] ?? null;
+        rummy_require(is_string($op) && in_array($op, ['request', 'accept', 'decline', 'remove', 'invite', 'dismiss'], true), 'Choose a friends action.');
+        if ($op === 'request') rummy_limit($store, "friend-request:$id", 20, 600000);
+        else rummy_limit($store, "friends-change:$id", 40);
+        $extra = match ($op) {
+            'request' => rummy_friend_request($store, $id, $input['username'] ?? null),
+            'invite' => rummy_friend_invite($store, $id, $input['username'] ?? null, $input['code'] ?? null),
+            default => [],
+        };
+        if ($op === 'accept' || $op === 'decline') rummy_friend_answer($store, $id, $input['username'] ?? null, $op === 'accept');
+        if ($op === 'remove') rummy_friend_remove($store, $id, $input['username'] ?? null);
+        if ($op === 'dismiss') rummy_invite_dismiss($store, $id, $input['invite'] ?? null);
+        return $extra + rummy_friends_view($store, $id);
+    }
     if ($route === 'bonus') {
         if (empty($session['accountId'])) throw new RummyApiError('Sign in to claim your daily bonus.', 401);
         if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
@@ -229,7 +246,10 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if ($route === 'join' && $method === 'POST') {
         rummy_limit($store, "join:$id", 10);
         rummy_require(rummy_find($room, $id) !== null || count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
-        rummy_join($room, $id, $store['users'][$id]['name'], $input['password'] ?? '');
+        // A friend's invite stands in for the table password; it is used up on success.
+        $invited = array_key_exists('invite', $input);
+        if ($invited && rummy_find($room, $id) === null) rummy_take_invite($store, $id, $input['invite'], $code);
+        rummy_join($room, $id, $store['users'][$id]['name'], $input['password'] ?? '', $invited);
         return rummy_room_view($store, $room, $id, $config);
     }
     rummy_require(rummy_find($room, $id) !== null, 'Join this room first.');
@@ -300,7 +320,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];

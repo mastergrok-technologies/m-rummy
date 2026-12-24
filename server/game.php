@@ -68,10 +68,13 @@ function rummy_find(array $room, string $id): ?int {
     foreach ($room['players'] as $i => $p) if ($p['id'] === $id) return $i;
     return null;
 }
-function rummy_join(array &$room, string $id, mixed $name, mixed $password): void {
+/** $invited: the player holds a friend's live invite to this table, which stands in for the password. */
+function rummy_join(array &$room, string $id, mixed $name, mixed $password, bool $invited = false): void {
     if (rummy_find($room, $id) !== null) return;
-    rummy_require(is_string($password) && strlen($password) <= 200, 'Incorrect room password.');
-    rummy_require(!$room['passwordHash'] || password_verify(hash('sha256', $password), $room['passwordHash']), 'Incorrect room password.');
+    if (!$invited) {
+        rummy_require(is_string($password) && strlen($password) <= 200, 'Incorrect room password.');
+        rummy_require(!$room['passwordHash'] || password_verify(hash('sha256', $password), $room['passwordHash']), 'Incorrect room password.');
+    }
     rummy_require($room['status'] !== 'playing', 'This round has started. Join after the round ends.');
     rummy_require(!rummy_game_active($room), 'A game is in progress at this table. Join after it ends.');
     rummy_require(count($room['players']) < 6, 'This table is full.');
