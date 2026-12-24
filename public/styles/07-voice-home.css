@@ -22,8 +22,8 @@ html #app.gameplay-page .voice-slot [data-voice="mute"][aria-pressed="false"]:ho
 html #app.gameplay-page .voice-slot [data-voice="mute"][aria-pressed="true"] { background-color: var(--ui-accent); color: var(--ui-on-accent); }
 html #app.gameplay-page .voice-slot [data-voice="leave"] { background-color: #c8423f; }
 html #app.gameplay-page .voice-slot [data-voice="leave"]:hover { background-color: #db5552; }
-html #app.gameplay-page .voice-slot [data-voice="join"] { background-color: #1c7a4c; }
-html #app.gameplay-page .voice-slot [data-voice="join"]:hover:not(:disabled) { background-color: #23905a; }
+html #app.gameplay-page .voice-slot [data-voice="join"] { background-color: var(--felt); }
+html #app.gameplay-page .voice-slot [data-voice="join"]:hover:not(:disabled) { background-color: var(--felt-light); }
 html #app.gameplay-page .voice-slot [data-voice="join"]:disabled { opacity: .75; animation: voice-connecting 1s ease-in-out infinite alternate; }
 @keyframes voice-connecting { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { html #app.gameplay-page .voice-slot [data-voice="join"]:disabled { animation: none; } }
@@ -35,7 +35,7 @@ html #app.gameplay-page .voice-warning { color: #ffb0a6; }
   html #app.gameplay-page > .game-layout .voice-slot {
     position: fixed; z-index: 12; right: env(safe-area-inset-right); top: calc(var(--chat-top) + var(--tab-h) + max(2px, calc(16 * var(--s))));
     display: block; padding: max(2px, calc(6 * var(--s))) max(2px, calc(8 * var(--s)));
-    border-radius: max(8px, calc(16 * var(--s))) 0 0 max(8px, calc(16 * var(--s))); background: #3a3966; box-shadow: -4px 4px 14px #00000040;
+    border-radius: max(8px, calc(16 * var(--s))) 0 0 max(8px, calc(16 * var(--s))); background: var(--ink-soft); box-shadow: -4px 4px 14px #00000040;
   }
   html #app.gameplay-page > .game-layout .voice-slot[hidden] { display: none; }
   /* Short phones have about 95px between Chat and the player pills: the tab hugs its two 44px buttons. */
@@ -90,13 +90,13 @@ html #app.gameplay-page .seat[data-player-seat][data-voice="talking"] > .avatar 
    Phones and tablets dock to the bottom edge; desktop docks under the top bar.
    ========================================================================= */
 body:has(#app.home-page) {
-  --hm-navy: #27245d; --hm-muted: #6e6b8f; --hm-pill: #e9e8f0; --hm-line: #e4e3ee;
-  --hm-green: #1e9a6a; --hm-green-button: #167f56; --hm-green-hover: #116846; --hm-green-soft: #e2f3eb;
-  --hm-red: #f03a2e; --hm-red-button: #d42a1f; --hm-red-soft: #fdeceb;
+  --hm-navy: var(--ink); --hm-muted: var(--ink-soft); --hm-pill: var(--pill); --hm-line: var(--line);
+  --hm-green: var(--felt-light); --hm-green-button: var(--felt); --hm-green-hover: var(--felt-hover); --hm-green-soft: var(--felt-soft);
+  --hm-red: var(--sindoor); --hm-red-button: var(--sindoor); --hm-red-soft: var(--sindoor-soft);
   --home-max: 640px; --home-pad: max(16px, calc((100% - var(--home-max)) / 2 + 16px));
   --home-dock: calc(140px + env(safe-area-inset-bottom));
   padding-bottom: var(--home-dock);
-  background: #f1f0f6 url('/assets/figma/home/suits-pattern.svg') repeat; background-size: 180px;
+  background: var(--paper) url('/assets/figma/home/suits-pattern.svg') repeat; background-size: 180px;
   color: var(--hm-navy);
 }
 body:has(#app.home-page) .site-header { display: none; }
@@ -135,7 +135,7 @@ body:has(#app.home-page) .site-footer { border-top-color: var(--hm-line); color:
 /* Play record: Figma's promo banner, made truthful. */
 .home-stats {
   position: relative; overflow: hidden; display: grid; gap: 10px; padding: 16px 18px; border-radius: 12px; color: #fff;
-  background: radial-gradient(120% 160% at 100% 0%, #4a45a8 0%, transparent 60%), linear-gradient(135deg, #27245d, #34307a);
+  background: radial-gradient(120% 160% at 100% 0%, #4a45a8 0%, transparent 60%), linear-gradient(135deg, var(--ink), #34307a);
   box-shadow: 0 6px 18px #27245d33;
 }
 .home-stats::after { content: '♠ ♥'; position: absolute; right: -6px; bottom: -22px; font-size: 84px; line-height: 1; color: #ffffff12; pointer-events: none; }
@@ -148,14 +148,14 @@ body:has(#app.home-page) .site-footer { border-top-color: var(--hm-line); color:
 
 /* Daily bonus (Play tab): a white card with a 7-step streak track and one claim button. */
 .home-bonus { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--hm-line), 0 4px 14px #27245d0f; color: var(--hm-navy); }
-.home-bonus.ready { box-shadow: 0 0 0 1.5px #f2b632, 0 6px 18px #f2b63233; background: linear-gradient(180deg, #fff8e6, #fff 70%); }
+.home-bonus.ready { box-shadow: 0 0 0 1.5px var(--marigold), 0 6px 18px #f2b63233; background: linear-gradient(180deg, #fff8e6, #fff 70%); }
 .bonus-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .home-body .bonus-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
 .bonus-streak { font-size: 13px; font-weight: 700; color: #b26a00; }
 .bonus-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bonus-step { display: grid; place-items: center; height: 30px; border-radius: 8px; background: var(--hm-pill); font-size: 13px; font-weight: 700; color: var(--hm-muted); }
-.bonus-step.done { background: #f2b632; color: #3d2a00; }
-.bonus-step.today { background: #fff; color: #b26a00; box-shadow: inset 0 0 0 2px #f2b632; }
+.bonus-step.done { background: var(--marigold); color: var(--on-marigold); }
+.bonus-step.today { background: #fff; color: #b26a00; box-shadow: inset 0 0 0 2px var(--marigold); }
 .bonus-claim { min-height: 48px; border: 0; border-radius: 10px; background: var(--hm-green-button); color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 2px 8px #167f5640; }
 .bonus-claim:hover:not(:disabled) { background: var(--hm-green-hover); }
 .bonus-claim:disabled { opacity: .6; }
@@ -177,7 +177,7 @@ body:has(#app.home-page) .site-footer { border-top-color: var(--hm-line); color:
 .home-filters { display: flex; gap: 8px; }
 .home-filters button {
   flex: none; min-height: 44px; padding: 6px 16px; border-radius: 99px; font-size: 14px; font-weight: 600;
-  border: 1px solid #d9d8e5; background: #fff; color: var(--hm-muted);
+  border: 1px solid var(--line); background: #fff; color: var(--hm-muted);
 }
 .home-filters button[aria-current=page] { background: var(--hm-navy); border-color: var(--hm-navy); color: #fff; }
 .home-attention {

@@ -6,9 +6,9 @@
    header. From 641px every sheet is a centred dialog of phone width.
    ========================================================================= */
 :root {
-  --hm-navy: #27245d; --hm-muted: #6e6b8f; --hm-pill: #e9e8f0; --hm-line: #e4e3ee; --hm-field: #ececf1;
-  --hm-green: #1e9a6a; --hm-green-button: #167f56; --hm-green-hover: #116846; --hm-green-soft: #e2f3eb;
-  --hm-red: #f03a2e; --hm-red-button: #d42a1f; --hm-red-soft: #fdeceb; --hm-page: #f1f0f6;
+  --hm-navy: var(--ink); --hm-muted: var(--ink-soft); --hm-pill: var(--pill); --hm-line: var(--line); --hm-field: var(--pill);
+  --hm-green: var(--felt-light); --hm-green-button: var(--felt); --hm-green-hover: var(--felt-hover); --hm-green-soft: var(--felt-soft);
+  --hm-red: var(--sindoor); --hm-red-button: var(--sindoor); --hm-red-soft: var(--sindoor-soft); --hm-page: var(--paper);
 }
 dialog.fg-sheet {
   width: min(440px, calc(100vw - 32px)); padding: 0 20px calc(22px + env(safe-area-inset-bottom));
@@ -24,7 +24,7 @@ dialog.fg-sheet::backdrop, dialog.fg-page::backdrop { background: #14123ab3; bac
 }
 .fg-sheet p { color: var(--hm-muted); }
 .fg-sheet label, .fg-label {
-  display: block; margin: 16px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--hm-muted);
+  display: block; margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: var(--hm-muted);
 }
 .fg-sheet label > span { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .fg-sheet :is(input:not([type=checkbox], [type=radio]), select, textarea) {
@@ -57,7 +57,7 @@ dialog.fg-sheet::backdrop, dialog.fg-page::backdrop { background: #14123ab3; bac
 }
 .fg-segment [aria-pressed=true], .fg-segment [aria-checked=true] { background: var(--hm-green-button) !important; color: #fff !important; }
 .fg-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; padding: 0; list-style: none; }
-.fg-facts li { padding: 3px 10px; border-radius: 99px; background: #fff; border: 1px solid #d9d8e5; font-size: 13px; font-weight: 600; color: var(--hm-navy); }
+.fg-facts li { padding: 3px 10px; border-radius: 99px; background: #fff; border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--hm-navy); }
 
 /* Create / Join sheet */
 #tables-dialog .tables-dialog-hint { margin: 0; font-size: 14px; text-align: center; color: var(--hm-muted) !important; }
@@ -170,13 +170,13 @@ dialog.fg-page, #profile-dialog.fg-page {
 #profile-dialog .points-total { display: flex; align-items: center; gap: 14px; margin: 0; padding: 0; border-radius: 0; background: none; color: var(--hm-navy); }
 .profile-wallet-icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; background: var(--hm-green-soft); color: var(--hm-green-button); }
 #profile-dialog .points-total p { display: grid; margin: 0; color: inherit; }
-#profile-dialog .points-total span { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--hm-muted); }
+#profile-dialog .points-total span { font-size: 12px; font-weight: 600; color: var(--hm-muted); }
 #profile-dialog .points-total strong { font-family: var(--ui-font); font-size: 24px; font-weight: 800; line-height: 1.2; color: var(--hm-navy); font-variant-numeric: tabular-nums; }
 #profile-dialog .profile-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; padding-top: 12px; border-top: 1px solid var(--hm-line); }
 #profile-dialog .profile-stats div { display: grid; gap: 2px; padding: 0 10px; border-radius: 0; background: none; }
 #profile-dialog .profile-stats div + div { border-left: 1px solid var(--hm-line); }
 #profile-dialog .profile-stats div:first-child { padding-left: 0; }
-#profile-dialog .profile-stats span { order: -1; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--hm-muted); }
+#profile-dialog .profile-stats span { order: -1; font-size: 12px; font-weight: 600;  color: var(--hm-muted); }
 #profile-dialog .profile-stats strong { font-family: var(--ui-font); font-size: 18px; font-weight: 800; color: var(--hm-navy); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .profile-wallet-note { font-size: 12px; color: var(--hm-muted); }
 #profile-dialog .profile-options { display: grid; margin: 0; border: 0; border-radius: 0; background: #fff; }
@@ -256,7 +256,7 @@ dialog.fg-page, #profile-dialog.fg-page {
 .passbook-time { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--hm-muted); }
 #profile-dialog .profile-history-empty { padding: 32px 20px; background: #fff; }
 #profile-dialog .history-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px; background: #fff; border-top: 1px solid var(--hm-line); color: var(--hm-muted); }
-#profile-dialog .history-pages .text-button { min-height: 44px; padding: 6px 14px; border-radius: 99px; border: 1px solid #d9d8e5; text-decoration: none; color: var(--hm-navy); }
+#profile-dialog .history-pages .text-button { min-height: 44px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; color: var(--hm-navy); }
 #profile-dialog .history-pages .text-button:disabled { color: #a9a7bf; border-color: var(--hm-line); opacity: 1; }
 #profile-dialog[data-view=history] .profile-explainer { padding: 12px 16px; }
 
@@ -265,11 +265,11 @@ dialog.fg-page, #profile-dialog.fg-page {
    a red Dropped strip, and a bottom bar with the joker. */
 #app .results {
   gap: 16px; padding: clamp(16px, 3vw, 24px); border: 0; border-radius: 16px; color: var(--hm-navy);
-  background: #f1f0f6 url('/assets/figma/home/suits-pattern.svg') repeat; background-size: 180px; box-shadow: 0 10px 30px #00000040;
+  background: var(--paper) url('/assets/figma/home/suits-pattern.svg') repeat; background-size: 180px; box-shadow: 0 10px 30px #00000040;
 }
 #app .results .eyebrow { color: var(--hm-muted); }
 #app .results .results-title h2 { font-family: var(--ui-font); font-size: clamp(22px, 3vw, 28px); font-weight: 800; line-height: 1.2; color: var(--hm-navy); }
-#app .results .results-title h2 span { color: #f2a31b; }
+#app .results .results-title h2 span { color: var(--marigold); }
 #app .results .win-points { color: var(--hm-green-button); }
 #app .results .win-points.no-points { color: var(--hm-muted); }
 #app .results .personal-round { padding: 14px 16px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #27245d0f, 0 2px 8px #27245d14; }
@@ -297,15 +297,15 @@ dialog.fg-page, #profile-dialog.fg-page {
 }
 .mini-card b { font-weight: 800; }
 .mini-card i { font-style: normal; font-size: 12px; }
-.mini-card.red { color: #d42a1f; }
+.mini-card.red { color: var(--sindoor); }
 .mini-card.joker { color: #7b3fbf; }
 .game-player-dropped { margin: auto -12px -12px; padding: 3px 8px; background: #d9402b; color: #fff !important; font-size: 12px; font-weight: 600; text-align: center; }
 .game-details-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #27245d14; }
 .game-joker { display: inline-flex; align-items: center; gap: 10px; }
 .game-joker .mini-card { margin-left: 0; }
-.game-joker-label { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--hm-muted); }
+.game-joker-label { font-size: 13px; font-weight: 600; color: var(--hm-muted); }
 .game-details-round { padding: 4px 12px; border-radius: 6px; background: var(--hm-navy); color: #fff; font-size: 13px; font-weight: 700; }
-#app .results .round-next-step { border-top: 1px solid #d9d8e5; }
+#app .results .round-next-step { border-top: 1px solid var(--line); }
 #app .results .round-next-step h3 { color: var(--hm-navy); }
 #app .results .round-next-step p { color: var(--hm-muted); }
 #app .results .button { min-height: 46px; border-radius: 8px; font-weight: 700; }
@@ -335,7 +335,7 @@ dialog.fg-page, #profile-dialog.fg-page {
 .learn-sub { margin: 4px 0 0; font-size: 12px; color: inherit !important; opacity: .85; }
 .learn-action {
   grid-area: action; justify-self: end; min-width: 96px; min-height: 44px; padding: 8px 16px; border-radius: 4px; background: #fff;
-  font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 2px 6px #00000026;
+  font-size: 13px; font-weight: 800; box-shadow: 0 2px 6px #00000026;
 }
 .learn-action:hover { background: #f4f4f8; }
 .learn-action:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -345,7 +345,7 @@ dialog.fg-page, #profile-dialog.fg-page {
 .learn-card + .learn-card + .learn-card { transform: rotate(12deg) translateY(2px); }
 .learn-card b { font-weight: 800; }
 .learn-card i { font-style: normal; font-size: 15px; }
-.learn-card.red { color: #d42a1f; }
+.learn-card.red { color: var(--sindoor); }
 .learn-tutorial { background: linear-gradient(120deg, #1d9a69, #157a52); }
 .learn-tutorial .learn-action { color: var(--hm-green-button); }
 .learn-sequences { background: linear-gradient(120deg, #1e4fa8, #183c86); }

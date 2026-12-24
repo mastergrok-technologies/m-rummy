@@ -287,7 +287,7 @@ for(const viewport of [{width:320,height:760},{width:390,height:844},{width:844,
         const style=getComputedStyle(dialog),title=getComputedStyle(dialog.querySelector('#game-panel-title')),close=dialog.querySelector('.dialog-head [data-close]').getBoundingClientRect();
         return {background:style.backgroundColor,text:title.color,titleImage:title.backgroundImage,width:close.width,height:close.height,overflow:dialog.scrollWidth>dialog.clientWidth};
       });
-      assert.equal(metrics.background,'rgb(255, 255, 255)');assert.equal(metrics.text,'rgb(14, 47, 53)');assert.equal(metrics.titleImage,'none');assert.equal(metrics.width,44);assert.equal(metrics.height,44);assert.equal(metrics.overflow,false);
+      assert.equal(metrics.background,'rgb(255, 255, 255)');assert.equal(metrics.text,'rgb(35, 42, 92)');assert.equal(metrics.titleImage,'none');assert.equal(metrics.width,44);assert.equal(metrics.height,44);assert.equal(metrics.overflow,false);
       assert.equal(await page.getByRole('button',{name:'Close table panel',exact:true}).textContent(),'×');
       await waitingScreenshot(page,`consistent-${name.toLowerCase().replaceAll(' ','-')}-${viewport.width}`);
       await close(page);
