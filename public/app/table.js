@@ -1,5 +1,6 @@
 /** The table views: waiting room, game board, clocks, table switching, confirmations and chat read state. */
 import { confirmationDetails, confirmationIntent, confirmationProblem } from '../ui/table-flows.js';
+import { quickSeconds } from '../ui/quick-play.js';
 import { modeBadgeMarkup } from '../ui/game-modes.js';
 import { avatarSource } from '../ui/avatars.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
@@ -146,7 +147,7 @@ export function renderWaitingRoom() {
   const cursor = focused?.selectionStart, cursorEnd = focused?.selectionEnd, chatPosition = sidebarChatPosition(), pageY = scrollY;
   const voiceControl = focusedVoiceControl(focused);
   app.className = 'room-page waiting-page';
-  app.innerHTML = waitingRoomMarkup(S.state, S.chatDraft, roomChrome(), esc, seatAvatar, S.botLevel);
+  app.innerHTML = waitingRoomMarkup(S.state, S.chatDraft, roomChrome(), esc, seatAvatar, S.botLevel, Date.now() + S.clockOffset);
   restoreSidebarChat(chatPosition);
   if (focused?.id === 'chat-input') { const input = document.querySelector('#chat-input'); input.focus({preventScroll:true}); input.setSelectionRange(cursor, cursorEnd ?? cursor); }
   else if (focused?.id === 'messages') document.querySelector('#messages').focus({preventScroll:true});
@@ -171,7 +172,7 @@ export function renderRoom() {
   const voiceControl = sameView && focusInApp ? focusedVoiceControl(focused) : null;
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${S.state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(S.state, S.groups, S.selected, S.chatDraft, roomChrome(S.state.status === 'playing'), { esc, number, card, seatAvatar, botLevel: S.botLevel, turnText, ranks, looseOrder: S.looseOrder, wrongDeclare: S.wrongDeclare === `${S.state.code}:${S.state.round}` ? S.state.me : '' });
+  app.innerHTML = gameplayMarkup(S.state, S.groups, S.selected, S.chatDraft, roomChrome(S.state.status === 'playing'), { esc, number, card, seatAvatar, botLevel: S.botLevel, now: Date.now() + S.clockOffset, turnText, ranks, looseOrder: S.looseOrder, wrongDeclare: S.wrongDeclare === `${S.state.code}:${S.state.round}` ? S.state.me : '' });
   const freshHand = keepHand && app.querySelector('#player-hand-panel');
   if (freshHand) {
     freshHand.replaceWith(keepHand); S.cardDrag.stale = true;
@@ -195,6 +196,7 @@ export function updateClock() {
   if (!S.state) return;
   for (const clock of document.querySelectorAll('[data-declaration-clock]')) clock.textContent = `${remainingSeconds(S.state.deadline, S.clockOffset)}s left on your turn`;
   const seconds = remainingSeconds(S.state.deadline, S.clockOffset);
+  for (const el of document.querySelectorAll('[data-quick-countdown]')) { const left = quickSeconds(S.state.quickStartAt, Date.now() + S.clockOffset); if (left !== null && el.textContent !== String(left)) el.textContent = left; }
   // Player pills: only the current player's ring counts down.
   for (const ring of document.querySelectorAll('[data-timer]')) {
     const current = S.state.status === 'playing' && ring.dataset.timer === S.state.turn, text = current ? `${seconds}s` : '';

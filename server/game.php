@@ -242,6 +242,7 @@ function rummy_new_game(array &$room, string $id): void {
 }
 /** Host only, in the waiting room before a game's first deal. */
 function rummy_set_mode(array &$room, string $id, mixed $mode, mixed $target): void {
+    rummy_require(empty($room['quick']), 'Quick Play tables keep their game mode.');
     rummy_require($room['host'] === $id, 'Only the host can change the game mode.');
     rummy_require($room['status'] === 'lobby', 'Change the mode in the waiting room, before the first deal.');
     rummy_require(!rummy_game_active($room), 'Change the mode between games.');
@@ -325,6 +326,7 @@ function rummy_public(array $room, string $id): array {
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
         'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => rummy_drop_penalties($room),
         'game' => rummy_game_public($room['game'] ?? null),
+        'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,
     ];
 }
 /** Public game progress: no participant snapshot or internal IDs beyond seats already shown. */

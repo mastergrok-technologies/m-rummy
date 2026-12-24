@@ -3,6 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/feedback.php';
 require_once __DIR__ . '/presence.php';
+require_once __DIR__ . '/account-routes.php';
+require_once __DIR__ . '/quickplay.php';
 
 final class RummyApiError extends RuntimeException {
     public function __construct(string $message, public int $status = 400, public ?array $state = null) { parent::__construct($message); }
@@ -27,14 +29,14 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
     foreach (rummy_joined_codes($store, $id) as $code) {
         $room = &$store['rooms'][$code];
         // Resolve deadlines for inactive tables too, under the same storage lock.
-        rummy_tick($room); rummy_settle($store, $room);
+        rummy_tick($room); rummy_settle($store, $room); rummy_quick_tick($store, $room, $config);
         $me = $room['players'][rummy_find($room, $id)];
         $tables[] = ['code' => $code, 'version' => $room['version'], 'round' => $room['round'],
             'status' => $room['status'], 'phase' => $room['phase'], 'deadline' => $room['deadline'],
             'yourTurn' => $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id,
             'dropped' => $me['dropped'], 'playerCount' => count($room['players']),
             'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0,
-            'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over'])];
+            'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over']), 'quick' => !empty($room['quick'])];
         if ($code === $selected) $active = $code;
         unset($room);
     }
@@ -159,58 +161,8 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         }
         return $method === 'POST' ? rummy_submit_feedback($store, $id, $input) : rummy_feedback_receipt($store, $id, $_GET['id'] ?? null);
     }
-    if ($route === 'profile') {
-        if (empty($session['accountId'])) throw new RummyApiError('Sign in to view your profile.', 401);
-        if ($method === 'POST') {
-            rummy_require(count($input) === 1 && array_key_exists('avatar', $input), 'Only avatar changes are supported.');
-            rummy_set_avatar($store, $id, $input['avatar']);
-            return rummy_profile($store, $id);
-        }
-        $offset = filter_var($_GET['offset'] ?? 0, FILTER_VALIDATE_INT);
-        rummy_require($offset !== false && $offset >= 0 && $offset <= 1000000, 'Invalid history page.');
-        $filter = $_GET['filter'] ?? 'all';
-        rummy_require(is_string($filter), 'Choose a valid history filter.');
-        return rummy_profile($store, $id, $offset, $filter);
-    }
-    if ($route === 'friends') {
-        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see your friends.', 401);
-        if ($method === 'GET') { rummy_limit($store, "friends:$id", 60); return rummy_friends_view($store, $id); }
-        $op = $input['op'] ?? null;
-        rummy_require(is_string($op) && in_array($op, ['request', 'accept', 'decline', 'remove', 'invite', 'dismiss'], true), 'Choose a friends action.');
-        if ($op === 'request') rummy_limit($store, "friend-request:$id", 20, 600000);
-        else rummy_limit($store, "friends-change:$id", 40);
-        $extra = match ($op) {
-            'request' => rummy_friend_request($store, $id, $input['username'] ?? null),
-            'invite' => rummy_friend_invite($store, $id, $input['username'] ?? null, $input['code'] ?? null),
-            default => [],
-        };
-        if ($op === 'accept' || $op === 'decline') rummy_friend_answer($store, $id, $input['username'] ?? null, $op === 'accept');
-        if ($op === 'remove') rummy_friend_remove($store, $id, $input['username'] ?? null);
-        if ($op === 'dismiss') rummy_invite_dismiss($store, $id, $input['invite'] ?? null);
-        return $extra + rummy_friends_view($store, $id);
-    }
-    if ($route === 'bonus') {
-        if (empty($session['accountId'])) throw new RummyApiError('Sign in to claim your daily bonus.', 401);
-        if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
-        rummy_require($input === ['claim' => true], 'Send a bonus claim.');
-        rummy_limit($store, "bonus:$id", 10);
-        return rummy_claim_bonus($store, $id);
-    }
-    if ($route === 'rounds') {
-        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see your rounds.', 401);
-        if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
-        rummy_limit($store, "rounds:$id", 60);
-        if (isset($_GET['id'])) return rummy_round_detail($store, $id, $_GET['id']);
-        $offset = filter_var($_GET['offset'] ?? 0, FILTER_VALIDATE_INT);
-        rummy_require($offset !== false && $offset >= 0 && $offset <= 1000, 'Invalid history page.');
-        return rummy_round_list($store, $id, $offset);
-    }
-    if ($route === 'leaderboard') {
-        if (empty($session['accountId'])) throw new RummyApiError('Sign in to see the leaderboard.', 401);
-        if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
-        rummy_limit($store, "leaderboard:$id", 30);
-        return rummy_leaderboard($store, $id, $_GET['period'] ?? 'week');
-    }
+    $accountPage = rummy_account_route($store, $route, $method, $input, $session, $id);
+    if ($accountPage !== null) return $accountPage;
     if ($route === 'tables' && $method === 'GET') {
         $selected = $_GET['code'] ?? '';
         rummy_require(is_string($selected) && ($selected === '' || preg_match('/^[A-Fa-f0-9]{12}$/D', $selected)), 'Invalid selected table.');
@@ -228,7 +180,13 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         }
         return rummy_tables_view($store, $id, strtoupper($selected), $config) + ['voice' => $voice];
     }
-    if (in_array($route, ['create', 'join'], true) && empty($session['accountId'])) throw new RummyApiError('Create an account or sign in to play.', 401);
+    if (in_array($route, ['create', 'join', 'quickplay'], true) && empty($session['accountId'])) throw new RummyApiError('Create an account or sign in to play.', 401);
+    if ($route === 'quickplay') {
+        if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
+        rummy_limit($store, "quickplay:$id", 10);
+        $code = rummy_quick_play($store, $config, $id, $input['mode'] ?? null, $input['target'] ?? null);
+        return rummy_room_view($store, $store['rooms'][$code], $id, $config);
+    }
     if ($route === 'create' && $method === 'POST') {
         $key = $config['create_room_key'];
         if ($key !== '' && (!is_string($input['accessKey'] ?? null) || !hash_equals($key, $input['accessKey']))) throw new RummyApiError('Enter the host access code to create a table.', 403);
@@ -257,6 +215,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     // advances per request; the exclusive storage lock prevents double moves.
     rummy_tick($room);
     rummy_settle($store, $room);
+    rummy_quick_tick($store, $room, $config);
     if ($route === 'room' && $method === 'GET') return rummy_room_view($store, $room, $id, $config);
     if ($route !== 'action' || $method !== 'POST') throw new RummyApiError('Not found.', 404);
     $action = $input['action'] ?? '';
@@ -320,7 +279,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
