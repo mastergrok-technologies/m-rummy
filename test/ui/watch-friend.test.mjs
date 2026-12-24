@@ -9,7 +9,7 @@ for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }
   test(`after dropping you can watch each friend's cards (${viewport.width}px)`, async t => {
     const { page, requests, errors } = await fixture(t, viewport, false, out), watch = page.locator('[data-action="watch"]'), cards = page.locator('#player-hand-panel .hand-scroll');
     assert.equal(await watch.innerText(), 'Watch Priya'); await watch.click();
-    assert.match(await page.locator('.showdown-note').innerText(), /Priya’s cards/); assert.equal(await cards.locator('[aria-label*="spades"]').count(), 13); assert.equal(await cards.locator('[data-card]').count(), 0); assert.equal(await page.locator('.hand-tools [data-action="arrange"]').isDisabled(), true);
+    assert.match(await page.locator('.showdown-note').innerText(), /Priya’s cards/); assert.equal(await cards.locator('[aria-label*="spades"]').count(), 13); assert.equal(await cards.locator('[data-card]').count(), 0);
     if (process.env.UI_SHOTS) await page.screenshot({ path: `${process.env.UI_SHOTS}/watch-${viewport.width}.png` });
     await watch.click(); assert.equal(await cards.locator('[aria-label*="diamonds"]').count(), 13);
     assert.equal(await watch.innerText(), 'My cards'); await watch.click(); assert.equal(await cards.locator('[data-card]').count(), 13);

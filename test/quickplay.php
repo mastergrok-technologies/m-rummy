@@ -109,6 +109,13 @@ test('Other Points tables also deal 20 seconds after a result, never with bots a
     rummy_quick_tick($s, $room, quick_config(), QT0 + 19999); same($room['status'], 'finished');
     rummy_quick_tick($s, $room, quick_config(), QT0 + 20000); same([$room['status'], $room['round'], count($room['players'])], ['playing', 2, 2]);
 });
+test('A player who leaves during a round is free at once and still pays when it ends', function() {
+    $s = quick_store(['a', 'b', 'c']); $room = rummy_create('a', 'Asha', '', 'points', 0); rummy_join($room, 'b', 'Bala', ''); rummy_join($room, 'c', 'Chitra', '');
+    rummy_start($room, 'a', ['a', 'b', 'c'], 2); rummy_leave($room, 'b'); rummy_settle($s, $room);
+    same([rummy_find($room, 'b'), $s['users']['b']['points']], [null, 10000]);
+    rummy_drop($room, 'c'); rummy_settle($s, $room);
+    same([$s['users']['a']['points'], $s['users']['b']['points'], $s['users']['c']['points']], [10080, 9960, 9960]);
+});
 test('The quickplay route needs a signed-in POST and returns the table view', function() {
     $s = quick_store(['a']);
     $s['sessions']['tq'] = ['id' => 'a', 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => 'a'];

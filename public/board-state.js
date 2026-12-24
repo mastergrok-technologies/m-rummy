@@ -118,6 +118,13 @@ export function dropConsequence(state) {
   }
   return `You’ll take ${cost} points and rejoin the next deal.`;
 }
+/** Leave confirmation: during a round it costs what a drop does. */
+export function leaveConsequence(state) {
+  const me = state?.players?.find(player => player.id === state.me);
+  if (state?.status !== 'playing' || !me || me.spectator || me.dropped) return 'Your seat will be released. If you’re the host, another friend takes over.';
+  if (state.showdown) return state.showdown.id === state.me ? 'You declared, so you still win this round.' : 'Your cards are scored as they best fit together, and you leave the table.';
+  return `This round counts as a drop: you’ll take ${dropCost(state, me.turns)} points and leave the table.`;
+}
 /** Drop penalty: [first, middle] from the server, else 20/40. */
 export function dropCost(state, turns) {
   const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];

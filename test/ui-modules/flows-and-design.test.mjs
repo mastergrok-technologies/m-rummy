@@ -124,15 +124,14 @@ test('main and offline entry points load the shared design after screen geometry
   assert.match(html,/class="skip-link" href="#app"/);assert.match(html,/<main id="app" tabindex="-1"/);
 });
 
-test('hand toolbar always shows Sort, Arrange and Group; Group waits for two selected cards', () => {
+test('hand toolbar shows Sort and Group; Group waits for two selected cards', () => {
   for (const picked of [[], ['c0']]) {
     const html = gameplayMarkup(gameplayState(), [], new Set(picked), '', '', gameplayHelpers);
     assert.match(html, /data-action="sort"/);
-    assert.match(html, /<button type="button" class="text-button arrange-button" data-action="arrange" >[^]*Arrange<\/button>/);
+    assert.doesNotMatch(html, /data-action="arrange"/);
     assert.match(html, /data-action="group" disabled/);
     for (const action of ['undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
   }
-  assert.match(gameplayMarkup({ ...gameplayState(), status: 'lobby' }, [], new Set(), '', '', gameplayHelpers), /data-action="arrange" disabled/);
   const two = gameplayMarkup(gameplayState(), [], new Set(['c0', 'c1']), '', '', gameplayHelpers);
   assert.match(two, /data-action="group" >Group \(2\)</);
 });

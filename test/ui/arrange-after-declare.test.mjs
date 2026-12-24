@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixture, until } from './helpers.mjs';
+import { fixture, makeGroup, until } from './helpers.mjs';
 
 const shots = process.env.UI_SHOTS;
 const showdown = { phase: 'arrange', turn: 'other', showdown: { id: 'other', name: 'Friend', waiting: ['me'] } };
 for (const viewport of [{ width: 844, height: 390 }, { width: 390, height: 844 }, { width: 1366, height: 768 }]) {
   test(`after a declaration you group your cards and submit them (${viewport.width}px)`, async t => {
     const { page, requests, errors } = await fixture(t, viewport, false, showdown);
-    await page.locator('[data-action="arrange"]').click(); await page.locator('.hand-group[data-group="0"]').waitFor();
+    await makeGroup(page, ['card-0', 'card-1', 'card-2']); await page.locator('.hand-group[data-group="0"]').waitFor();
     if (shots) await page.screenshot({ path: `${shots}/arrange-${viewport.width}.png` });
     assert.match(await page.locator('.showdown-note').innerText(), /Friend declared\s+Group your cards, then submit/);
     assert.equal(await page.locator('[data-action="drop"], [data-action="declare"]').count(), 0);

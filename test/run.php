@@ -144,6 +144,20 @@ test('Bot turn uses same draw/discard flow and preserves deck', function() {
 });
 test('Leaving transfers host; only bots may be removed by host', function() {
     $r = rummy_create('p0', 'Sunil'); rummy_join($r, 'p1', 'Friend', ''); rummy_bot($r, 'p0'); rummy_leave($r, 'p0'); same($r['host'], 'p1');
-    rummy_start($r, 'p1'); rejects(function() use (&$r) { rummy_leave($r, 'p1'); }, 'round');
+    // The last person to leave loses the round to the bots.
+    rummy_start($r, 'p1'); rummy_leave($r, 'p1'); same([$r['status'], $r['result']['reason'], array_column($r['players'], 'bot')], ['finished', 'last-player', [true]]);
+});
+test('You can leave during a round: it counts as a drop, and the others play on', function() {
+    $r = table(4); rummy_draw($r, 'p0', 'stock'); rummy_leave($r, 'p0');   // Even with a card just drawn.
+    same([$r['status'], $r['phase'], $r['players'][$r['turn']]['id'], $r['host'], count($r['players'])], ['playing', 'draw', 'p1', 'p1', 3]);
+    $turn = $r['players'][$r['turn']]['id']; $r['players'][2]['turns'] = 1; rummy_leave($r, 'p3'); same($r['players'][$r['turn']]['id'], $turn);
+    rummy_drop($r, 'p2'); same($r['status'], 'finished');
+    same(array_column($r['result']['scores'], 'penalty', 'id'), ['p1' => 0, 'p2' => 20, 'p0' => 20, 'p3' => 40]);
+    rummy_start($r, 'p1'); rummy_drop($r, 'p2'); same(count($r['result']['scores']), 2, 'The next round forgets them.');
+});
+test('Leaving after a declaration: your best arrangement is scored; a declarer who leaves still wins', function() {
+    $r = declared_table(); rummy_leave($r, 'p1'); same([$r['status'], rummy_arranging($r)], ['playing', ['p2']]);
+    rummy_leave($r, 'p2'); same([$r['status'], array_column($r['result']['scores'], 'penalty', 'id')], ['finished', ['p0' => 0, 'p2' => 24, 'p1' => 24]]);
+    $r = declared_table(); rummy_leave($r, 'p0'); same([$r['status'], $r['result']['winner'], rummy_find($r, 'p0')], ['finished', 'p0', null]);
 });
 echo "\n$passed rule and game tests passed.\n";

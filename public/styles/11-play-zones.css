@@ -24,7 +24,6 @@ html #app.gameplay-page .hand-tools { border-radius: 0; overflow: visible; backg
 html #app.gameplay-page .hand-tools .text-button { justify-content: center; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; text-align: center; box-shadow: 0 2px 0 #00000059; }
 html #app.gameplay-page .hand-tools .text-button:hover:not(:disabled) { background: var(--night-text); }
 html #app.gameplay-page .hand-tools .text-button:disabled { opacity: 1; background: #d5dbe0; color: #565c78; box-shadow: none; }
-html #app.gameplay-page .hand-tools .arrange-button svg { color: currentColor; }
 html #app.gameplay-page .hand-tools [data-action="group"]:not(:disabled) { background: var(--marigold); color: var(--on-marigold); }
 
 /* ---------- Cards in motion ---------- */
@@ -55,10 +54,8 @@ html #app.gameplay-page [data-draw].picking { transform: translateY(-4px) scale(
   html #app.gameplay-page :is(.show-zone, .discard-zone) img { width: max(18px, calc(34 * var(--s))); height: max(18px, calc(34 * var(--s))); }
   html #app.gameplay-page .zone-name { font-size: max(14px, calc(32 * var(--s))); }
   html #app.gameplay-page .zone-hint { font-size: max(11px, calc(20 * var(--s))); }
-  html #app.gameplay-page .hand-tools .text-button { font-size: max(11px, calc(21 * var(--s))); }
+  html #app.gameplay-page .hand-tools .text-button { font-size: max(14px, calc(28 * var(--s))); min-height: max(48px, calc(96 * var(--s))); }
 }
-/* The narrow key column has room for the word Arrange, not its icon too (sideways phones stack them). */
-@media (orientation: landscape) and (min-height: 501px), (orientation: portrait) and (min-width: 701px) { html #app.gameplay-page .hand-tools .arrange-button svg { display: none; } }
 /* Sideways phones have room for the icon and the name only; the hint would spill out of the box. */
 @media (orientation: landscape) and (max-height: 500px) { html #app.gameplay-page .zone-hint { display: none; } }
 /* ---------- Upright phones: the decks, then Declare and Discard side by side within reach of your thumbs ---------- */
@@ -86,3 +83,6 @@ html #app.gameplay-page .show-zone.showdown-note { height: auto; width: max(150p
 html #app.gameplay-page .showdown-note .zone-hint { display: block; font-size: 12px; }
 html #app.gameplay-page .showdown-note .zone-name { overflow-wrap: anywhere; }
 @media (orientation: portrait) { html #app.gameplay-page .show-zone.showdown-note { width: 100%; } }
+/* Sort and Group: large, easy targets. */
+@media (orientation: landscape) and (max-height: 500px) { html #app.gameplay-page .hand-tools .text-button { width: 100%; font-size: 16px; } }
+@media (orientation: portrait) and (max-width: 700px) { html #app.gameplay-page .hand-tools .text-button { min-width: 110px; min-height: 44px; font-size: 16px; } }

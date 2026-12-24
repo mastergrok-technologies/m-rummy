@@ -207,7 +207,8 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
 
 for (const [width, height] of [[390, 844], [844, 390]]) test(`Arrange applies the server suggestion to local groups at ${width}x${height}`, async t => {
   const { page, requests, errors } = await fixture(t, { width, height });
-  await page.locator('[data-action="arrange"]').click();
+  // Offered after a wrong declaration; the table itself has only Sort and Group.
+  await page.evaluate(async () => { const { action } = await import('/app/sync.js'); action('arrange'); });
   await page.waitForFunction(() => document.querySelectorAll('.hand-group').length === 4);
   assert.deepEqual(await page.locator('.hand-group .group-heading span').allInnerTexts(), ['Pure sequence', 'Sequence', 'Set', 'Ungrouped']);
   assert.match(await page.locator('#toast').innerText(), /Arranged: 2 sequences \(1 pure\), 1 set, 3 to place/);
@@ -219,15 +220,15 @@ for (const [width, height] of [[390, 844], [844, 390]]) test(`Arrange applies th
   assert.deepEqual(errors, []);
 });
 
-test('sideways pool table keeps the mode banner, the Out seat, Arrange and the Drop cost on screen', async t => {
+test('sideways pool table keeps the mode banner, the Out seat, Sort and the Drop cost on screen', async t => {
   const players = [{ id: 'me', name: 'Me', total: 30, turns: 0, count: 13, eliminated: 0 }, { id: 'other', name: 'Friend', total: 72, count: 13, eliminated: 0 }, { id: 'third', name: 'Asha', total: 214, count: 0, eliminated: 2, spectator: true, dropped: true }];
   const { page, errors } = await fixture(t, { width: 844, height: 390 }, false, { mode: 'pool', target: 201, round: 4, players, dropPenalties: [25, 50],
     game: { deal: 4, over: false, tiebreak: false, tied: [], eliminations: [{ id: 'third', name: 'Asha', deal: 2, total: 214 }], standings: [] } });
-  for (const [selector, text] of [['[data-header-mode]', /^Pool 201 · Deal 4$/], ['[data-player-seat="third"] [data-seat-status="out"]', /^Out · 214$/], ['.control-bar [data-action="drop"]', /Drop · 25/], ['[data-action="arrange"]', /Arrange/]]) {
+  for (const [selector, text] of [['[data-header-mode]', /^Pool 201 · Deal 4$/], ['[data-player-seat="third"] [data-seat-status="out"]', /^Out · 214$/], ['.control-bar [data-action="drop"]', /Drop · 25/]]) {
     assert.equal(await page.locator(selector).isVisible(), true, selector);
     assert.match(await page.locator(selector).innerText(), text);
   }
-  assert.deepEqual(await hitMisses(page.locator('[data-action="arrange"]')), []);
+  assert.deepEqual(await hitMisses(page.locator('.hand-tools [data-action="sort"]')), []);
   assert.equal(await noOverflow(page), true);
   await modeShot(page, 'pool-table-landscape');
   assert.deepEqual(errors, []);
@@ -243,7 +244,7 @@ test('pool table banner, deal progress, game-over results and Start a new game',
   assert.equal(await page.locator('[data-player-seat="third"] [data-seat-status="out"]').innerText(), 'Out · 104');
   assert.equal(await page.locator('[data-player-seat="third"] [data-seat-status="out"]').isVisible(), true);
   assert.match(await page.locator('.control-bar [data-action="drop"]').innerText(), /Drop · 20/);
-  assert.equal(await page.locator('.control-bar [data-action="arrange"], .hand-tools [data-action="arrange"]').first().isVisible(), true);
+  assert.equal(await page.locator('.hand-tools [data-action="group"]').isVisible(), true);
   await modeShot(page, 'pool-table-banner');
   await open(page, 'Table info');
   assert.match(await page.locator('#game-dialog').innerText(), /Game mode\s+Pool 101/);

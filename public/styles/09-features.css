@@ -60,8 +60,6 @@
 .game-over-total { font-weight: 800; white-space: nowrap; }
 .game-over-total small { font-weight: 500; color: var(--hm-muted); }
 .game-player-out { background: #fff4e0 !important; color: #8a5200 !important; }
-.hand-tools .arrange-button { display: inline-flex; align-items: center; gap: 5px; }
-.hand-tools .arrange-button:not(:disabled) svg { color: var(--ui-accent); }
 .standing-out { color: #ffb4ab; }
 
 /* Leaderboard page (side menu): Figma account-page style, white cards on the grey page. */

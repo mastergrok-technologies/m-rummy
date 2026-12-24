@@ -255,9 +255,9 @@ test('Settings holds invite, standings, how to play, learn rummy and leave durin
   await close(page);
   await openSettingsTool(page, 'How to play'); await page.locator('#rules-dialog[open]').waitFor(); await page.keyboard.press('Escape');
   await openSettingsTool(page, 'Learn rummy'); await page.locator('#tutorial-dialog[open]').waitFor(); await page.keyboard.press('Escape');
-  // Leaving waits for the round to end, as before; nothing is sent.
+  // Leaving asks first and says what it costs; nothing is sent yet.
   await openSettingsTool(page, 'Leave table');
-  await page.locator('#toast', { hasText: 'Leave after the round ends' }).waitFor();
+  await page.locator('dialog[open]', { hasText: 'This round counts as a drop' }).waitFor(); await page.keyboard.press('Escape');
   // Closing Settings leaves no copy of its tools behind in the page.
   assert.equal(await page.locator('[data-action="leave"]').count(), 0);
   assert.equal(requests.length, 0); assert.deepEqual(errors, []);
