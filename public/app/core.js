@@ -11,6 +11,8 @@ export const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const S = {
   voice: null,
   voiceMe: '',
+  // The friends table whose call was joined by itself, so it happens once per visit.
+  autoVoice: '',
   session: undefined,
   state: undefined,
   busy: false,

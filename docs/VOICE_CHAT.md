@@ -11,6 +11,8 @@ The voice code is already in the app, but it stays **off** until you give it a r
 
 Players seated at a table see **🎙 Join voice**. After joining they can **Mute**/**Unmute** and **Leave voice**, and seats show who is in the call, muted or talking. The microphone only turns on after a tap.
 
+At a **friends table** (a table made for a set number of players), everyone joins the call by themselves when the cards are dealt. They start **muted** and have only a Mute/Unmute button, no Leave voice. The browser asks for the microphone the first time.
+
 Limits:
 
 - No recording and no push-to-talk (the mic stays open until muted).
