@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { arrangedGroups, arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance, watching } from '../../../public/board-state.js';
+import { arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance, leaveConsequence, watching } from '../../../public/board-state.js';
 import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
 import { Button, IconButton, Text, useBack, useNow } from '../ui.js';
@@ -111,11 +111,6 @@ export function Table({ game }) {
   };
   // After a declaration in Points you are scored on the groups you made.
   const submit = () => game.act('submit', { groups: arrangement.groups.map(group => group.ids) });
-  const autoArrange = async () => {
-    const result = await game.arrange(); if (!result) return;
-    const { groups, message } = arrangedGroups(result, room.hand, room.wildRank);
-    arrange({ groups, loose: [] }); setSelected(new Set()); game.say(message);
-  };
 
   // One steady set of handlers for all the cards; they always read the newest table.
   const latest = useRef({}); latest.current = {
@@ -162,9 +157,8 @@ export function Table({ game }) {
       <Pile testID="open" box={table.open} label="Open" card={room.topDiscard} wild={isWild(room.topDiscard)} active={canDraw && !isWild(room.topDiscard)} onPress={canDraw ? () => draw('discard') : undefined} />
     </>}
     <View style={[styles.row, { left: table.tools.x, top: table.tools.y, width: table.tools.width, height: table.tools.height }]}>
-      <Button small kind="secondary" title="Sort" disabled={!!friend || !room.hand.length} onPress={() => { feel.tick(); arrange(sortBySuit(room.hand)); setSelected(new Set()); }} />
-      <Button small kind="secondary" title="Arrange" disabled={!!friend || !room.hand.length || busy} onPress={autoArrange} />
-      <Button small kind="secondary" title="Group" disabled={chosen.size < 2} onPress={() => { feel.tick(); arrange(groupCards(arrangement, chosen)); setSelected(new Set()); }} />
+      <Button kind="secondary" title="Sort" style={styles.tool} disabled={!!friend || !room.hand.length} onPress={() => { feel.tick(); arrange(sortBySuit(room.hand)); setSelected(new Set()); }} />
+      <Button kind="secondary" title="Group" style={styles.tool} disabled={chosen.size < 2} onPress={() => { feel.tick(); arrange(groupCards(arrangement, chosen)); setSelected(new Set()); }} />
       <View style={{ flex: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} accessibilityLiveRegion="polite" style={[styles.guide, !game.connected && { color: color.danger }]}>{game.connected ? guide.title : 'Reconnecting…'}</Text>{!!latestNews && <Text soft numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ textAlign: 'center', fontSize: 12 }}>{latestNews}</Text>}</View>
       {mustSubmit ? <Button small title="Submit cards" busy={busy} onPress={submit} /> : canWatch ? <Button small title={nextFriend ? `Watch ${nextFriend.name}` : 'My cards'} onPress={() => { feel.tick(); setSelected(new Set()); setWatched(nextFriend?.id || ''); }} /> : <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy || !!room.showdown} onPress={() => setOpen('drop')} />}
     </View>
@@ -175,8 +169,9 @@ export function Table({ game }) {
 
     {room.status === 'finished' && room.result && <Results game={game} insets={insets} onChat={() => setOpen('chat')} onMenu={() => setOpen('menu')} />}
     {open === 'drop' && <Confirm insets={insets} title="Drop this round?" detail={dropConsequence(room)} yes="Drop" onNo={close} onYes={() => { close(); game.act('drop'); }} />}
+    {open === 'leave' && <Confirm insets={insets} title="Leave the table?" detail={leaveConsequence(room)} yes="Leave" onNo={close} onYes={() => { close(); game.leave(); }} />}
     {open === 'chat' && <ChatSheet game={game} onClose={close} />}
-    {open === 'menu' && <TableMenu game={game} onClose={close} onInvite={() => setOpen('invite')} onRules={() => setOpen('rules')} />}
+    {open === 'menu' && <TableMenu game={game} onClose={close} onInvite={() => setOpen('invite')} onRules={() => setOpen('rules')} onLeave={() => setOpen('leave')} />}
     {open === 'invite' && <InviteSheet game={game} onClose={close} />}
     {open === 'rules' && <Rules onClose={close} />}
   </View>;
@@ -186,5 +181,6 @@ const styles = StyleSheet.create({
   row: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 }, seats: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   mine: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.raised, borderWidth: 1.5, borderColor: 'transparent' },
   watching: { position: 'absolute', alignItems: 'center', justifyContent: 'center', gap: 2, padding: 6, borderRadius: 16, borderWidth: 1.5, borderColor: color.marigold },
+  tool: { minHeight: 44, minWidth: 96, paddingHorizontal: 18 },
   guide: { textAlign: 'center', fontSize: 15 },
 });

@@ -146,7 +146,7 @@ async function handle(request, response, body) {
     return { groups: found, loose: mine.hand.filter(c => !placed.has(c.id)).map(c => c.id), valid: false, deadwood: 0, counts: {} };
   }
   if (body.version !== room.version) throw new Refused('The table changed. Your hand has been refreshed; try again.', 409, view(session.id));
-  if (body.action === 'leave') { need(room.status !== 'playing', 'You can leave after the round ends. Drop to sit this round out.'); room = null; return { left: true }; }
+  if (body.action === 'leave') { room = null; return { left: true }; }
   if (body.action === 'chat') { say(mine, body.text.trim()); return view(session.id); }
   need(actions[body.action], 'Unknown table action.');
   if (['draw', 'discard', 'declare'].includes(body.action)) need(room.players[room.turn].id === session.id, 'It is not your turn.');

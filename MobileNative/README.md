@@ -27,7 +27,7 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   **You**: picture, sound, vibration, how to play.
 - **Waiting room**: seats, bots and their level, game choice, invites, Quick Play countdown.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
-  and then the place. Sort, Arrange, Group (tap a group's name to break it up), Drop, group names, live hand score, the
+  and then the place. Sort, Group (tap a group's name to break it up), Drop, group names, live hand score, the
   just-drawn card, 60 seconds to arrange and submit your cards after someone declares (Points), turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
 
 - **Voice**: at a friends table everyone joins the call when the cards are dealt, muted, with one button to mute and unmute;

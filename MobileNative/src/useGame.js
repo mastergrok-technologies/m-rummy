@@ -152,6 +152,5 @@ export function useGame() {
       return !!room;
     },
     joinVoice: () => joinVoice(), leaveVoice: () => voice.current?.leave(), muteVoice: () => voice.current?.setMuted(!now.current.call?.muted),
-    arrange: () => run(() => api.action(now.current.room, 'arrange')),
   };
 }
