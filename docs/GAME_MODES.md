@@ -47,7 +47,7 @@ the round winner earns play points as soon as the round settles. Drops cost 20
   **eliminated** (`eliminated` = the deal number). Eliminated players stay seated
   as spectators. They are not dealt into later deals, and they may leave at any
   time, even mid-deal (the turn index is adjusted).
-- Drops: Pool 101 costs 20 / 40, Pool 201 costs 25 / 50. The 80 cap per deal is
+- Drops cost 20 / 40, as in every mode. The 80 cap per deal is
   unchanged. The server sends `dropPenalties: [first, middle]`, and the Drop
   button, drop confirmation and Table info all read it. In pool, the drop
   confirmation says when the drop would take you to the limit and out of the game.

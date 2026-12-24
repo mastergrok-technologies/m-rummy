@@ -15,7 +15,7 @@ Play points move like real Points rummy: **each loser pays their round penalty t
 | New account | +10,000 once |
 | Win a Points round against two registered humans holding 45 and 80 penalty points | +125 |
 | Lose a Points round with a 45-point hand | −45 |
-| Drop before your first turn / later | −20 / −40 (Pool 201: −25 / −50) |
+| Drop before your first turn / later | −20 / −40 |
 | Beat only practice bots | No change |
 | A practice bot wins | Each registered player loses what they owe; nobody receives it. Bot-only practice never changes profile wins or rounds |
 | Win a Pool or Deals game | + the sum of every other registered player's final total |

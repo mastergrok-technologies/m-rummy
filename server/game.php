@@ -41,9 +41,7 @@ function rummy_room_upgrade(array &$room): void {
 function rummy_game_active(array $room): bool {
     return ($room['mode'] ?? 'points') !== 'points' && !empty($room['game']) && empty($room['game']['over']);
 }
-function rummy_drop_penalties(array $room): array {
-    return ($room['mode'] ?? 'points') === 'pool' && ($room['target'] ?? 0) === 201 ? [25, 50] : [20, 40];
-}
+const RUMMY_DROP_PENALTIES = [20, 40]; // Before your first turn ends, then later. The same in every mode.
 function rummy_log(array &$room, string $text): void {
     array_unshift($room['activity'], ['id' => bin2hex(random_bytes(8)), 'text' => $text, 'time' => rummy_now()]);
     $room['activity'] = array_slice($room['activity'], 0, 40);
@@ -304,7 +302,7 @@ function rummy_drop(array &$room, string $id): void {
     $i = rummy_find($room, $id); rummy_require($i !== null && !$room['players'][$i]['dropped'], 'You are already out of this round.');
     rummy_require($room['phase'] !== 'arrange', 'It is too late to drop. Arrange your cards and submit them.');
     rummy_require(!($room['turn'] === $i && $room['phase'] === 'discard'), 'Discard before dropping.');
-    [$first, $middle] = rummy_drop_penalties($room);
+    [$first, $middle] = RUMMY_DROP_PENALTIES;
     $room['players'][$i]['dropped'] = true; $room['players'][$i]['penalty'] = $room['players'][$i]['turns'] === 0 ? $first : $middle;
     rummy_log($room, $room['players'][$i]['name'] . ' dropped for ' . $room['players'][$i]['penalty'] . ' points.');
     $active = array_keys(array_filter($room['players'], fn($p) => !$p['dropped']));
@@ -354,7 +352,7 @@ function rummy_public(array $room, string $id): array {
         'phase' => $room['phase'], 'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'drawnOpen' => $turnId === $id ? $room['drawnOpen'] : null,
         'result' => $room['result'], 'history' => $room['history'], 'activity' => array_slice($room['activity'], 0, 15),
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
-        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => rummy_drop_penalties($room),
+        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => RUMMY_DROP_PENALTIES,
         'game' => rummy_game_public($room['game'] ?? null),
         'showdown' => rummy_showdown_public($room), 'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
         'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,

@@ -33,7 +33,7 @@ test('mode picker: four Figma pills, deals sub-choice and safe normalisation', (
   assert.match(deals, /Play 6 deals/);
   const room = modePickerMarkup({ mode: 'pool', target: 201 }, 'room');
   assert.match(room, /data-room-mode="pool-201" aria-pressed="true"/); assert.doesNotMatch(room, /data-game-mode/);
-  assert.match(room, /Drops cost 25 or 50/);
+  assert.match(room, /Drops cost 20 or 40/);
   assert.deepEqual(modeFromKey('pool-201'), { mode: 'pool', target: 201 });
   assert.deepEqual(modeFromKey('deals', { mode: 'deals', target: 6 }), { mode: 'deals', target: 6 });
   assert.deepEqual(modeFromKey('deals', { mode: 'points', target: 0 }), { mode: 'deals', target: 3 });

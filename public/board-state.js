@@ -113,7 +113,7 @@ export function dropConsequence(state) {
   }
   return `You’ll take ${cost} points and rejoin the next deal.`;
 }
-/** Drop penalty for the current mode: [first, middle] from the server (Pool 201 is 25/50), else 20/40. */
+/** Drop penalty: [first, middle] from the server, else 20/40. */
 export function dropCost(state, turns) {
   const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];
   return (turns || 0) === 0 ? first : middle;
