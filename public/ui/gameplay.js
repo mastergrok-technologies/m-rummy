@@ -17,7 +17,7 @@ export function gameplayMarkup(state, groups, selected, chatDraft, chrome, helpe
   const { esc, number, card, seatAvatar, turnText, ranks } = helpers;
   const me = state.players.find(p => p.id === state.me), host = state.host === state.me;
   const playing = state.status === 'playing', myTurn = playing && state.turn === state.me && !me.dropped && !state.showdown;
-  const guide = gameplayGuidance(state, selected);
+  const guide = gameplayGuidance(state, selected), submit = arranging(state);
   const chosen = guide.selectedCard;
   const isLobby = !playing;
   // Ungrouped cards keep the order you dragged them into (helpers.looseOrder), new cards at the end.
@@ -31,15 +31,15 @@ export function gameplayMarkup(state, groups, selected, chatDraft, chrome, helpe
   const drawnHand = myTurn && state.phase === 'discard' && state.hand.length === 14;
   const showReady = drawnHand && selected.size === 1 && guide.canDiscard;
   const showWhy = !myTurn ? 'Show is available on your turn.' : !drawnHand ? 'Draw a card before you show.' : selected.size !== 1 ? 'Select one card to discard as you show.' : 'Choose a different final discard to show.';
-  const showZone = `<button type="button" class="show-zone" data-action="show" aria-label="Declare with your selected card"${showReady ? '' : ` aria-disabled="true" title="${esc(showWhy)}"`}><img src="/assets/figma/declare.svg" alt=""><span class="zone-name">Declare</span><span class="zone-hint">Drop your last card</span></button>`;
+  // After a declaration in Points nothing can be declared or discarded: that place says what is happening instead.
+  const showZone = state.showdown ? `<div class="show-zone showdown-note" role="status"><span class="zone-name">${esc(submit || state.showdown.id !== state.me ? `${state.showdown.name} declared` : 'You declared')}</span><span class="zone-hint">${submit ? 'Group your cards, then submit' : 'Waiting for the others'}</span></div>` : `<button type="button" class="show-zone" data-action="show" aria-label="Declare with your selected card"${showReady ? '' : ` aria-disabled="true" title="${esc(showWhy)}"`}><img src="/assets/figma/declare.svg" alt=""><span class="zone-name">Declare</span><span class="zone-hint">Drop your last card</span></button>`;
   const discardWhy = discardBlocker(state, selected);
-  const discardZone = `<button type="button" class="discard-zone" data-action="discard-zone" aria-label="Discard your selected card"${discardWhy ? ` aria-disabled="true" title="${esc(discardWhy)}"` : ''}><img src="/assets/figma/discard.svg" alt=""><span class="zone-name">Discard</span><span class="zone-hint">Drop a card here</span></button>`;
+  const discardZone = state.showdown ? '' : `<button type="button" class="discard-zone" data-action="discard-zone" aria-label="Discard your selected card"${discardWhy ? ` aria-disabled="true" title="${esc(discardWhy)}"` : ''}><img src="/assets/figma/discard.svg" alt=""><span class="zone-name">Discard</span><span class="zone-hint">Drop a card here</span></button>`;
   // Status bubbles: your own "Wrong declare" first, then advisory presence. app.js patches them on presence-only polls.
   const bubbleText = p => helpers.wrongDeclare === p.id ? 'Wrong declare' : ['away', 'offline'].includes(p.presence) ? 'Player away' : '';
   const bubble = p => { const text = bubbleText(p); return text ? `<span class="pill-bubble">${text}</span>` : ''; };
   const ring = p => `<span class="timer-ring" data-timer="${esc(p.id)}"></span>`;
   // Drop, Declare and Discard (Discard rightmost, as on the felt): in the control bar during play, in the hand footer after the round.
-  const submit = arranging(state);
   const actions = submit ? '<button class="button primary small" data-action="submit">Submit cards</button>' : `${state.status === 'finished' ? '<button type="button" class="button secondary small" data-action="show-results">View round result ↑</button>' : ''}<button class="button secondary small" data-action="drop" ${!playing || me.dropped || state.showdown || (myTurn && state.phase === 'discard') ? 'disabled' : ''}>Drop · ${dropCost(state, me.turns)}</button><button class="button primary small" data-action="declare" ${!guide.canDiscard ? 'disabled' : ''}><img src="/assets/figma/declare.svg" alt="">Declare ↗</button><button class="button secondary small" data-action="discard" ${!guide.canDiscard ? 'disabled' : ''}><img src="/assets/figma/discard.svg" alt="">Discard</button>`;
   // Figma's bottom bar is yours: joined tables and +, your avatar with the turn ring and scores, then the play buttons.
   // Opponents' totals stay on their seat plates; their ring, round score and bubbles sit on their seats.
