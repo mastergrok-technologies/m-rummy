@@ -105,6 +105,14 @@ test('The friends page shows names, usernames and presence only for friends', fu
     same(rummy_friends_view($s, 'c', T0)['friends'], [], 'A pending request shows no presence.');
 });
 
+test('The Players list shows who you can still add, without usernames; its key asks them', function() {
+    $s = befriended(); $people = rummy_friend_people($s, 'a');
+    same(array_column($people, 'name'), ['Player c']); same($people[0]['asked'], false); check(!str_contains(json_encode($people), 'user_c'));
+    rummy_friend_request($s, 'a', rummy_player_username($s, $people[0]['key']));
+    same([isset($s['users']['c']['friendIn']['a']), rummy_friend_people($s, 'a')[0]['asked']], [true, true]);
+    same(array_column(rummy_friend_people($s, 'c'), 'name'), ['Player b'], 'Someone who asked you is under Friend requests.');
+    rejects(fn() => rummy_player_username($s, 'nobody'), 'no longer here');
+});
 test('Removing a friend works both ways and drops their invites', function() {
     $s = befriended(); $code = friends_table($s);
     rummy_friend_invite($s, 'a', 'user_b', $code, T0);

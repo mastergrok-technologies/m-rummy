@@ -28,7 +28,7 @@ function rummy_account_route(array &$store, string $route, string $method, array
         if ($op === 'request') rummy_limit($store, "friend-request:$id", 20, 600000);
         else rummy_limit($store, "friends-change:$id", 40);
         $extra = match ($op) {
-            'request' => rummy_friend_request($store, $id, $input['username'] ?? null),
+            'request' => rummy_friend_request($store, $id, isset($input['player']) ? rummy_player_username($store, $input['player']) : $input['username'] ?? null),
             'invite' => rummy_friend_invite($store, $id, $input['username'] ?? null, $input['code'] ?? null),
             default => [],
         };
