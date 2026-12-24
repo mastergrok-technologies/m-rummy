@@ -38,8 +38,13 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newCli
     register: (name, username, password) => signIn('register', { name, username, password }),
     logout: () => signIn('logout', {}),
     tables: (code = '', visible = true) => send(`/api/tables?${query({ ...(code && { code }), client: clientId, visible: visible ? '1' : '0', sequence: String(++sequence) })}`),
-    create: () => send('/api/create', { mode: 'points' }),
-    join: (code, password) => send('/api/join', { code, password }),
+    create: options => send('/api/create', options),
+    join: (code, options) => send('/api/join', { code, ...options }),
+    quickPlay: (mode, target) => send('/api/quickplay', { mode, target }),
+    claimBonus: () => send('/api/bonus', { claim: true }),
+    setAvatar: avatar => send('/api/profile', { avatar }),
+    friends: () => send('/api/friends'),
+    changeFriends: (op, data) => send('/api/friends', { op, ...data }),
     action: (room, action, extra = {}) => send('/api/action', { code: room.code, version: room.version, action, ...extra }),
   };
 }

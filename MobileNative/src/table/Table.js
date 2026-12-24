@@ -4,17 +4,28 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { arrangedGroups, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance } from '../../../public/board-state.js';
-import { emptyArrangement, dropTarget, groupCards, layoutHand, moveCard, sortBySuit, syncArrangement } from '../game/hand.js';
+import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
-import { Button, Text } from '../ui.js';
+import { Button, IconButton, Text, useNow } from '../ui.js';
+import { ChatSheet } from '../social/ChatSheet.js';
+import { InviteSheet } from '../social/InviteSheet.js';
 import { color } from '../theme.js';
-import { feel } from './feel.js';
+import { feel } from '../feel.js';
 import { FLIGHT, HandCard } from './HandCard.js';
-import { Clock, Pile, PlayZone, Seat } from './Places.js';
-import { Confirm, Lobby, Results } from './Panels.js';
+import { Clock, GroupLabels, Pile, PlayZone, Seat, TableTabs } from './Places.js';
+import { Confirm, Results } from './Panels.js';
+import { Rules } from './Rules.js';
+import { TableMenu } from './TableMenu.js';
 
 // Your grouping belongs to this phone only. Kept for the current round of each table, so stepping out does not lose it.
 const remembered = new Map();
+
+/** Your last ten seconds: a warning, then a tick each second. */
+function TurnAlarm({ room, offset }) {
+  const left = Math.ceil((room.deadline - offset - useNow(250)) / 1000), told = useRef('');
+  useEffect(() => { const key = `${room.deadline}:${left}`; if (left < 1 || left > 10 || told.current === key) return; if (told.current.startsWith(`${room.deadline}:`)) feel.second(); else feel.hurry(); told.current = key; }, [left, room.deadline]);
+  return null;
+}
 
 export function Table({ game }) {
   useKeepAwake();
@@ -24,7 +35,8 @@ export function Table({ game }) {
   const [arrangements, setArrangements] = useState(() => ({ [dealKey]: remembered.get(dealKey) }));
   const arrange = next => { remembered.set(dealKey, next); setArrangements({ [dealKey]: next }); };
   const arrangement = useMemo(() => syncArrangement(arrangements[dealKey] || emptyArrangement, room.hand), [arrangements, dealKey, room.hand]);
-  const [selected, setSelected] = useState(() => new Set()), [held, setHeld] = useState(null), [flying, setFlying] = useState(null), [drops, setDrops] = useState(0), [asking, setAsking] = useState(false);
+  const [selected, setSelected] = useState(() => new Set()), [held, setHeld] = useState(null), [flying, setFlying] = useState(null), [drops, setDrops] = useState(0), [open, setOpen] = useState(null);
+  const close = useCallback(() => setOpen(null), []);
   const hover = useSharedValue(0);
 
   const playing = room.status === 'playing', me = room.players.find(player => player.id === room.me), myTurn = playing && room.turn === room.me && !me.dropped;
@@ -39,16 +51,25 @@ export function Table({ game }) {
   const slots = new Map(layout.cards.map((card, order) => [card.id, { x: card.x, order }]));
 
   // New cards glide in from the deck they came from; a whole new hand is dealt one by one.
-  const seen = useRef({ key: '', ids: new Set(), from: new Map() }), drewFrom = useRef('stock');
+  const seen = useRef({ key: '', ids: new Set(), from: new Map() }), drewFrom = useRef('stock'), newest = useRef(null);
   if (seen.current.key !== dealKey) seen.current = { key: dealKey, ids: new Set(), from: new Map() };
   const fresh = room.hand.filter(card => !seen.current.ids.has(card.id));
   fresh.forEach(card => { const i = fresh.length > 1 ? slots.get(card.id)?.order ?? 0 : 0; seen.current.from.set(card.id, { box: fresh.length > 1 || drewFrom.current === 'stock' ? table.stock : table.open, delay: i * 40 }); });
+  if (fresh.length) newest.current = fresh.length === 1 ? fresh[0].id : null;
   seen.current.ids = new Set(room.hand.map(card => card.id));
 
   const before = useRef(room);
-  useEffect(() => { const cues = feedbackCues(before.current, room); before.current = room; if (cues.length) feel.turn(); }, [room]);
-  useEffect(() => { setSelected(new Set()); setHeld(null); setFlying(null); setAsking(false); }, [dealKey]);
-  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { if (asking) setAsking(false); else game.minimise(); return true; }); return () => back.remove(); }, [asking, game.minimise]);
+  useEffect(() => { const cues = feedbackCues(before.current, room);
+    const old = before.current, mine = room.players.find(player => player.id === room.me)?.name, same = old.code === room.code;
+    if (cues.includes('win')) feel.win(); else if (cues.length) feel.turn();
+    before.current = room; if (!same) return;
+    const news = room.activity.filter(item => !old.activity.some(seen => seen.id === item.id));
+    if (news.some(item => item.text === `A missed turn was played automatically for ${mine}.`)) game.say('Your time ran out, so the table played your turn.', true);
+    const said = room.messages.at(-1);
+    if (said && said.playerId !== room.me && open !== 'chat' && !old.messages.some(message => message.id === said.id)) game.say(`${said.name}: ${said.text}`);
+  }, [room]);
+  useEffect(() => { setSelected(new Set()); setHeld(null); setFlying(null); setOpen(now => now === 'drop' ? null : now); }, [dealKey]);
+  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { game.minimise(); return true; }); return () => back.remove(); }, [game.minimise]);
 
   const refuse = text => { feel.refuse(); game.say(text, true); };
   const only = () => chosen.size === 1 ? [...chosen][0] : null;
@@ -71,7 +92,7 @@ export function Table({ game }) {
   const draw = source => {
     if (!canDraw) return;
     if (source === 'discard' && isWild(room.topDiscard)) return refuse('Jokers cannot be picked from the open deck.');
-    drewFrom.current = source; feel.tick(); game.act('draw', { source });
+    drewFrom.current = source; feel.draw(); game.act('draw', { source });
   };
   const autoArrange = async () => {
     const result = await game.arrange(); if (!result) return;
@@ -98,13 +119,20 @@ export function Table({ game }) {
   };
   const on = useMemo(() => Object.fromEntries(['lift', 'reach', 'hover', 'drop', 'tap'].map(name => [name, (...args) => latest.current[name](...args)])), []);
 
+  const others = room.players.filter(player => player.id !== room.me), hand = playing && !me.dropped && Number.isFinite(room.handValue) ? room.handValue : null;
+  const byId = new Map(room.hand.map(card => [card.id, card])), types = layout.sections.map(section => meldType(section.ids.map(id => byId.get(id)).filter(Boolean), room.wildRank));
+  const latestNews = room.activity[0]?.text;
   const finishing = myTurn && room.phase === 'discard';
   return <View style={StyleSheet.absoluteFill}>
     <View style={[styles.felt, { left: table.felt.x, top: table.felt.y, width: table.felt.width, height: table.felt.height }]} />
+    {myTurn && <TurnAlarm room={room} offset={clockOffset} />}
     <View style={[styles.row, { left: table.bar.x, top: table.bar.y, width: table.bar.width, height: table.bar.height }]}>
-      <Button small kind="secondary" title="‹ Tables" onPress={game.minimise} />
-      <View style={styles.seats}>{room.players.filter(player => player.id !== room.me).map(player => <Seat key={player.id} player={player} turn={playing && room.turn === player.id} deadline={room.deadline} offset={clockOffset} />)}</View>
-      <View style={[styles.mine, myTurn && { borderColor: color.marigold }]}><View><Text strong style={{ fontSize: 13 }}>You</Text><Text style={{ fontSize: 11.5, color: color.muted }}>{me.total} pts</Text></View>{myTurn && <Clock deadline={room.deadline} offset={clockOffset} />}</View>
+      <IconButton icon="back" label="Back to your tables" onPress={game.minimise} />
+      <TableTabs tables={game.tables} code={room.code} onOpen={game.enter} />
+      <View style={styles.seats}>{others.map(player => <Seat key={player.id} player={player} seat={room.players.indexOf(player)} compact={others.length > 3 && width < 900} turn={playing && room.turn === player.id} deadline={room.deadline} offset={clockOffset} />)}</View>
+      <View accessible accessibilityLabel={`You, ${me.total} points${hand === null ? '' : `. Your hand counts ${hand}`}`} style={[styles.mine, myTurn && { borderColor: color.marigold }]}><View><Text strong maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{hand === null ? 'You' : `Hand ${hand}`}</Text><Text maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{me.total} pts</Text></View>{myTurn && <Clock deadline={room.deadline} offset={clockOffset} />}</View>
+      <IconButton icon="chat" label="Table talk" count={game.unread} onPress={() => setOpen('chat')} />
+      <IconButton icon="menu" label="Scores and settings" onPress={() => setOpen('menu')} />
     </View>
 
     {playing && <>
@@ -118,20 +146,24 @@ export function Table({ game }) {
       <Button small kind="secondary" title="Sort" disabled={!room.hand.length} onPress={() => { feel.tick(); arrange(sortBySuit(room.hand)); setSelected(new Set()); }} />
       <Button small kind="secondary" title="Arrange" disabled={!room.hand.length || busy} onPress={autoArrange} />
       <Button small kind="secondary" title="Group" disabled={chosen.size < 2} onPress={() => { feel.tick(); arrange(groupCards(arrangement, chosen)); setSelected(new Set()); }} />
-      <Text strong numberOfLines={2} accessibilityLiveRegion="polite" style={[styles.guide, !game.connected && { color: color.danger }]}>{game.connected ? guide.title : 'Reconnecting…'}</Text>
-      <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy} onPress={() => setAsking(true)} />
+      <View style={{ flex: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} accessibilityLiveRegion="polite" style={[styles.guide, !game.connected && { color: color.danger }]}>{game.connected ? guide.title : 'Reconnecting…'}</Text>{!!latestNews && <Text soft numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ textAlign: 'center', fontSize: 12 }}>{latestNews}</Text>}</View>
+      <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy} onPress={() => setOpen('drop')} />
     </View>
+    <GroupLabels sections={layout.sections} types={types} top={table.hand.y - 19} onUngroup={index => { feel.tick(); arrange(ungroup(arrangement, index)); }} />
     {[...room.hand].sort((a, b) => a.id < b.id ? -1 : 1).map(card => <HandCard key={card.id} card={card} table={table} slot={slots.get(card.id)?.x ?? table.open.x} order={slots.get(card.id)?.order ?? 0}
-      mode={flying === card.id ? 'flying' : held?.id === card.id ? 'held' : 'rest'} drops={drops} selected={chosen.has(card.id)} wild={isWild(card)} from={seen.current.from.get(card.id)} hover={hover} on={on} />)}
+      mode={flying === card.id ? 'flying' : held?.id === card.id ? 'held' : 'rest'} drops={drops} selected={chosen.has(card.id)} wild={isWild(card)} drawn={finishing && card.id === newest.current} from={seen.current.from.get(card.id)} hover={hover} on={on} />)}
 
-    {room.status === 'lobby' && <Lobby game={game} insets={insets} />}
-    {room.status === 'finished' && room.result && <Results game={game} insets={insets} />}
-    {asking && <Confirm insets={insets} title="Drop this round?" detail={dropConsequence(room)} yes="Drop" onNo={() => setAsking(false)} onYes={() => { setAsking(false); game.act('drop'); }} />}
+    {room.status === 'finished' && room.result && <Results game={game} insets={insets} onChat={() => setOpen('chat')} onMenu={() => setOpen('menu')} />}
+    {open === 'drop' && <Confirm insets={insets} title="Drop this round?" detail={dropConsequence(room)} yes="Drop" onNo={close} onYes={() => { close(); game.act('drop'); }} />}
+    {open === 'chat' && <ChatSheet game={game} onClose={close} />}
+    {open === 'menu' && <TableMenu game={game} onClose={close} onInvite={() => setOpen('invite')} onRules={() => setOpen('rules')} />}
+    {open === 'invite' && <InviteSheet game={game} onClose={close} />}
+    {open === 'rules' && <Rules onClose={close} />}
   </View>;
 }
 const styles = StyleSheet.create({
   felt: { position: 'absolute', borderRadius: 22, backgroundColor: color.felt, borderWidth: 1.5, borderColor: color.brass },
   row: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 }, seats: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   mine: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.raised, borderWidth: 1.5, borderColor: 'transparent' },
-  guide: { flex: 1, textAlign: 'center', fontSize: 15 },
+  guide: { textAlign: 'center', fontSize: 15 },
 });

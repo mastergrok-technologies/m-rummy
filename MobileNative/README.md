@@ -1,6 +1,6 @@
 # M Rummy native trial
 
-A trial of a native phone app (React Native with Expo) for **sign-in and the game table only**. It uses the same
+A trial of a native phone app (React Native with Expo): home, tables, friends, table chat and the game table. It uses the same
 server, accounts and tables as the website, with no server changes. The current app in `../Mobile` is unaffected.
 
 It installs as **M Rummy Trial** (`com.mastergrok.mrummy.trial`), beside the current app, so both can be tried on one phone.
@@ -22,11 +22,16 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
 ## What is in the trial
 
 - Sign in or create an account, stay signed in, sign out.
-- Practise against a bot, open a new table, join one with its code, return to a table you already sit at.
-- The table: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
-  and then the place. Sort, Arrange, Group, Drop, turn clock, joker marks, vibration, round results.
+- **Play**: Quick Play, private tables (points, pool, deals, password), joining by code, link or invite, practice against a
+  bot, daily bonus. **Tables**: up to three at once. **Friends**: add, accept, remove, who is online, table invites.
+  **You**: picture, sound, vibration, how to play.
+- **Waiting room**: seats, bots and their level, game choice, invites, Quick Play countdown.
+- **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
+  and then the place. Sort, Arrange, Group (tap a group's name to break it up), Drop, group names, live hand score, the
+  just-drawn card, turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
 
-Not included: chat, voice, friends, invites, Quick Play, Pool/Deals setup, sounds, turn alerts, tutorial, profile and stats.
+Not included yet (use the website): voice, alerts while the app is closed, leaderboard, statistics and badges, points
+history, past games, the interactive tutorial, feedback, changing your username.
 
 ## How it is put together
 
@@ -35,11 +40,14 @@ Not included: chat, voice, friends, invites, Quick Play, Pool/Deals setup, sound
 | `src/client.js` | The API: cookie session, CSRF token, versions |
 | `src/useGame.js` | All state, polling and moves |
 | `src/game/hand.js`, `layout.js` | Grouping, card slots, drop targets, places on screen (no React) |
+| `src/home/`, `src/social/` | The four tabs and table forms; friends, invites and chat |
+| `src/feel.js`, `settings.js` | Sounds and vibration, and the choices kept on this phone |
 | `src/table/HandCard.js` | One card: dragging and gliding on the phone's animation thread |
 | `src/table/Table.js` | The table screen and its rules for each touch |
-| `../public/board-state.js` | Shared with the website: turn guidance, moving cards, drop costs |
+| `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/round-results.js` | Shared with the website: turn guidance, game names, invite links, results wording |
 
-`public/board-state.js` is used by both. Changing its exports affects this app too, so run `npm test` here as well.
+Those shared files are used by both. Changing their exports affects this app too, so run `npm test` here as well.
+The sounds are made by `scripts/make-sounds.mjs`; the pictures are smaller copies of the website's.
 `android/` is generated from `app.config.js` on every build; do not edit it.
 
 ## Testing without the real server
@@ -51,5 +59,6 @@ EXPO_PUBLIC_SERVER=http://localhost:3177 ABIS=x86_64 npm run build    # an emula
 adb reverse tcp:3177 tcp:3177
 ```
 
+`/dev/say`, `/dev/invite` and `/dev/fail` on the stand-in make a bot talk, send an invite, or lose the next moves.
 The stand-in checks sessions and turns like the PHP server, but it is not the full rules: every hand is the same and one
 card from winning.

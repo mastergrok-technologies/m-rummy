@@ -4,7 +4,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import { cardDescription } from '../../../public/board-state.js';
 import { CardFace } from './CardFace.js';
-import { spring } from './feel.js';
+import { spring } from '../feel.js';
 
 export const FLIGHT = 190, REACH = 24, RAISED = 14;
 /** 1 over Declare, 2 over Discard, 0 anywhere else. The places are bigger than they look. */
@@ -19,7 +19,7 @@ function placeAt(x, y, declare, discard) {
  * never makes it stutter; the app hears only about lifting, crossing into a new place, and the drop.
  * mode: 'rest' sits in its slot, 'held' follows the finger, 'flying' glides to the open pile.
  */
-export const HandCard = memo(function HandCard({ card, table, slot, order, mode, drops, selected, wild, from, hover, on }) {
+export const HandCard = memo(function HandCard({ card, table, slot, order, mode, drops, selected, wild, drawn, from, hover, on }) {
   const { cardWidth: width, cardHeight: height, declare, discard, open, hand } = table;
   const restY = hand.y - (selected ? RAISED : 0);
   const at = box => ({ x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, scale: box.width / width });
@@ -62,10 +62,10 @@ export const HandCard = memo(function HandCard({ card, table, slot, order, mode,
   const gesture = useExclusiveGestures(pan, tap);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }] }));
   return <GestureDetector gesture={gesture}>
-    <Animated.View testID={`card-${card.id}`} accessible accessibilityRole="button" accessibilityLabel={`${cardDescription(card)}${wild ? ', joker' : ''}`} accessibilityState={{ selected }}
+    <Animated.View testID={`card-${card.id}`} accessible accessibilityRole="button" accessibilityLabel={`${cardDescription(card)}${wild ? ', joker' : ''}${drawn ? ', just drawn' : ''}`} accessibilityState={{ selected }}
       accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => on.tap(card.id)}
       style={[{ position: 'absolute', left: 0, top: 0, zIndex: mode === 'rest' ? order : 1000 }, style]}>
-      <CardFace card={card} width={width} height={height} wild={wild} selected={selected} />
+      <CardFace card={card} width={width} height={height} wild={wild} selected={selected} drawn={drawn} />
     </Animated.View>
   </GestureDetector>;
 });

@@ -62,7 +62,7 @@ Capacitor shells for Android and iOS that load the live site (`server.url` in `M
 
 ### Native trial (`MobileNative/`)
 
-A trial React Native (Expo) app with sign-in and the game table only, using the same API. Read `MobileNative/README.md` before changing it. It imports `public/board-state.js`, so run `npm test` in `MobileNative/` after changing that file. It has its own dependencies and is never packaged or deployed. "build mobile" still means `Mobile/`.
+A trial React Native (Expo) app (home, friends, chat and the game table), using the same API. Read `MobileNative/README.md` before changing it. It imports `public/board-state.js`, `public/tutorial.js` and pure modules from `public/ui/` (`game-modes`, `invite`, `round-results`), so run `npm test` in `MobileNative/` after changing those files. It has its own dependencies and is never packaged or deployed. "build mobile" still means `Mobile/`.
 
 ## Docs
 

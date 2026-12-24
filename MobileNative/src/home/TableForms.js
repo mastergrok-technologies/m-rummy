@@ -1,0 +1,28 @@
+import { useRef, useState } from 'react';
+import { inviteCode } from '../../../public/ui/invite.js';
+import { Button, Choice, Input, Sheet, Text } from '../ui.js';
+import { deals, fromKey, modeDescription, modeKey, modes } from '../modes.js';
+
+const SITE = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
+export function CreateTable({ game, onClose }) {
+  const [mode, setMode] = useState({ mode: 'points', target: 0 }), [needsKey, setNeedsKey] = useState(false), form = useRef({ password: '', accessKey: '' });
+  const create = async () => { const result = await game.create({ ...mode, password: form.current.password, ...(form.current.accessKey && { accessKey: form.current.accessKey }) }); if (result === 'made') onClose(); else if (result === 'key') setNeedsKey(true); };
+  return <Sheet title="Create a table" onClose={onClose} footer={<Button title="Create table" busy={game.busy} onPress={create} />}>
+    <Choice label="Game" choices={modes} value={modeKey(mode)} onChange={key => setMode(fromKey(key, mode))} />
+    {mode.mode === 'deals' && <Choice label="Number of deals" choices={deals} value={mode.target} onChange={target => setMode({ mode: 'deals', target })} />}
+    <Text soft>{modeDescription(mode.mode, mode.target)}</Text>
+    <Text strong>Table password (optional)</Text>
+    <Input accessibilityLabel="Table password, optional" secureTextEntry autoCapitalize="none" maxLength={64} onChangeText={text => { form.current.password = text; }} />
+    <Text soft>Friends you invite from the app don’t need it.</Text>
+    {needsKey && <><Text strong>Host access code</Text><Input accessibilityLabel="Host access code" secureTextEntry autoCapitalize="none" onChangeText={text => { form.current.accessKey = text; }} /></>}
+  </Sheet>;
+}
+export function JoinTable({ game, onClose }) {
+  const [code, setCode] = useState(''), password = useRef('');
+  return <Sheet title="Join a table" onClose={onClose} footer={<Button title="Join table" disabled={!code} busy={game.busy} onPress={async () => { if (await game.join(code, { password: password.current })) onClose(); }} />}>
+    <Text strong>Table code or invite link</Text>
+    <Input testID="code" accessibilityLabel="Table code or invite link" placeholder="5 digits" autoFocus autoCapitalize="none" onChangeText={text => setCode(inviteCode(text, SITE))} />
+    <Text strong>Table password, if it has one</Text>
+    <Input testID="table-password" accessibilityLabel="Table password, if it has one" secureTextEntry autoCapitalize="none" onChangeText={text => { password.current = text; }} />
+  </Sheet>;
+}

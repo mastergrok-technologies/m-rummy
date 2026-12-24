@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { recentChatState } from '../../public/board-state.js';
 import { createClient, newerRoom } from './client.js';
+import { feel } from './feel.js';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
 const TABLE_POLL = 1200, IDLE_POLL = 5000;
@@ -9,14 +11,21 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** Everything the screens show, and the only place that talks to the server. The server decides every move. */
 export function useGame() {
   const api = useMemo(() => createClient({ server: SERVER, fetch: (...args) => fetch(...args) }), []);
-  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], room: null, connected: true, busy: false, toast: null, clockOffset: 0 });
+  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], room: null, connected: true, busy: false, toast: null, clockOffset: 0, unread: 0, reading: false });
   // Reads the newest state inside timers and promises without restarting them.
-  const now = useRef(state), epoch = useRef(0), toastId = useRef(0);
+  const now = useRef(state), epoch = useRef(0), toastId = useRef(0), chats = useRef(new Map()), refusal = useRef(null);
   const patch = useCallback(change => { now.current = { ...now.current, ...change }; setState(now.current); }, []);
   const toast = useCallback((text, bad = false) => patch({ toast: text ? { id: ++toastId.current, text, bad } : null }), [patch]);
-  const show = useCallback(room => patch({ room: newerRoom(now.current.room, room), clockOffset: room.serverTime - Date.now(), connected: true }), [patch]);
+  const show = useCallback(next => {
+    const room = newerRoom(now.current.room, next), known = chats.current.get(room.code);
+    const chat = recentChatState(known, room.messages, room.me, now.current.reading);
+    chats.current.set(room.code, chat);
+    if (known && chat.known.some(key => !known.known.includes(key)) && room.messages.at(-1)?.playerId !== room.me) feel.chat();
+    patch({ room, clockOffset: next.serverTime - Date.now(), connected: true, unread: chat.unread.length, account: { ...now.current.account, ...next.account } });
+  }, [patch]);
 
   const failed = useCallback(async error => {
+    refusal.current = error;
     if (error.state) show(error.state);
     if (error.status === 401 || error.status === 403) {
       const view = await api.session().catch(() => null);
@@ -44,6 +53,8 @@ export function useGame() {
           const view = await api.tables(room?.code);
           // A move sent while this was in flight knows better.
           if (!stopped && started === epoch.current) {
+            const waiting = view.tables.findIndex(table => table.yourTurn && table.code !== room?.code && now.current.tables.some(old => old.code === table.code && !old.yourTurn));
+            if (waiting >= 0) { feel.turn(); toast(`It’s your turn at table ${waiting + 1}.`); }
             patch({ tables: view.tables, account: { ...now.current.account, ...view.account }, connected: true });
             if (view.active) show(view.active);
             else if (room) { patch({ room: null }); toast('That table has closed.'); }
@@ -62,6 +73,7 @@ export function useGame() {
   /** Runs one request at a time. `settle` keeps a card's flight on screen before the table changes under it. */
   const run = useCallback(async (request, settle = 0) => {
     if (now.current.busy) return null;
+    refusal.current = null;
     epoch.current++; patch({ busy: true });
     try {
       const [result] = await Promise.all([request(), pause(settle)]);
@@ -77,23 +89,52 @@ export function useGame() {
     },
     signOut: async () => { if (await run(() => api.logout())) patch({ phase: 'signedOut', account: null, tables: [], room: null }); },
     /** A new table with one practice bot, dealt straight away. */
-    practice: async level => {
+    practice: async (level, mode, target) => {
       let made = null;
       const room = await run(async () => {
-        made = await api.create();
+        made = await api.create({ mode, target });
         made = await api.action(made, 'addBot', { level });
         return api.action(made, 'start');
       });
       if (room || made) show(room || made);
     },
-    create: async () => { const room = await run(() => api.create()); if (room) show(room); },
-    join: async (code, password) => { const room = await run(() => api.join(code.trim().toUpperCase(), password)); if (room) show(room); },
-    enter: async code => { const view = await run(() => api.tables(code)); if (view?.active) show(view.active); },
+    quickPlay: async (mode, target) => { const room = await run(() => api.quickPlay(mode, target)); if (room) show(room); return !!room; },
+    /** Resolves to 'made', 'key' when this server wants the host access code, or 'refused'. */
+    create: async options => {
+      const room = await run(() => api.create(options));
+      if (room) { show(room); return 'made'; }
+      return refusal.current?.status === 403 ? 'key' : 'refused';
+    },
+    /** `options`: a password, or a friend's `invite` in its place. */
+    join: async (code, options) => { const room = await run(() => api.join(code, options)); if (room) show(room); return !!room; },
+    claimBonus: async () => { const result = await run(() => api.claimBonus()); if (result) { patch({ account: { ...now.current.account, ...result.account } }); feel.win(); toast(`+${result.claimed.toLocaleString()} play points added.`); } },
+    setAvatar: async avatar => { const profile = await run(() => api.setAvatar(avatar)); if (profile) patch({ account: { ...now.current.account, avatar: profile.avatar } }); },
+    friends: () => api.friends(),
+    /** Friends actions answer with the whole fresh page. Null when refused. */
+    changeFriends: async (op, data) => {
+      const view = await run(() => api.changeFriends(op, data));
+      if (view) patch({ account: { ...now.current.account, social: { requests: view.requests.length, invites: view.invites } } });
+      return view;
+    },
+    /** While the chat is open, arriving messages count as read. */
+    readChat: reading => {
+      const room = now.current.room, chat = room && chats.current.get(room.code);
+      if (chat && reading) chats.current.set(room.code, { ...chat, unread: [] });
+      patch(reading ? { reading, unread: 0 } : { reading });
+    },
+    enter: async code => { const view = await run(() => api.tables(code)); if (view?.active) { patch({ reading: false }); show(view.active); } },
     /** Back to the start screen. Your seat is kept. */
-    minimise: () => { epoch.current++; patch({ room: null }); },
+    minimise: () => { epoch.current++; patch({ room: null, reading: false }); },
     leave: async () => { if (await run(() => api.action(now.current.room, 'leave'))) patch({ room: null, tables: now.current.tables.filter(t => t.code !== now.current.room?.code) }); },
     act: async (action, extra, settle) => {
       const room = await run(() => api.action(now.current.room, action, extra), settle);
+      if (room) show(room);
+      return !!room;
+    },
+    /** Table talk. A move by someone else only means sending it again on the newer table. */
+    chat: async text => {
+      const send = () => api.action(now.current.room, 'chat', { text });
+      const room = await run(() => send().catch(error => { if (error.status !== 409 || !error.state) throw error; show(error.state); return send(); }));
       if (room) show(room);
       return !!room;
     },

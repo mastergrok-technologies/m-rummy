@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { remainingSeconds } from '../../../public/board-state.js';
-import { Text } from '../ui.js';
+import Svg, { Circle } from 'react-native-svg';
+import { Avatar, Text, useNow } from '../ui.js';
 import { color } from '../theme.js';
 import { CardBack, CardFace } from './CardFace.js';
 
@@ -35,13 +36,36 @@ export function Clock({ deadline, offset, style }) {
   useEffect(() => { const read = () => setLeft(remainingSeconds(deadline, offset)); read(); const timer = setInterval(read, 500); return () => clearInterval(timer); }, [deadline, offset]);
   return <Text strong maxFontSizeMultiplier={1} style={[{ fontVariant: ['tabular-nums'] }, left <= 10 && { color: color.danger }, style]}>{left}s</Text>;
 }
-export function Seat({ player, turn, deadline, offset }) {
+/** Time left as a ring around the player's picture. */
+function TurnRing({ deadline, offset, size }) {
+  const left = Math.max(0, deadline - offset - useNow(500)), around = Math.PI * (size - 3), late = left <= 10000;
+  return <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}><Circle cx={size / 2} cy={size / 2} r={(size - 3) / 2} fill="none" stroke={late ? color.danger : color.marigold} strokeWidth={3} strokeDasharray={around} strokeDashoffset={around * (1 - Math.min(1, left / 60000))} /></Svg>;
+}
+const seatState = player => player.eliminated ? 'Out' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : ['offline', 'away'].includes(player.presence) ? 'Away' : `${player.total} pts`;
+export function Seat({ player, seat, turn, deadline, offset, compact }) {
   const out = player.dropped || player.eliminated || player.sitOut;
-  return <View accessible style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
-    <View style={{ flexShrink: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{player.name}</Text>
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{player.eliminated ? 'Out' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : player.presence === 'offline' || player.presence === 'away' ? 'Away' : `${player.total} pts`}</Text></View>
-    {turn && <Clock deadline={deadline} offset={offset} style={{ fontSize: 14 }} />}
+  return <View accessible accessibilityLabel={`${player.name}, ${seatState(player)}${turn ? ', playing now' : ''}`} style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
+    <View style={styles.picture}><Avatar person={player} seat={seat} size={30} />{turn && <TurnRing deadline={deadline} offset={offset} size={38} />}</View>
+    {!(compact && !turn) && <View style={{ flexShrink: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{player.name}</Text>
+      {turn ? <Clock deadline={deadline} offset={offset} style={{ fontSize: 12 }} /> : <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{seatState(player)}</Text>}</View>}
   </View>;
+}
+/** Your joined tables, when there is more than one. A table waiting for you is lit. */
+export function TableTabs({ tables, code, onOpen }) {
+  if (tables.length < 2) return null;
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 5 }}>{tables.map((table, i) => <Pressable key={table.code} accessibilityRole="tab" accessibilityLabel={`Table ${i + 1}${table.yourTurn ? ', your turn' : ''}`} accessibilityState={{ selected: table.code === code }} onPress={() => table.code !== code && onOpen(table.code)} hitSlop={4}
+    style={[styles.tab, table.code === code && { backgroundColor: color.text }, table.yourTurn && table.code !== code && { borderColor: color.marigold }]}><Text strong maxFontSizeMultiplier={1} style={table.code === code && { color: color.night }}>{i + 1}</Text></Pressable>)}</View>;
+}
+const labels = { pure: 'Pure sequence', sequence: 'Sequence', set: 'Set' };
+/** The name over each group in your hand. Tap a group's name to break it up. */
+export function GroupLabels({ sections, types, top, onUngroup }) {
+  return sections.map((section, i) => {
+    const type = types[i], loose = section.key === 'loose';
+    if (section.ids.length < 2 || (loose && !type)) return null;
+    const words = <Text strong numberOfLines={1} maxFontSizeMultiplier={1} style={{ fontSize: 11.5, color: type ? '#7fd9b4' : color.muted }}>{section.width < 90 && type === 'pure' ? 'Pure' : labels[type] || 'Group'}{loose ? '' : '  ×'}</Text>;
+    const place = { position: 'absolute', left: section.x, top, width: section.width, height: 18, alignItems: 'center' };
+    return loose ? <View key="loose" pointerEvents="none" style={place}>{words}</View> : <Pressable key={section.key} accessibilityRole="button" accessibilityLabel={`${labels[type] || 'Group'}. Ungroup`} hitSlop={{ top: 4, bottom: 6 }} onPress={() => onUngroup(section.key)} style={place}>{words}</Pressable>;
+  });
 }
 const styles = StyleSheet.create({
   zone: { flex: 1, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(244,243,250,.35)', alignItems: 'center', justifyContent: 'center', padding: 6, overflow: 'hidden' },
@@ -50,6 +74,7 @@ const styles = StyleSheet.create({
   glow: { position: 'absolute', left: -5, right: -5, top: -5, bottom: -5, borderWidth: 3, borderColor: color.marigold },
   empty: { flex: 1, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(244,243,250,.4)' },
   pileLabel: { position: 'absolute', top: '100%', marginTop: 3, left: -20, right: -20, textAlign: 'center', fontSize: 11.5, color: '#dcefe6' },
-  seat: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, maxWidth: 150, minWidth: 64, height: 42, paddingHorizontal: 11, borderRadius: 12, backgroundColor: color.surface, borderWidth: 1.5, borderColor: 'transparent' },
-  turn: { borderColor: color.marigold },
+  seat: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, maxWidth: 150, minWidth: 46, height: 44, paddingLeft: 4, paddingRight: 9, borderRadius: 12, backgroundColor: color.surface, borderWidth: 1.5, borderColor: 'transparent' },
+  turn: { borderColor: color.marigold }, picture: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  tab: { width: 34, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface, borderWidth: 1.5, borderColor: 'transparent' },
 });

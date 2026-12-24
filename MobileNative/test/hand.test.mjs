@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropTarget, groupCards, layoutHand, moveCard, sortBySuit, syncArrangement } from '../src/game/hand.js';
+import { dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../src/game/hand.js';
 import { tableLayout } from '../src/game/layout.js';
 
 const card = id => ({ id, suit: id[0], rank: Number(id.slice(1)) });
@@ -49,4 +49,17 @@ test('nothing on the table overlaps on phones and tablets', () => {
     assert.ok(t.hand.y - t.tools.y - t.tools.height >= 16 && t.hand.y + t.hand.height <= h, `${w}x${h} hand`);
     assert.ok(t.declare.height >= 60, `${w}x${h} zones`);
   }
+});
+
+test('group names follow the rules in server/rules.php', () => {
+  const type = (spec, wild = 6) => meldType(spec.split(' ').map(card), wild);
+  for (const [spec, expected] of Object.entries({
+    'H3 H4 H5': 'pure', 'S12 S13 S1': 'pure', 'S1 S2 S3': 'pure', 'S13 S1 S2': null, 'H3 H4': null, 'H3 H4 S5': null,
+    'H5 H6 H7': 'pure', 'S7 S8 J0': 'sequence', 'S7 J0 S9': 'sequence', 'S7 D6 S9': 'sequence', 'S7 J0 S10': null, 'S12 S1 J0': 'sequence',
+    'H9 S9 C9': 'set', 'H9 S9 J0': 'set', 'H9 H9 C9': null, 'H9 S9 C9 D9': 'set', 'H9 S9 C9 D9 J0': null, 'J0 J0 D6': null,
+  })) assert.equal(type(spec), expected, spec);
+});
+test('breaking a group up returns its cards to the loose end', () => {
+  const next = ungroup(sortBySuit(hand), 0);
+  assert.deepEqual(next.loose, ['S1', 'S2', 'S3']); assert.deepEqual(all(next), [...ids].sort());
 });

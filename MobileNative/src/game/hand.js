@@ -18,6 +18,28 @@ export function groupCards({ groups, loose }, ids) {
   const rest = groups.map(group => ({ ...group, ids: group.ids.filter(id => !picked.has(id)) })).filter(group => group.ids.length);
   return { groups: [...rest, { title: 'Group', ids: [...ids] }], loose: loose.filter(id => !picked.has(id)) };
 }
+/** Break one group up; its cards go back to the loose end of your hand. */
+export function ungroup({ groups, loose }, index) {
+  return { groups: groups.filter((_, i) => i !== index), loose: [...loose, ...(groups[index]?.ids || [])] };
+}
+
+/** One suit, no gaps left once `length` cards are counted; an ace is low or high, never both. */
+function isRun(cards, length) {
+  if (!cards.length || cards.some(card => card.suit !== cards[0].suit)) return false;
+  return [1, 14].some(ace => {
+    const ranks = cards.map(card => card.rank === 1 ? ace : card.rank), low = Math.min(...ranks), high = Math.max(...ranks);
+    return new Set(ranks).size === ranks.length && high - low < length && length <= 13;
+  });
+}
+/** 'pure', 'sequence', 'set' or null: the same tests as rummy_meld in server/rules.php. A label only; the server decides. */
+export function meldType(cards, wildRank) {
+  if (cards.length < 3) return null;
+  if (cards.every(card => card.rank) && isRun(cards, cards.length)) return 'pure';
+  const natural = cards.filter(card => card.rank && card.rank !== wildRank);
+  if (isRun(natural, cards.length)) return 'sequence';
+  const alike = natural.length && natural.every(card => card.rank === natural[0].rank) && new Set(natural.map(card => card.suit)).size === natural.length;
+  return alike && cards.length <= 4 ? 'set' : null;
+}
 export const moveCard = (arrangement, id, drop) => (drop && moveCardInHand(arrangement.groups, arrangement.loose, id, drop)) || arrangement;
 
 const GAP = 14, MIN_STEP = 20;
@@ -41,7 +63,7 @@ export function layoutHand({ groups, loose }, { width, cardWidth, left = 0, skip
   for (const list of lists) {
     const start = x;
     list.ids.forEach((id, i) => { if (i) x += step; cards.push({ id, x, section: sections.length }); });
-    sections.push({ key: list.key, title: list.title, x: start, width: x - start + cardWidth });
+    sections.push({ key: list.key, title: list.title, ids: list.ids, x: start, width: x - start + cardWidth });
     x += apart;
   }
   return { cards, sections };

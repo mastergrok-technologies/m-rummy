@@ -13,11 +13,12 @@ module.exports = {
     package: 'com.mastergrok.mrummy.trial',
     adaptiveIcon: { backgroundColor: '#173e33', foregroundImage: './assets/icon-foreground.png' },
     allowBackup: false,
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.RECORD_AUDIO', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
   },
   ios: { bundleIdentifier: 'com.mastergrok.mrummy.trial', supportsTablet: true, config: { usesNonExemptEncryption: false } },
   plugins: [
     'expo-font', 'expo-screen-orientation',
+    ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false }],
     ['expo-splash-screen', { backgroundColor: night, image: './assets/splash-club.png', imageWidth: 120 }],
     // Legacy packaging compresses the native code: an 18 MB download instead of 38 MB.
     // Plain http is only ever allowed when building against a practice server on this computer.

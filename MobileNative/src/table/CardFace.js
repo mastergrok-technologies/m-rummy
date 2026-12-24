@@ -7,9 +7,9 @@ export const suitSymbol = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '
 const rankName = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const cardName = card => `${rankName[card.rank] || card.rank}${card.rank ? suitSymbol[card.suit] : ''}`;
 
-export function CardFace({ card, width, height, wild, selected }) {
+export function CardFace({ card, width, height, wild, selected, drawn }) {
   const ink = card.suit === 'H' || card.suit === 'D' ? color.sindoor : card.rank ? color.black : '#7a4fb5', size = width * 0.34;
-  return <View style={[styles.card, { width, height, borderRadius: width * 0.12 }, selected && styles.selected]}>
+  return <View style={[styles.card, { width, height, borderRadius: width * 0.12 }, drawn && styles.drawn, selected && styles.selected]}>
     <View style={{ position: 'absolute', left: width * 0.06, top: height * 0.03, minWidth: size, alignItems: 'center' }}>
       <Text strong maxFontSizeMultiplier={1} style={{ color: ink, fontSize: size, lineHeight: size * 1.12, letterSpacing: card.rank === 10 ? -size * 0.12 : 0 }}>{rankName[card.rank] || card.rank}</Text>
       <Text maxFontSizeMultiplier={1} style={{ color: ink, fontSize: size * 0.8, lineHeight: size }}>{suitSymbol[card.suit]}</Text>
@@ -25,6 +25,6 @@ export function CardBack({ width, height }) {
 }
 const styles = StyleSheet.create({
   card: { backgroundColor: color.card, borderWidth: 1, borderColor: color.cardEdge, overflow: 'hidden' },
-  selected: { borderWidth: 2.5, borderColor: color.marigold },
+  drawn: { borderWidth: 2, borderColor: '#3cb68b' }, selected: { borderWidth: 2.5, borderColor: color.marigold },
   wild: { position: 'absolute', borderRadius: 99, backgroundColor: color.marigold },
 });

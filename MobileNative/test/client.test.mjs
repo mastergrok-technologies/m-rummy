@@ -21,7 +21,7 @@ test('signs in, plays a turn and declares', async () => {
   assert.equal((await api.session()).account, null);
   await assert.rejects(api.login('asha', 'short'), { status: 400, message: 'Incorrect username or password.' });
   assert.equal((await api.login('asha', 'long-enough-pw')).account.name, 'asha');
-  let room = await api.create();
+  let room = await api.create({ mode: 'points', target: 0 });
   room = await api.action(room, 'addBot', { level: 'easy' }); room = await api.action(room, 'start');
   assert.equal((await api.tables(room.code)).active.hand.length, 13);
   const stale = room; room = await api.action(room, 'draw', { source: 'stock' });
@@ -30,6 +30,17 @@ test('signs in, plays a turn and declares', async () => {
   await assert.rejects(api.action(room, 'declare', { cardId: groups.groups[0].ids[0] }), /Not a valid declaration/);
   room = await api.action(room, 'declare', { cardId: extra });
   assert.equal(room.status, 'finished'); assert.equal(room.result.winner, room.me);
+});
+test('friends, invites, chat, Quick Play and the daily bonus', async () => {
+  const api = createClient({ server, fetch: phoneFetch }); await api.session();
+  assert.deepEqual((await api.friends()).requests.map(person => person.username), ['meena']);
+  assert.equal((await api.changeFriends('accept', { username: 'meena' })).friends.length, 3);
+  await fetch(`${server}/dev/invite`, { method: 'POST' });
+  const [invite] = (await api.friends()).invites, joined = await api.join(invite.code, { invite: invite.id });
+  assert.equal(joined.players[0].name, 'Priya');
+  const talk = await api.action(joined, 'chat', { text: ' Hello ' }); assert.equal(talk.messages.at(-1).text, 'Hello');
+  assert.ok((await api.quickPlay('points', 0)).quickStartAt > Date.now());
+  assert.equal((await api.claimBonus()).account.points, 1300); await assert.rejects(api.claimBonus(), /already claimed/);
 });
 test('a lost connection is told apart from a refusal', async () => {
   const api = createClient({ server, fetch: () => Promise.reject(new TypeError('Network request failed')) });
