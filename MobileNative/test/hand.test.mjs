@@ -63,3 +63,9 @@ test('breaking a group up returns its cards to the loose end', () => {
   const next = ungroup(sortBySuit(hand), 0);
   assert.deepEqual(next.loose, ['S1', 'S2', 'S3']); assert.deepEqual(all(next), [...ids].sort());
 });
+test('groups spread out to use the whole row', () => {
+  for (let width = 700; width < 760; width += 0.7) {
+    const { sections } = layoutHand(sortBySuit(hand), { width, cardWidth: 90 }), last = sections.at(-1);
+    assert.ok(last.x + last.width - sections[0].x > width - 1, `row of ${width}`);
+  }
+});

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { arrangedGroups, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance } from '../../../public/board-state.js';
 import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
-import { Button, IconButton, Text, useNow } from '../ui.js';
+import { Button, IconButton, Text, useBack, useNow } from '../ui.js';
 import { ChatSheet } from '../social/ChatSheet.js';
 import { InviteSheet } from '../social/InviteSheet.js';
 import { color } from '../theme.js';
@@ -69,7 +69,7 @@ export function Table({ game }) {
     if (said && said.playerId !== room.me && open !== 'chat' && !old.messages.some(message => message.id === said.id)) game.say(`${said.name}: ${said.text}`);
   }, [room]);
   useEffect(() => { setSelected(new Set()); setHeld(null); setFlying(null); setOpen(now => now === 'drop' ? null : now); }, [dealKey]);
-  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { game.minimise(); return true; }); return () => back.remove(); }, [game.minimise]);
+  useBack(game.minimise);
 
   const refuse = text => { feel.refuse(); game.say(text, true); };
   const only = () => chosen.size === 1 ? [...chosen][0] : null;

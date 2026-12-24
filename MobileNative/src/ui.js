@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text as NativeText, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, SlideInDown, SlideInRight, SlideOutDown, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,10 +47,15 @@ export function Avatar({ person, seat, size = 40 }) {
   const picture = portraits[(person?.avatar || (seat ?? -1) + 1) - 1], round = { width: size, height: size, borderRadius: size / 2 };
   return <View accessible={false} style={[round, styles.avatar]}>{person?.bot || !picture ? <Text strong maxFontSizeMultiplier={1} style={{ fontSize: size * 0.42 }}>{person?.bot ? '✦' : (person?.name || '?').slice(0, 1).toUpperCase()}</Text> : <Image source={picture} style={round} />}</View>;
 }
+/** The phone's Back button. The screen or sheet opened last answers first. */
+export function useBack(onBack) {
+  const latest = useRef(onBack); latest.current = onBack;
+  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { latest.current(); return true; }); return () => back.remove(); }, []);
+}
 /** Slides up from the bottom, or in from the right when the phone is sideways. Back closes it. */
 export function Sheet({ title, onClose, children, footer, scroll = true, wide }) {
   const insets = useSafeAreaInsets(), { width, height } = useWindowDimensions(), side = width > height;
-  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; }); return () => back.remove(); }, [onClose]);
+  useBack(onClose);
   const box = side ? { width: Math.min(width * 0.9, wide ? 560 : 420) + insets.right, paddingRight: insets.right, paddingTop: insets.top, borderTopLeftRadius: 20, borderBottomLeftRadius: 20 } : { maxHeight: height * 0.88, width: '100%', maxWidth: 560, borderTopLeftRadius: 20, borderTopRightRadius: 20 };
   return <View style={styles.over}><Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={[styles.over, { backgroundColor: 'rgba(13,16,38,.66)' }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
     <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[styles.over, side ? { flexDirection: 'row', justifyContent: 'flex-end' } : { justifyContent: 'flex-end', alignItems: 'center' }]}>

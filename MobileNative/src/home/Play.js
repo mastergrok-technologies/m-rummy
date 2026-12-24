@@ -20,7 +20,7 @@ export function Play({ game, onTab, onCreate, onJoin }) {
     {turn && <TableRow table={turn} index={tables.indexOf(turn)} onOpen={() => game.enter(turn.code)} />}
     <View style={styles.felt}>
       <View accessible={false} style={styles.fan}>{fan.map((card, i) => <View key={i} style={{ marginLeft: i ? -26 : 0, transform: [{ rotate: `${(i - 1) * 11}deg` }, { translateY: i === 1 ? -5 : 3 }] }}><CardFace card={card} width={50} height={71} /></View>)}</View>
-      <Text display style={{ fontSize: 30, lineHeight: 40 }}>Quick Play</Text><Text style={styles.onFelt}>Sit with other players now. Bots fill the empty seats.</Text>
+      <Text display style={{ fontSize: 30, lineHeight: 40 }}>Quick Play</Text><Text style={[styles.onFelt, { marginRight: 125 }]}>Sit with other players now. Bots fill the empty seats.</Text>
       <Choice label="Game" choices={modes} value={modeKey(choice)} onChange={pick} />
       <Text style={[styles.onFelt, { fontSize: 13.5 }]}>{modeDescription(choice.mode, choice.target)}</Text>
       <Button title="Play now" busy={busy} disabled={full} onPress={() => game.quickPlay(choice.mode, choice.target)} />

@@ -1,10 +1,9 @@
-import { useEffect } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { roundOutcome } from '../../../public/board-state.js';
 import { modeProgress } from '../../../public/ui/game-modes.js';
 import { pointsLine } from '../../../public/ui/round-results.js';
-import { Button, number, Text } from '../ui.js';
+import { Button, number, Text, useBack } from '../ui.js';
 import { modeLabel } from '../modes.js';
 import { color } from '../theme.js';
 import { cardName } from './CardFace.js';
@@ -16,7 +15,7 @@ function Panel({ insets, children, actions }) {
       <ScrollView contentContainerStyle={{ padding: 18, gap: 10 }}>{children}</ScrollView><View style={styles.actions}>{actions}</View></View></Animated.View>;
 }
 export function Confirm({ insets, title, detail, yes, onYes, onNo }) {
-  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { onNo(); return true; }); return () => back.remove(); }, [onNo]);
+  useBack(onNo);
   return <Panel insets={insets} actions={<><Button kind="secondary" title="Keep playing" onPress={onNo} /><Button title={yes} onPress={onYes} /></>}>
     <Text display style={styles.title}>{title}</Text><Text>{detail}</Text></Panel>;
 }

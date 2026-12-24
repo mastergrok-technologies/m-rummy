@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Page } from '../home/Page.js';
-import { Avatar, Button, Choice, IconButton, Text, useNow } from '../ui.js';
+import { Avatar, Button, Choice, IconButton, Text, useBack, useNow } from '../ui.js';
 import { botLevels, deals, fromKey, modeDescription, modeKey, modeLabel, modes } from '../modes.js';
 import { saveSettings, useSettings } from '../settings.js';
 import { ChatSheet } from '../social/ChatSheet.js';
@@ -17,10 +17,10 @@ export function Countdown({ room, offset, style }) {
 }
 export function WaitingRoom({ game }) {
   const { room, busy, act, unread } = game, host = room.host === room.me, { botLevel } = useSettings(), [open, setOpen] = useState(null), seats = Array.from({ length: 6 }, (_, i) => room.players[i]);
-  useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { game.minimise(); return true; }); return () => back.remove(); }, [game.minimise]);
+  useBack(game.minimise);
   const setMode = choice => act('setMode', { mode: choice.mode, target: choice.target });
   return <View style={{ flex: 1 }}><Page>
-    <View style={styles.head}><IconButton icon="back" label="Back to your tables" onPress={game.minimise} /><View style={{ flex: 1 }}><Text display style={{ fontSize: 25, lineHeight: 34 }}>{room.quick ? 'Quick Play' : 'Waiting room'}</Text><Text soft selectable>Table {room.code}</Text></View><IconButton icon="chat" label="Table talk" count={unread} onPress={() => setOpen('chat')} /></View>
+    <View style={styles.head}><IconButton icon="back" label="Back to your tables" onPress={game.minimise} /><View style={{ flex: 1 }}><Text display style={{ fontSize: 25, lineHeight: 34 }}>{room.quick ? 'Quick Play' : 'Waiting room'}</Text><Text selectable>Code <Text strong style={{ fontSize: 20, letterSpacing: 1 }}>{room.code}</Text></Text></View><IconButton icon="chat" label="Table talk" count={unread} onPress={() => setOpen('chat')} /></View>
     <Countdown room={room} offset={game.clockOffset} style={{ fontSize: 18 }} />
     <View style={styles.seats}>{seats.map((player, i) => player
       ? <View key={player.id} style={styles.seat}><Avatar person={player} seat={i} size={50} /><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text><Text soft numberOfLines={1} style={{ fontSize: 12.5 }}>{player.bot ? `Bot, ${player.level || 'medium'}` : player.id === room.host ? 'Host' : ['away', 'offline'].includes(player.presence) ? 'Away' : 'Ready'}</Text>

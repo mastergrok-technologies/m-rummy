@@ -54,7 +54,7 @@ export function layoutHand({ groups, loose }, { width, cardWidth, left = 0, skip
   if (!count) return { cards: [], sections: [] };
   let step = cardWidth * 0.8, apart = cardWidth + GAP;
   if (inside) step = Math.min(step, Math.max(MIN_STEP, (width - cardWidth - between * apart) / inside));
-  if (between && inside * step + between * apart + cardWidth > width) {
+  if (between && inside * step + between * apart + cardWidth > width + 0.5) {
     if (inside) step = Math.min(step, MIN_STEP);
     apart = Math.min(apart, (width - cardWidth - inside * step) / between);
   }
