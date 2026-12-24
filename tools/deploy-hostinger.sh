@@ -29,9 +29,34 @@ esac
 [[ "$wait_minutes" =~ ^[0-9]{1,2}$ ]] && ((10#$wait_minutes <= 60)) || { echo 'HOSTINGER_DEPLOY_WAIT_MINUTES must be 0-60.' >&2; exit 1; }
 [[ -s "$HOSTINGER_SSH_KEY_FILE" && -s "$HOSTINGER_KNOWN_HOSTS_FILE" && -f dist/m-rummy-release.tar.gz ]] || { echo 'SSH key, verified host keys, and release archive are required.' >&2; exit 1; }
 
-ssh_options=(-F /dev/null -i "$HOSTINGER_SSH_KEY_FILE" -o "UserKnownHostsFile=$HOSTINGER_KNOWN_HOSTS_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20)
+# Seconds to wait between SSH reachability checks; the deploy gives up after the last one.
+retry_delays="${HOSTINGER_SSH_RETRY_DELAYS:-10 20 30 45 60}"
+[[ "$retry_delays" =~ ^[0-9]{1,3}( [0-9]{1,3}){0,9}$ ]] || { echo 'HOSTINGER_SSH_RETRY_DELAYS must be up to ten numbers of seconds.' >&2; exit 1; }
+
+# One shared SSH connection (ControlMaster) for every step: fewer new logins for a flaky link or the
+# host's SSH rate limits to refuse. ConnectionAttempts retries only the TCP connect, never a command.
+control_dir="$(mktemp -d)"
+response_file="$(mktemp)"
+ssh_options=(-F /dev/null -i "$HOSTINGER_SSH_KEY_FILE" -o "UserKnownHostsFile=$HOSTINGER_KNOWN_HOSTS_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes
+  -o ConnectTimeout=20 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+  -o ControlMaster=auto -o "ControlPath=$control_dir/%C" -o ControlPersist=300)
 destination="$HOSTINGER_SSH_USER@$HOSTINGER_SSH_HOST"
 stage="$HOSTINGER_DEPLOY_PATH/.rummy-staging/$GITHUB_SHA"
+cleanup() {
+  ssh "${ssh_options[@]}" -p "$port" -O exit "$destination" >/dev/null 2>&1 || true
+  rm -rf -- "$control_dir" "$response_file"
+}
+trap cleanup EXIT
+
+# Hostinger's SSH port sometimes times out for a minute or two. Wait for it with a harmless command
+# before changing anything, so a short outage delays the deployment instead of failing it.
+reachable=0 first=1
+for delay in 0 $retry_delays; do
+  if ((!first)); then echo "Hostinger SSH is not reachable yet; trying again in ${delay}s." >&2; sleep "$delay"; fi
+  first=0
+  if ssh "${ssh_options[@]}" -p "$port" "$destination" true; then reachable=1; break; fi
+done
+((reachable)) || { echo "Hostinger SSH stayed unreachable. Nothing was changed on the server; rerun the deployment later." >&2; exit 255; }
 ssh "${ssh_options[@]}" -p "$port" "$destination" "umask 077; mkdir -p -- '$stage'"
 scp "${ssh_options[@]}" -P "$port" dist/m-rummy-release.tar.gz "$destination:$stage/release.tar.gz"
 ssh "${ssh_options[@]}" -p "$port" "$destination" "tar -xzf '$stage/release.tar.gz' -C '$stage'"
@@ -51,8 +76,6 @@ for ((attempt = 0; ; attempt++)); do
 done
 
 # Do not print the response: /api/session includes browser credentials.
-response_file="$(mktemp)"
-trap 'rm -f -- "$response_file"' EXIT
 curl --silent --show-error --fail --proto '=https' --tlsv1.2 --max-time 30 --retry 3 --retry-delay 2 \
   "$HOSTINGER_APP_URL/api/session?deployment=$GITHUB_SHA" -o "$response_file" || { echo "HTTPS API check failed. Verify subdomain DNS, document root, and rewrite rules. Code is already installed." >&2; exit 1; }
 python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("id"),str) and isinstance(d.get("csrf"),str) and "account" in d, "Unexpected application response"; print("Hostinger HTTPS/API smoke check passed.")' < "$response_file"
