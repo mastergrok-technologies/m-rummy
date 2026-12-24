@@ -95,8 +95,8 @@ test('The last human leaving still settles the game before the room is removed',
     same(rummy_handle($s, modes_config(), 'action', 'POST', ['code' => $code, 'action' => 'leave', 'version' => $version]), ['left' => true]);
     check(!isset($s['rooms'][$code]));
     $games = array_values(array_filter($s['pointEvents'], fn($e) => str_starts_with($e['id'], 'game:')));
-    same(array_column($games, 'userId'), ['a', 'b']); same(array_column($games, 'amount'), [0, 0]); same(array_column($games, 'type'), ['loss', 'loss']);
-    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 9890]);
+    same(array_column($games, 'userId'), ['a', 'b']); same(array_column($games, 'amount'), [-20, -120], 'The bot won, so both pay their totals.'); same(array_column($games, 'type'), ['loss', 'loss']);
+    same([$s['users']['a']['roundsPlayed'], $s['users']['b']['roundsPlayed'], $s['users']['a']['points']], [1, 1, 9980]);
 });
 
 test('The host leaving between deals hands the host role over and the game goes on', function() {
