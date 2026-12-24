@@ -11,6 +11,7 @@ import { install as installHome } from './app/home.js';
 import { install as installAccount } from './app/account.js';
 import { install as installSocial } from './app/social.js';
 import { install as installDialogs } from './app/dialogs.js';
+import { pollDelay } from './board-state.js';
 import { createVoice } from './voice.js';
 import { S, app, request, toast } from './app/core.js';
 import { poll, setConnection, voiceChanged } from './app/sync.js';
@@ -34,7 +35,8 @@ async function boot() {
     app.removeAttribute('aria-busy');
   }
 }
-setInterval(poll, 1200); setInterval(updateClock, 500);
+const keepPolling = () => setTimeout(() => poll().finally(keepPolling), pollDelay(S.state)); keepPolling();
+setInterval(updateClock, 500);
 document.addEventListener('visibilitychange', () => {
   if (!S.account && !S.state && !S.tables.length) return;
   if (!document.hidden) setConnection('syncing');

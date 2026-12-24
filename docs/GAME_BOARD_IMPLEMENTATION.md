@@ -37,7 +37,7 @@ implements the brief's supported interactions using existing components.
 
 - Private 13-card Indian rummy, 2–6 players; bots between rounds only.
 - One table per account; version-checked commands, no automatic command replay.
-- Polling every 1.2 seconds; serverTime/deadline supplied by rummy_public.
+- Polling every 1.2 seconds, or 0.5 seconds while another player is playing (`pollDelay` in `board-state.js`); serverTime/deadline supplied by rummy_public.
 - 60-second human turns; bot deadlines differ. Recalculate using server clock offset.
 - Declaration validates immediately and settles result; invalid declaration preserves
   the hand/turn. No 30-second opponent response phase exists.

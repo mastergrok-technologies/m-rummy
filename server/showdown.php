@@ -10,18 +10,23 @@ function rummy_grouped_penalty(array $hand, mixed $groups, int $wild): int {
     $cards = array_column($hand, null, 'id'); $points = fn(array $list) => array_sum(array_map(fn($c) => rummy_points($c, $wild), $list));
     rummy_require(is_array($groups) && count($groups) <= 13, 'Group your cards, then submit them.');
     $total = $points($hand); $pure = 0; $sequences = 0; $saved = 0; $savedPure = 0;
+    $count = function(array $group) use (&$pure, &$sequences, &$saved, &$savedPure, $points, $wild): void {
+        $type = rummy_meld($group, $wild);
+        if (!$type) return;
+        $saved += $points($group);
+        if ($type !== 'set') $sequences++;
+        if ($type === 'pure') { $pure++; $savedPure += $points($group); }
+    };
     foreach ($groups as $ids) {
         $group = [];
         foreach (is_array($ids) ? $ids : [null] as $id) {
             rummy_require(is_string($id) && isset($cards[$id]), 'Group only the cards in your hand.');
             $group[] = $cards[$id]; unset($cards[$id]);
         }
-        $type = rummy_meld($group, $wild);
-        if (!$type) continue;
-        $saved += $points($group);
-        if ($type !== 'set') $sequences++;
-        if ($type === 'pure') { $pure++; $savedPure += $points($group); }
+        $count($group);
     }
+    // The cards left ungrouped lie together on the table, so they count when they make a set or sequence.
+    $count(array_values($cards));
     return min(80, $total - ($pure ? ($sequences >= 2 ? $saved : $savedPure) : 0));
 }
 /** Players whose arrangement the table still waits for. */

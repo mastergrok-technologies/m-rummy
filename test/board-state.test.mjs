@@ -178,3 +178,7 @@ test('after a declaration the guide asks only the players still to submit',async
   assert.match(gameplayGuidance(as('a'),new Set()).title,/You declared/);assert.equal(turnKey(as('a')),'');
   assert.equal(gameplayGuidance({...as('b'),showdown:{...room.showdown,waiting:['c']}},new Set()).title,'Waiting for the others');
 });
+test('the page asks for news faster while another player is playing', async () => {
+  const { pollDelay } = await import('../public/board-state.js'), room = { status: 'playing', me: 'a', turn: 'b' };
+  assert.deepEqual([room, { ...room, turn: 'a' }, { ...room, status: 'lobby' }, null].map(pollDelay), [500, 1200, 1200, 1200]);
+});

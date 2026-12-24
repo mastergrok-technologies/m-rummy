@@ -111,6 +111,9 @@ test('After a declaration in Points everyone else groups their own cards, and is
 test('Ungrouped hands count in full up to 80; a player who never submits gets their best arrangement', function() {
     same(rummy_grouped_penalty(cards('S1 S2 S3 H4 H5 H6 D9 C9 H9 S7 D5 C2 J0'), [], 13), 71);
     same(rummy_grouped_penalty(cards('S1 S13 S11 H10 H12 H1 D9 C9 H9 S7 D5 C2 H12'), [], 8), 80);
+    // Cards left ungrouped still count when they make a set or sequence by themselves.
+    $hand = cards('S1 S2 S3 H4 H5 H6 H7 D9 C9 H9 C4 C5 C6'); $ids = array_column($hand, 'id'); $sent = [array_slice($ids, 0, 3), array_slice($ids, 3, 4), array_slice($ids, 7, 3)];
+    same([rummy_grouped_penalty($hand, $sent, 13), rummy_grouped_penalty($hand, array_slice($sent, 0, 2), 13)], [0, 42]);
     $r = declared_table(); rummy_submit($r, 'p1', []); check(!rummy_tick($r)); $r['deadline'] = 0; check(rummy_tick($r));
     same([$r['status'], array_column($r['result']['scores'], 'penalty')], ['finished', [0, 80, 24]]);
     $r = declared_table(2); same($r['phase'], 'arrange'); rummy_submit($r, 'p1', []); rummy_start($r, 'p0'); same([$r['phase'], $r['showdown']], ['draw', null]);

@@ -76,7 +76,7 @@ Upload **only public/** into the site's public document root. Keep **server/** a
 
 ## How the multiplayer server works
 
-The browser asks the PHP API for its joined tables every 1.2 seconds while tables are open. One request advances all joined-table deadlines and returns summaries plus the selected table’s private snapshot. Every move is validated on the server. A player receives their own cards and public table details; opponents' hands and the closed deck order are not sent during a round. All hands become public in the finished round result.
+The browser asks the PHP API for its joined tables every 1.2 seconds while tables are open, and every half second while it waits for another player’s move. One request advances all joined-table deadlines and returns summaries plus the selected table’s private snapshot. Every move is validated on the server. A player receives their own cards and public table details; opponents' hands and the closed deck order are not sent during a round. All hands become public in the finished round result.
 
 State is saved as JSON outside the web root. An exclusive `flock` on a separate lock file serializes each request, and a temporary-file rename saves state atomically. Version checks reject competing/stale moves. Sessions, passwords (hashed), rooms, and scores survive PHP worker restarts. This architecture targets one small friends-and-family server, **not a large public gaming platform** or multiple replicas on shared network storage.
 
