@@ -50,6 +50,7 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
     rummy_require(($config['create_room_key'] ?? '') === '', 'No Quick Play table is open right now. Ask your host to open one.');
     rummy_require(count($store['rooms']) < ($config['max_rooms'] ?? 100), 'Server is full. Please try later.');
     $room = rummy_create($id, $name, '', $mode, $target);
+    $room['code'] = rummy_free_code($store);
     $room['quick'] = true; $room['quickStartAt'] = $now + RUMMY_QUICK_FILL_MS;
     rummy_log($room, $room['players'][0]['name'] . ' opened a Quick Play table.');
     $store['rooms'][$room['code']] = $room;
