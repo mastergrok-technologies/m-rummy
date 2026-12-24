@@ -104,7 +104,7 @@ test('HTTP multiplayer, isolation, CSRF, competing moves, reconnect, and durable
   assert.equal(voiceOff.status, 400); assert.equal(voiceOff.body.error, 'Voice chat is not set up on this server.');
   const joinedTables = await request(a, `tables?code=${code}`);
   assert.equal(joinedTables.status, 200); assert.equal(joinedTables.body.active.code, code);
-  assert.equal(joinedTables.body.tables[0].code, code); assert.equal(joinedTables.body.tableLimit, 3);
+  assert.equal(joinedTables.body.tables[0].code, code); assert.equal(joinedTables.body.tableLimit, 1);
   assert.deepEqual((await request(outsider, `tables?code=${code}`)).body.tables, []);
   assert.equal((await request(b, 'join', { code, name: 'Friend', password: 'wrong' })).status, 400);
   const joined = await request(b, 'join', { code, name: 'Friend', password: 'friends' }); assert.equal(joined.status, 200);

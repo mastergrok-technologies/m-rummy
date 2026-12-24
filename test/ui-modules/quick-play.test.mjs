@@ -44,3 +44,9 @@ test('a friends table shows its own seats, who is missing and the points value, 
   assert.match(html, /1 \/ 3 seated/); assert.match(html, /Waiting for 2 more friends/); assert.match(html, /losing with 30 costs 150/);
   assert.equal(html.match(/waiting-seat-open/g).length, 2); assert.doesNotMatch(html, /data-action="addBot"|data-bot-level/); assert.match(html, /data-action="start"[^>]*disabled/);
 });
+
+test('after a declaration the table offers Submit cards in place of the play buttons', async () => {
+  const { gameplayMarkup } = await import('../../public/ui/gameplay.js'), { gameplayState, gameplayHelpers } = await import('./helpers.mjs');
+  const state = gameplayState(), other = state.players.find(p => p.id !== state.me), draw = waiting => gameplayMarkup({ ...state, status: 'playing', phase: 'arrange', turn: other.id, showdown: { id: other.id, name: other.name, waiting } }, [], new Set(), '', '', gameplayHelpers);
+  assert.match(draw([state.me]), /data-action="submit">Submit cards/); assert.doesNotMatch(draw([state.me]), /data-action="drop"/); assert.doesNotMatch(draw([]), /data-action="submit"/);
+});

@@ -14,8 +14,8 @@ function rummy_limit(array &$store, string $key, int $max, int $period = 60000):
     if (!isset($store['limits'][$key]) || $store['limits'][$key]['until'] < $now) $store['limits'][$key] = ['count' => 0, 'until' => $now + $period];
     if (++$store['limits'][$key]['count'] > $max) throw new RummyApiError('Too many requests. Please wait a minute.', 429);
 }
-// Bounded concurrency keeps the shared-file polling architecture predictable.
-const RUMMY_TABLE_LIMIT = 3;
+/** One game at a time: a player leaves their table before taking a seat at another. */
+function rummy_table_limit(array $config): int { return max(1, (int)($config['max_tables'] ?? 1)); }
 function rummy_joined_codes(array $store, string $id): array {
     $codes = [];
     foreach ($store['rooms'] as $code => $room) if (rummy_find($room, $id) !== null) $codes[] = (string)$code;
@@ -33,7 +33,7 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
         $me = $room['players'][rummy_find($room, $id)];
         $tables[] = ['code' => $code, 'version' => $room['version'], 'round' => $room['round'],
             'status' => $room['status'], 'phase' => $room['phase'], 'deadline' => $room['deadline'],
-            'yourTurn' => $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id,
+            'yourTurn' => $room['phase'] === 'arrange' ? in_array($id, rummy_arranging($room), true) : $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id,
             'dropped' => $me['dropped'], 'playerCount' => count($room['players']),
             'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0,
             'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over']), 'quick' => !empty($room['quick'])];
@@ -44,14 +44,14 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
     // Every client polls this, on every page: the balance must follow wins
     // settled at any table, including ones that are not open on screen.
     return ['tables' => $tables, 'active' => $active, 'account' => rummy_account_summary($store, $id),
-        'tableLimit' => RUMMY_TABLE_LIMIT, 'serverTime' => rummy_now()];
+        'tableLimit' => rummy_table_limit($config), 'serverTime' => rummy_now()];
 }
 function rummy_session_cookie(string $token, array $session, array $config): void {
     setcookie('mr_session', $token, ['expires' => (int)($session['expires'] / 1000), 'path' => '/', 'secure' => $config['secure_cookies'], 'httponly' => true, 'samesite' => 'Strict']);
 }
-function rummy_session_view(array $store, array $session): array {
+function rummy_session_view(array $store, array $session, array $config = []): array {
     return ['id' => $session['id'], 'csrf' => $session['csrf'], 'room' => rummy_current($store, $session['id']),
-        'rooms' => rummy_joined_codes($store, $session['id']), 'tableLimit' => RUMMY_TABLE_LIMIT,
+        'rooms' => rummy_joined_codes($store, $session['id']), 'tableLimit' => rummy_table_limit($config),
         'account' => !empty($session['accountId']) ? rummy_profile($store, $session['id']) : null];
 }
 function rummy_rotate_session(array &$store, string $oldToken, string $id, bool $signedIn, array $config): array {
@@ -59,7 +59,7 @@ function rummy_rotate_session(array &$store, string $oldToken, string $id, bool 
     $token = bin2hex(random_bytes(32));
     $session = ['id' => $id, 'csrf' => bin2hex(random_bytes(24)), 'expires' => rummy_now() + 30 * 86400000, 'accountId' => $signedIn ? $id : null];
     $store['sessions'][$token] = $session; rummy_session_cookie($token, $session, $config);
-    return rummy_session_view($store, $session);
+    return rummy_session_view($store, $session, $config);
 }
 function rummy_room_view(array $store, array $room, string $id, array $config = []): array {
     $view = rummy_public($room, $id);
@@ -119,7 +119,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
             $store['sessions'][$token] = $session;
             rummy_session_cookie($token, $session, $config);
         }
-        return rummy_session_view($store, $session);
+        return rummy_session_view($store, $session, $config);
     }
     if (!$session) throw new RummyApiError('Your session expired. Reload this page.', 401);
     $id = $session['id']; rummy_limit($store, "user:$id", 180);
@@ -190,7 +190,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if ($route === 'create' && $method === 'POST') {
         $key = $config['create_room_key'];
         if ($key !== '' && (!is_string($input['accessKey'] ?? null) || !hash_equals($key, $input['accessKey']))) throw new RummyApiError('Enter the host access code to create a table.', 403);
-        rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
+        rummy_require(count(rummy_joined_codes($store, $id)) < rummy_table_limit($config), 'Leave your current table before you start or join another game.');
         rummy_require(count($store['rooms']) < $config['max_rooms'], 'Server is full. Please try later.');
         $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '', $input['mode'] ?? null, $input['target'] ?? null);
         $room = rummy_table_terms($input['seats'] ?? null, $input['value'] ?? null) + $room;
@@ -211,7 +211,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     $room = &$store['rooms'][$code];
     if ($route === 'join' && $method === 'POST') {
         rummy_limit($store, "join:$id", 10);
-        rummy_require(rummy_find($room, $id) !== null || count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
+        rummy_require(rummy_find($room, $id) !== null || count(rummy_joined_codes($store, $id)) < rummy_table_limit($config), 'Leave your current table before you start or join another game.');
         // A friend's invite stands in for the table password; it is used up on success.
         $invited = array_key_exists('invite', $input);
         if ($invited && rummy_find($room, $id) === null) rummy_take_invite($store, $id, $input['invite'], $code);
@@ -236,7 +236,8 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         return rummy_arrange($room, $id);
     }
     if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
-    if (($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
+    // Several players submit at once after a declaration, so this one move never depends on the version.
+    if ($action !== 'submit' && ($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
         case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
         case 'addBot': rummy_bot($room, $id, $input['level'] ?? 'medium'); break;
@@ -252,6 +253,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         case 'draw': rummy_draw($room, $id, $input['source'] ?? null); break;
         case 'discard': rummy_discard($room, $id, $input['cardId'] ?? null); break;
         case 'declare': rummy_declare($room, $id, $input['cardId'] ?? null); break;
+        case 'submit': rummy_submit($room, $id, $input['groups'] ?? null); break;
         case 'drop': rummy_drop($room, $id); break;
         case 'leave':
             rummy_leave($room, $id);

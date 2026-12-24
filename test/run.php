@@ -87,8 +87,33 @@ test('Invalid declaration changes no cards or turn', function() {
 test('Valid declaration finishes, publishes result, and rematch resets hand but keeps totals', function() {
     $r = table(); rummy_draw($r, 'p0', 'stock'); $r['wildRank'] = 13;
     $r['players'][0]['hand'] = array_merge(valid_hand(), [['id' => 'last-discard', 'rank' => 2, 'suit' => 'C']]);
-    rummy_declare($r, 'p0', 'last-discard'); same($r['status'], 'finished'); same($r['result']['winner'], 'p0'); same($r['result']['scores'][0]['penalty'], 0);
+    rummy_declare($r, 'p0', 'last-discard'); rummy_submit($r, 'p1', []); same($r['status'], 'finished'); same($r['result']['winner'], 'p0'); same($r['result']['scores'][0]['penalty'], 0);
     $total = $r['players'][1]['total']; rummy_start($r, 'p0'); same($r['round'], 2); same($r['turn'], 1); same($r['players'][1]['total'], $total); same(physical_count($r), 106);
+});
+function declared_table(int $players = 3): array {
+    $r = table($players); rummy_draw($r, 'p0', 'stock'); $r['wildRank'] = 13;
+    $r['players'][0]['hand'] = array_merge(valid_hand(), [['id' => 'last-discard', 'rank' => 2, 'suit' => 'C']]);
+    for ($i = 1; $i < $players; $i++) $r['players'][$i]['hand'] = cards('S1 S2 S3 H4 H5 H6 D9 C9 H9 S7 D5 C2 H12');
+    rummy_declare($r, 'p0', 'last-discard'); return $r;
+}
+test('After a declaration in Points everyone else groups their own cards, and is scored on those groups', function() {
+    $r = declared_table(); same([$r['status'], $r['phase'], $r['deadline'] > rummy_now() + 50000], ['playing', 'arrange', true]);
+    $view = rummy_public($r, 'p1'); same($view['showdown'], ['id' => 'p0', 'name' => 'Sunil', 'waiting' => ['p1', 'p2']]); check(!str_contains(json_encode($view['players']), '"hand"'));
+    $id = fn(int ...$at) => array_map(fn($i) => $r['players'][1]['hand'][$i]['id'], $at);
+    foreach ([fn() => rummy_drop($r, 'p1'), fn() => rummy_submit($r, 'p0', []), fn() => rummy_discard($r, 'p0', 'x')] as $late) rejects($late, '');
+    rejects(fn() => rummy_submit($r, 'p1', [['not-mine']]), 'cards in your hand'); rejects(fn() => rummy_submit($r, 'p1', [$id(0, 1, 2), $id(0, 1, 2)]), 'cards in your hand');
+    $loose = 7 + 5 + 2 + 10;
+    rummy_submit($r, 'p1', [$id(0, 1, 2), $id(3, 4, 5), $id(6, 7, 8), $id(9, 10)]); same([$r['status'], rummy_arranging($r)], ['playing', ['p2']]);
+    rejects(fn() => rummy_submit($r, 'p1', []), 'nothing to submit');
+    rummy_submit($r, 'p2', [$id(0, 1, 2), $id(6, 7, 8)]);   // One sequence only, so the set saves nothing.
+    same([$r['status'], array_column($r['result']['scores'], 'penalty')], ['finished', [0, $loose, $loose + 15 + 27]]);
+});
+test('Ungrouped hands count in full up to 80; a player who never submits gets their best arrangement', function() {
+    same(rummy_grouped_penalty(cards('S1 S2 S3 H4 H5 H6 D9 C9 H9 S7 D5 C2 J0'), [], 13), 71);
+    same(rummy_grouped_penalty(cards('S1 S13 S11 H10 H12 H1 D9 C9 H9 S7 D5 C2 H12'), [], 8), 80);
+    $r = declared_table(); rummy_submit($r, 'p1', []); check(!rummy_tick($r)); $r['deadline'] = 0; check(rummy_tick($r));
+    same([$r['status'], array_column($r['result']['scores'], 'penalty')], ['finished', [0, 80, 24]]);
+    $r = declared_table(2); same($r['phase'], 'arrange'); rummy_submit($r, 'p1', []); rummy_start($r, 'p0'); same([$r['phase'], $r['showdown']], ['draw', null]);
 });
 test('First and middle drops; final remaining player wins', function() {
     $r = table(3); rummy_drop($r, 'p2'); same($r['players'][2]['penalty'], 20);

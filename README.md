@@ -11,7 +11,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
 - Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).
-- Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
+- Play one game at a time: leave your table before joining another (`max_tables` in the config raises this).
 - Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
 - Drag cards to reorder them within a group or Ungrouped, move them between groups, or drop one on Discard (right) or Declare (left) on your turn.
 - Hear short table sounds (your turn, draw, discard, mistakes, wins, the last 10 seconds) and feel a vibration when your turn starts, where the phone supports it; turn either off in the table's Settings.
@@ -99,6 +99,7 @@ The welcome bonus is recorded once per account. A completed round credits its re
 - Sets contain 3–4 equal ranks with distinct natural suits. All-joker groups are invalid.
 - A declaration discards one of 14 cards and covers the remaining 13 exactly, with at least two sequences including one pure sequence. The final discard cannot be the card just picked from the open deck.
 - Open-deck jokers cannot be picked. Jokers may be discarded.
+- In Points, a valid declaration gives everyone still in the round 60 seconds to group their own cards and submit them. Groups count only as they were submitted (melds need a pure sequence, and all of them count once there is a second sequence). When the time is up the groups on screen are sent; a player who has lost connection gets their best arrangement. Pool and Deals score the best arrangement straight away.
 - Invalid declarations are rejected without losing cards, ending the turn, or applying a penalty.
 - A/K/Q/J: 10 points; numeric cards: face value; jokers: 0. Round loss is capped at 80. Lower cumulative penalty points are better.
 - Without a pure sequence, all non-jokers count. With only one sequence, only pure sequences are exempt. With two sequences and a pure one, all valid groups may be exempt. The server minimizes the loss across possible groupings.
@@ -138,7 +139,7 @@ Runtime hosting still requires only PHP and the static public files.
 ## Playing at multiple tables
 
 Use **+ Add table** to create another private table or join an invite. Each player
-can occupy up to three tables, including waiting and finished tables. Leave an
+can occupy one table (`max_tables`), including waiting and finished tables. Leave an
 idle table to free a slot. Switching retrieves the latest server snapshot and
 keeps card groups, selections and unsent chat drafts separate. The table rail
 shows when it is your turn at an inactive table; it never switches automatically.

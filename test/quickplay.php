@@ -95,7 +95,7 @@ test('A finished pool game starts a new game on its own; the mode cannot be chan
 test('Quick Play respects the table cap and a host access code', function() {
     $s = quick_store(['a', 'b']);
     for ($i = 0; $i < 3; $i++) { $r = rummy_create('a', 'Player a'); $s['rooms'][$r['code']] = $r; }
-    rejects(fn() => rummy_quick_play($s, quick_config(), 'a', 'points', null, QT0), 'up to 3 tables');
+    rejects(fn() => rummy_quick_play($s, quick_config(), 'a', 'points', null, QT0), 'Leave your current table');
     rejects(fn() => rummy_quick_play($s, quick_config(['create_room_key' => 'host-only']), 'b', 'points', null, QT0), 'No Quick Play table is open');
 });
 
