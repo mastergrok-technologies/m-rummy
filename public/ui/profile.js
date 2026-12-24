@@ -1,5 +1,6 @@
 import { avatars, avatarSource } from './avatars.js';
 import { modeLabel } from './game-modes.js';
+import { statsMarkup } from './stats.js';
 
 /** Account presentation uses only the authenticated player's own ledger. */
 const svg = (body, size = 24) => `<svg class="fg-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -25,7 +26,7 @@ export function accountMarkup(profile, escapeHtml, formatNumber) {
     <section class="profile-wallet" aria-label="Your play points"><div class="points-total" aria-label="Current play points"><span class="profile-wallet-icon">${icons.points}</span><p><span>Play points</span><strong data-account-figure="points">${number(profile.points)}</strong></p></div>
     <div class="profile-stats" aria-label="Player statistics"><div><span>Wins</span><strong data-account-figure="wins">${number(profile.wins)}</strong></div><div><span>Human rounds</span><strong data-account-figure="roundsPlayed">${number(profile.roundsPlayed)}</strong></div><div><span>Points earned</span><strong data-account-figure="earned">${number(profile.points - 10000)}</strong></div></div>
     <p class="profile-wallet-note">Free to play · points have no cash value. Saved to your account on every device.</p></section>
-    <nav class="profile-options" aria-label="Account options"><button type="button" data-profile-view="history">${icons.history}<span>Points history</span>${icons.chevron}</button><button type="button" data-open-rounds>${icons.loss}<span>My rounds</span>${icons.chevron}</button><button type="button" data-learn>${icons.learn}<span>Learn Rummy</span>${icons.chevron}</button><button type="button" data-account-view="feedback">${icons.feedback}<span>Suggestion Box</span>${icons.chevron}</button></nav>
+    <nav class="profile-options" aria-label="Account options"><button type="button" data-profile-view="stats">${icons.win}<span>Stats &amp; badges</span>${icons.chevron}</button><button type="button" data-profile-view="history">${icons.history}<span>Points history</span>${icons.chevron}</button><button type="button" data-open-rounds>${icons.loss}<span>My rounds</span>${icons.chevron}</button><button type="button" data-learn>${icons.learn}<span>Learn Rummy</span>${icons.chevron}</button><button type="button" data-account-view="feedback">${icons.feedback}<span>Suggestion Box</span>${icons.chevron}</button></nav>
     <div class="profile-sign-out-row"><button id="sign-out" type="button" class="profile-sign-out">${icons.signOut}<span>Sign out</span></button></div><p class="entry-note">Your balance and history stay saved when you sign out.</p>
     <p class="profile-explainer">10,000 welcome points, once per account. Points rummy: each loser pays their round penalty to the winner. Pool and Deals: everyone pays their final total to the game winner. You never pay more than you hold. Bot-only practice moves no profile points.</p>`;
 }
@@ -72,6 +73,7 @@ export function passbookMarkup(profile, offset, escapeHtml, formatNumber, filter
 
 /** The profile dialog shows My Account, or the Passbook when view is "history". */
 export function profileMarkup(profile, offset, escapeHtml, formatNumber, filter = profile.historyFilter || 'all', view = 'account') {
+  if (view === 'stats') return statsMarkup(profile.stats, escapeHtml, formatNumber);
   return view === 'history' ? passbookMarkup(profile, offset, escapeHtml, formatNumber, filter) : accountMarkup(profile, escapeHtml, formatNumber);
 }
 

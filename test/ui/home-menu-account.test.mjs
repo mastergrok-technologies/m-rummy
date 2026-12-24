@@ -14,7 +14,7 @@ test('the side menu opens from the hamburger, traps focus, closes on Esc and bac
   await page.locator('#menu-dialog[open]').waitFor();
   assert.equal(await burger.getAttribute('aria-expanded'), 'true');
   assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
-  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'friends', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'friends', 'stats', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Wallet|Responsible/i);
   for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
   // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.

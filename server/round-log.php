@@ -41,6 +41,7 @@ function rummy_record_round(array &$store, array $room): void {
         foreach (array_slice($list, RUMMY_ROUND_LOG_KEEP) as $old) rummy_release_round($store, $old, $id);
         $store['users'][$id]['roundLog'] = array_slice($list, 0, RUMMY_ROUND_LOG_KEEP);
     }
+    rummy_stats_round($store, $room, $store['roundLog'][$rid]);
 }
 /** One player lets go of a record; the last one out deletes it. */
 function rummy_release_round(array &$store, string $rid, string $id): void {
@@ -52,6 +53,7 @@ function rummy_release_round(array &$store, string $rid, string $id): void {
 function rummy_record_award(array &$store, string $rid, ?array $award): void {
     if (!isset($store['roundLog'][$rid]) || !is_array($award)) return;
     $store['roundLog'][$rid]['award'] = rummy_round_award($award);
+    if (!empty($award['game'])) rummy_stats_award($store, $store['roundLog'][$rid], $award);
 }
 /** The saved part of a points award: the winner, their gain and each player's signed change. */
 function rummy_round_award(array $award): array {
