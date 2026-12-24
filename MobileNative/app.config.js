@@ -1,0 +1,26 @@
+// Native settings. The android/ and ios/ folders are generated from this file by scripts/build.sh; never edit them by hand.
+const server = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
+const night = '#151a3b';
+module.exports = {
+  name: 'M Rummy Trial',
+  slug: 'm-rummy-trial',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  backgroundColor: night,
+  // A separate ID, so the trial installs beside the current app and the two can be compared on one phone.
+  android: {
+    package: 'com.mastergrok.mrummy.trial',
+    adaptiveIcon: { backgroundColor: '#173e33', foregroundImage: './assets/icon-foreground.png' },
+    allowBackup: false,
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+  },
+  ios: { bundleIdentifier: 'com.mastergrok.mrummy.trial', supportsTablet: true, config: { usesNonExemptEncryption: false } },
+  plugins: [
+    'expo-font', 'expo-screen-orientation',
+    ['expo-splash-screen', { backgroundColor: night, image: './assets/splash-club.png', imageWidth: 120 }],
+    // Legacy packaging compresses the native code: an 18 MB download instead of 38 MB.
+    // Plain http is only ever allowed when building against a practice server on this computer.
+    ['expo-build-properties', { android: { useLegacyPackaging: true, usesCleartextTraffic: server.startsWith('http://') } }],
+  ],
+};

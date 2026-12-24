@@ -1,0 +1,43 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createClient, newerRoom } from '../src/client.js';
+
+// The practice server makes the same cookie, CSRF, presence and version checks as server/bootstrap.php.
+const server = 'http://127.0.0.1:3199'; let child, cookie = '';
+const phoneFetch = async (url, options) => {
+  const response = await fetch(url, { ...options, headers: { ...options.headers, cookie } });
+  cookie = response.headers.get('set-cookie')?.split(';')[0] || cookie; return response;
+};
+before(async () => {
+  child = spawn(process.execPath, [fileURLToPath(new URL('../dev/practice-server.mjs', import.meta.url))], { env: { ...process.env, PORT: '3199' } });
+  await new Promise(resolve => child.stdout.once('data', resolve));
+});
+after(() => child.kill());
+
+test('signs in, plays a turn and declares', async () => {
+  const api = createClient({ server, fetch: phoneFetch });
+  assert.equal((await api.session()).account, null);
+  await assert.rejects(api.login('asha', 'short'), { status: 400, message: 'Incorrect username or password.' });
+  assert.equal((await api.login('asha', 'long-enough-pw')).account.name, 'asha');
+  let room = await api.create();
+  room = await api.action(room, 'addBot', { level: 'easy' }); room = await api.action(room, 'start');
+  assert.equal((await api.tables(room.code)).active.hand.length, 13);
+  const stale = room; room = await api.action(room, 'draw', { source: 'stock' });
+  await assert.rejects(api.action(stale, 'draw', { source: 'stock' }), error => error.status === 409 && error.state.version === room.version);
+  const groups = (await api.action(room, 'arrange')), extra = groups.loose[0];
+  await assert.rejects(api.action(room, 'declare', { cardId: groups.groups[0].ids[0] }), /Not a valid declaration/);
+  room = await api.action(room, 'declare', { cardId: extra });
+  assert.equal(room.status, 'finished'); assert.equal(room.result.winner, room.me);
+});
+test('a lost connection is told apart from a refusal', async () => {
+  const api = createClient({ server, fetch: () => Promise.reject(new TypeError('Network request failed')) });
+  await assert.rejects(api.session(), { status: 0 });
+});
+test('an older picture of the table never replaces a newer one', () => {
+  const now = { code: 'A', version: 5 };
+  assert.equal(newerRoom(now, { code: 'A', version: 4 }), now);
+  assert.equal(newerRoom(now, { code: 'B', version: 1 }).code, 'B');
+  assert.equal(newerRoom(now, null), now);
+});

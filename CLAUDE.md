@@ -60,6 +60,10 @@ Only `public/` is web-served. `server/` and `data/` sit beside it, outside the d
 
 Capacitor shells for Android and iOS that load the live site (`server.url` in `Mobile/capacitor.config.json`), so web changes reach the apps without a rebuild. It has its own `package.json`; the no-npm-dependencies rule above still applies to the web app. `Mobile/` is never packaged or deployed.
 
+### Native trial (`MobileNative/`)
+
+A trial React Native (Expo) app with sign-in and the game table only, using the same API. Read `MobileNative/README.md` before changing it. It imports `public/board-state.js`, so run `npm test` in `MobileNative/` after changing that file. It has its own dependencies and is never packaged or deployed. "build mobile" still means `Mobile/`.
+
 ## Docs
 
 `docs/` has a per-feature design note for most features (e.g. `MULTIPLE_TABLES.md`, `PLAYER_PRESENCE.md`, `PROFILES.md`, `GAME_BOARD_IMPLEMENTATION.md`). Read the relevant one before changing a feature. The game rules as implemented (jokers, scoring, drop penalties, 80-point cap) are listed in README.md under "Rules used here".

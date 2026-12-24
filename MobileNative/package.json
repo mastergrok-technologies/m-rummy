@@ -1,0 +1,30 @@
+{
+  "name": "m-rummy-native-trial",
+  "version": "0.1.0",
+  "main": "index.js",
+  "dependencies": {
+    "@expo-google-fonts/onest": "^0.4.2",
+    "@expo-google-fonts/rozha-one": "^0.4.1",
+    "expo": "~58.1.5",
+    "expo-build-properties": "~58.0.12",
+    "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
+    "expo-keep-awake": "~58.0.4",
+    "expo-screen-orientation": "~58.0.4",
+    "expo-splash-screen": "~58.0.16",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-worklets": "0.13.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "build": "bash scripts/build.sh",
+    "test": "node --test \"test/*.test.mjs\"",
+    "practice": "node dev/practice-server.mjs"
+  },
+  "private": true
+}

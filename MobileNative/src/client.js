@@ -1,0 +1,52 @@
+/** Talks to the same PHP API as the website. The phone's own cookie store keeps the sign-in between launches. */
+export class ApiError extends Error {
+  constructor(message, status, state) { super(message); this.status = status; this.state = state; }
+}
+
+/** Which app launch is looking at the table, for the online/away dots. The server expects 32 hex digits; it is not a secret. */
+const newClientId = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+const query = values => Object.entries(values).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+const OFFLINE = 'Can’t reach M Rummy. Check your internet connection.';
+
+export function createClient({ server, fetch, timeout = 12000, clientId = newClientId() }) {
+  let csrf = '', sequence = 0;
+
+  async function send(path, data) {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), timeout);
+    let response, body;
+    try {
+      response = await fetch(server + path, {
+        method: data === undefined ? 'GET' : 'POST', credentials: 'include', cache: 'no-store', signal: abort.signal,
+        headers: data === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      });
+      body = await response.json();
+    } catch { throw new ApiError(OFFLINE, 0); }
+    finally { clearTimeout(timer); }
+    if (!response.ok) throw new ApiError(body?.error || OFFLINE, response.status, body?.state);
+    return body;
+  }
+  async function session() { const view = await send('/api/session'); csrf = view.csrf; return view; }
+  /** Sign-in and register rotate the session, so the reply carries a new token. */
+  async function signIn(route, data) {
+    if (!csrf) await session();
+    const view = await send(`/api/${route}`, data); csrf = view.csrf; return view;
+  }
+  return {
+    session,
+    login: (username, password) => signIn('login', { username, password }),
+    register: (name, username, password) => signIn('register', { name, username, password }),
+    logout: () => signIn('logout', {}),
+    tables: (code = '', visible = true) => send(`/api/tables?${query({ ...(code && { code }), client: clientId, visible: visible ? '1' : '0', sequence: String(++sequence) })}`),
+    create: () => send('/api/create', { mode: 'points' }),
+    join: (code, password) => send('/api/join', { code, password }),
+    action: (room, action, extra = {}) => send('/api/action', { code: room.code, version: room.version, action, ...extra }),
+  };
+}
+
+/** Polls and actions can answer out of order: never go back to an older picture of the same table. */
+export function newerRoom(current, next) {
+  if (!next) return current;
+  if (current && current.code === next.code && next.version < current.version) return current;
+  return next;
+}
