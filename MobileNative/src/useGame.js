@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { recentChatState } from '../../public/board-state.js';
+import { pollDelay, recentChatState } from '../../public/board-state.js';
 import { createClient, newerRoom } from './client.js';
 import { feel } from './feel.js';
 import { openVoice, voiceNotices, voiceProblem } from './voice.js';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
-const TABLE_POLL = 1200, IDLE_POLL = 5000;
+const IDLE_POLL = 5000;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Everything the screens show, and the only place that talks to the server. The server decides every move. */
@@ -76,7 +76,7 @@ export function useGame() {
           if (!stopped) { if (error.status === 401) await failed(error); else if (!error.status) patch({ connected: false }); }
         }
       }
-      if (!stopped) { clearTimeout(timer); timer = setTimeout(poll, now.current.room ? TABLE_POLL : IDLE_POLL); }
+      if (!stopped) { clearTimeout(timer); timer = setTimeout(poll, now.current.room ? pollDelay(now.current.room) : IDLE_POLL); }
     };
     poll();
     const active = AppState.addEventListener('change', next => { if (next === 'active') poll(); });

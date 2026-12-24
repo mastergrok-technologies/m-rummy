@@ -24,7 +24,7 @@ export function Play({ game, onTab, onCreate, onJoin }) {
       <Choice label="Game" choices={modes} value={modeKey(choice)} onChange={pick} />
       <Text style={[styles.onFelt, { fontSize: 13.5 }]}>{modeDescription(choice.mode, choice.target)}</Text>
       <Button title="Play now" busy={busy} disabled={full} onPress={() => game.quickPlay(choice.mode, choice.target)} />
-      {full && <Text style={styles.onFelt}>You’re at 3 tables, the most you can join. Leave one between rounds to make room.</Text>}
+      {full && <Text style={styles.onFelt}>You’re still at a table. Open it under Tables and leave it before you start another game.</Text>}
     </View>
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>Play with friends</Text>
       <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} kind="secondary" title="Create table" disabled={full} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={full} onPress={onJoin} /></View></View>
