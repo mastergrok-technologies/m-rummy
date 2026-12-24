@@ -45,6 +45,7 @@ export function syncControls(fresh = false) {
   for (const control of document.querySelectorAll('#table-entry-form input, #table-password-toggle, [data-table-mode]')) control.disabled = S.busy;
   document.querySelector('#table-entry-submit').textContent = S.busy ? (tableEntryMode === 'create' ? 'Creating table…' : 'Joining table…') : tableEntryMode === 'create' ? 'Create table' : 'Join table';
   syncFlowControls(); syncAuthControls(); updateConnectionNotice(); syncProfileControls(); syncAccountPageControls(); syncChatIndicators();
+  for (const button of document.querySelectorAll('[data-quick-play]')) button.disabled = S.busy || S.connection !== 'connected' || S.tables.length >= S.tableLimit;
   for (const button of document.querySelectorAll('[data-switch-table], [data-attention-table], [data-add-table], [data-home-entry], #table-entry-form button[type="submit"]')) button.disabled = S.busy || S.connection !== 'connected' || ((button.hasAttribute('data-add-table') || button.hasAttribute('data-home-entry')) && S.tables.length >= S.tableLimit);
   for (const button of document.querySelectorAll('[data-home], [data-results-home], [data-home-tab], [data-home-filter]')) button.disabled = S.busy;
   if (!S.state) {

@@ -11,6 +11,7 @@ import { poll, setConnection, syncControls, syncVoice } from './sync.js';
 import { renderGamePanel, showGamePanel } from './panels.js';
 import { loadFeedbackReceipt, loadProfile, openLearn, openMenu, openProfile, renderAuth, showAccountPage } from './account.js';
 import { dismissInvite, joinFromInvite, syncSocial } from './social.js';
+import { quickModes } from '../ui/quick-play.js';
 
 export function accept(next) {
   if (S.state && next.code === S.state.code && next.version < S.state.version) return;
@@ -71,7 +72,7 @@ export function showHome(tab = S.homeTab) {
   S.voice?.leave(); // Home ends the call: nobody stays on a call at a table they can't see.
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
-  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter) + connectionNotice();
+  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter, quickChoice) + connectionNotice();
   refreshHomeTables(); syncControls();
   if (focusHeading) document.querySelector('.home-heading h1')?.focus();
 }
@@ -201,10 +202,34 @@ export function updateInvitePreview() {
   document.querySelector('#invite-preview').textContent = code ? `Invite ready: ${code}. Enter the room password if your friend set one.` : 'Ask the host for the invite code or link and the room password, if required.';
 }
 
+/** Quick Play: the mode chosen on the home card (remembered on this device) and the one-tap request. */
+export let quickChoice = { mode: 'points', target: 0 };
+try { const [mode, target] = (localStorage.getItem('mr-quick-mode') || '').split('-'); if (quickModes.some(([m, t]) => m === mode && String(t) === target)) quickChoice = { mode, target: Number(target) }; } catch { /* Optional preference. */ }
+export function chooseQuickMode(key) {
+  const found = quickModes.find(([mode, target]) => `${mode}-${target}` === key); if (!found) return;
+  quickChoice = { mode: found[0], target: found[1] };
+  try { localStorage.setItem('mr-quick-mode', key); } catch { /* Optional preference. */ }
+  for (const pill of document.querySelectorAll('[data-quick-mode]')) pill.setAttribute('aria-pressed', String(pill.dataset.quickMode === key));
+}
+export async function quickPlay(button) {
+  if (S.busy || !S.account || S.connection !== 'connected') return;
+  S.busy = true; syncControls(); button.textContent = 'Finding a table…';
+  stashTableUi(); S.tableEpoch++; enterTableFullscreen();
+  try {
+    const room = await request('/api/quickplay', quickChoice);
+    accept(room); history.replaceState({}, '', `/?room=${room.code}`);
+  } catch (e) {
+    if (!S.state) exitTableFullscreen();
+    toast(e.message, true); button.textContent = 'Play now';
+  } finally { S.busy = false; syncControls(); }
+}
+
 /** Listeners and start-up work for this module, run once by app.js in the original order. */
 export function install() {
   document.addEventListener('click', event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;
+    if (button.dataset.quickMode) { chooseQuickMode(button.dataset.quickMode); return; }
+    if (button.hasAttribute('data-quick-play')) { quickPlay(button); return; }
     if (button.dataset.homeFilter && !S.busy) {
       if (!['all','your-turn','lobby','finished'].includes(button.dataset.homeFilter)) return;
       S.homeFilter = button.dataset.homeFilter; refreshHomeTables(); syncControls(); document.querySelector(`[data-home-filter="${S.homeFilter}"]`)?.focus(); return;

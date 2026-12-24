@@ -213,3 +213,17 @@ html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: graysca
 .invite-friends-note { margin: 0; font-size: 13px; color: var(--ui-muted, #6e6b8f); }
 .invite-friends .friends-list { max-height: 240px; overflow-y: auto; box-shadow: 0 0 0 1px var(--hm-line, #e4e3ee); }
 .menu-list button > .menu-badge { flex: none; margin-left: 0; }
+
+/* Quick Play (home Play tab) and the countdown banner on quick tables (docs/QUICK_PLAY.md). */
+.quick-play { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: linear-gradient(135deg, #167f56, #1e9a6a); color: #fff; box-shadow: 0 6px 18px #167f5633; }
+.quick-play-head { display: grid; gap: 2px; }
+.home-body .quick-play-head h2 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
+.quick-play-head span { font-size: 13px; color: #dff3ea; }
+.quick-play-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.quick-play-modes button { min-height: 40px; padding: 4px 6px; border: 1px solid #ffffff59; border-radius: 10px; background: #ffffff1a; color: #fff; font-size: 13px; font-weight: 700; }
+.quick-play-modes button[aria-pressed=true] { background: #fff; color: var(--hm-green-button); border-color: #fff; }
+.quick-play-go { min-height: 48px; border: 0; border-radius: 10px; background: #f2b632; color: #3d2a00; font-size: 17px; font-weight: 800; box-shadow: 0 2px 8px #0003; }
+.quick-play-go:disabled { opacity: .6; }
+.quick-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #f2b63226; color: inherit; font-size: 14px; }
+.quick-banner-tag { padding: 2px 8px; border-radius: 99px; background: #f2b632; color: #3d2a00; font-size: 12px; font-weight: 800; }
+.quick-banner strong { font-variant-numeric: tabular-nums; }
