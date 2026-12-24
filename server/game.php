@@ -130,7 +130,7 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $poin
     foreach ($room['players'] as &$p) $p['spectator'] = $mode !== 'points' && ($p['eliminated'] || $p['sitOut']); unset($p);
     rummy_require(count(array_filter($room['players'], fn($p) => !$p['spectator'])) >= 2, 'At least two players must still be in the game.');
     $room['roundId'] = bin2hex(random_bytes(16));
-    $room['pickups'] = [];
+    $room['pickups'] = []; $room['left'] = [];
     $room['rewardParticipants'] = array_values(array_map(fn($p) => $p['id'], array_filter($room['players'], fn($p) => !$p['bot'] && in_array($p['id'], $accountIds, true))));
     $room['pointValue'] = $pointValue;
     $room['pointsSettled'] = false;
@@ -197,6 +197,7 @@ function rummy_finish(array &$room, int $winner, array $groups = [], string $rea
         $p['total'] += $penalty; $p['penalty'] = $penalty;
         $scores[] = ['id' => $p['id'], 'name' => $p['name'], 'penalty' => $penalty, 'total' => $p['total'], 'dropped' => $p['dropped'], 'hand' => $p['hand']];
     } unset($p);
+    array_push($scores, ...($room['left'] ?? [])); // Players who left during the round.
     $room['status'] = 'finished'; $room['deadline'] = 0; $room['showdown'] = null; $p = $room['players'][$winner];
     $room['result'] = ['winner' => $p['id'], 'winnerName' => $p['name'], 'groups' => $groups, 'reason' => $reason, 'scores' => $scores];
     array_unshift($room['history'], ['round' => $room['round'], 'winner' => $p['name'], 'scores' => array_map(fn($s) => ['name' => $s['name'], 'penalty' => $s['penalty'], 'total' => $s['total']], $scores)]);
@@ -311,9 +312,9 @@ function rummy_drop(array &$room, string $id): void {
 }
 function rummy_leave(array &$room, string $id): void {
     $i = rummy_find($room, $id);
-    // Spectators (out of a pool game, or outside a deals tie) may leave mid-deal.
-    rummy_require($room['status'] !== 'playing' || ($i !== null && !empty($room['players'][$i]['spectator'])), 'You can leave after the round ends. Drop to sit this round out.');
     rummy_require($i !== null, 'You are not seated here.');
+    // Spectators (out of a pool game, or outside a deals tie) owe nothing for this deal.
+    if ($room['status'] === 'playing' && empty($room['players'][$i]['spectator'])) rummy_walk_out($room, $id);
     rummy_voice_remove($room, $id);
     $p = array_splice($room['players'], $i, 1)[0];
     if (rummy_game_active($room) && in_array($p['id'], $room['game']['participants'], true)) {

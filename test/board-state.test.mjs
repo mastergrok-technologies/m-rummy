@@ -182,3 +182,8 @@ test('the page asks for news faster while another player is playing', async () =
   const { pollDelay } = await import('../public/board-state.js'), room = { status: 'playing', me: 'a', turn: 'b' };
   assert.deepEqual([room, { ...room, turn: 'a' }, { ...room, status: 'lobby' }, null].map(pollDelay), [500, 1200, 1200, 1200]);
 });
+test('leaving during a round says what it costs', async () => {
+  const { leaveConsequence } = await import('../public/board-state.js'), room = { status: 'playing', me: 'a', players: [{ id: 'a', turns: 0 }] };
+  assert.match(leaveConsequence(room), /take 20 points/); assert.match(leaveConsequence({ ...room, players: [{ id: 'a', turns: 2 }] }), /take 40 points/);
+  assert.match(leaveConsequence({ ...room, status: 'finished' }), /seat will be released/); assert.match(leaveConsequence({ ...room, showdown: { id: 'b' } }), /scored/);
+});

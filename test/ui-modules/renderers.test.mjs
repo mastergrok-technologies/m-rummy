@@ -140,8 +140,8 @@ test('settings holds the table tools: invite, standings, how to play, learn rumm
   const html = settingsPanelMarkup({ code: 'ABC', status: 'playing' }, false, {}, '', { esc });
   for (const attr of ['data-action="invite"', 'data-settings-panel="standings"', 'data-action="rules"', 'data-action="tutorial"', 'data-action="leave"', 'data-settings-panel="information"'])
     assert.match(html, new RegExp(attr));
-  assert.match(html, /Between rounds only/);
-  assert.doesNotMatch(settingsPanelMarkup({ code: 'ABC', status: 'lobby' }, false, {}, '', { esc }), /Between rounds only/);
+  assert.match(html, /During a round it counts as a drop/);
+  assert.doesNotMatch(settingsPanelMarkup({ code: 'ABC', status: 'lobby' }, false, {}, '', { esc }), /counts as a drop/);
 });
 
 test('settings panel offers the full-screen toggle', () => {

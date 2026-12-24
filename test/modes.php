@@ -115,7 +115,6 @@ test('Nobody joins or adds bots mid-game; spectators may leave mid-deal', functi
     rejects(function() use (&$r) { rummy_bot($r, 'p0'); }, 'between games');
     set_total($r, 'p1', 101); $r['players'][1]['eliminated'] = 1;
     rummy_start($r, 'p0');
-    rejects(function() use (&$r) { rummy_leave($r, 'p2'); }, 'after the round ends');
     $turn = $r['players'][$r['turn']]['id'];
     rummy_leave($r, 'p1');
     same(rummy_find($r, 'p1'), null); same($r['players'][$r['turn']]['id'], $turn); same($r['status'], 'playing');

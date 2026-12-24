@@ -60,3 +60,30 @@ function rummy_showdown_public(array $room): ?array {
     $id = $room['showdown']['id'];
     return ['id' => $id, 'name' => $room['players'][rummy_find($room, $id)]['name'], 'waiting' => rummy_arranging($room)];
 }
+/**
+ * Leaving during a round counts as a drop; after a declaration it costs your best arrangement instead.
+ * The score stays with the round (`left`), so it is still paid when the round ends.
+ */
+function rummy_walk_out(array &$room, string $id): void {
+    $i = rummy_find($room, $id); $p = $room['players'][$i];
+    if ($room['phase'] === 'arrange') {
+        // The declarer has won: nobody waits for a winner who is gone.
+        if ($room['showdown']['id'] === $id) { rummy_showdown_end($room); return; }
+        $cost = $p['dropped'] ? $p['penalty'] : $room['showdown']['penalties'][$id] ?? rummy_analyze($p['hand'], $room['wildRank'])['penalty'];
+        $room['showdown']['penalties'][$id] = $cost;
+        if (!rummy_arranging($room)) { rummy_showdown_end($room); return; }
+    } else {
+        if (!$p['dropped']) {
+            if ($room['turn'] === $i) $room['phase'] = 'draw'; // A card already drawn goes with you.
+            rummy_drop($room, $id);
+        }
+        if ($room['status'] !== 'playing') return;
+        $cost = $room['players'][$i]['penalty'];
+        // Only bots are left: the round is theirs, so leaving never saves you the points.
+        if (!array_filter($room['players'], fn($q) => !$q['bot'] && $q['id'] !== $id)) {
+            rummy_finish($room, array_key_first(array_filter($room['players'], fn($q) => !$q['dropped'])), [], 'last-player'); return;
+        }
+    }
+    $room['players'][$i]['total'] += $cost;
+    $room['left'][] = ['id' => $id, 'name' => $p['name'], 'penalty' => $cost, 'total' => $room['players'][$i]['total'], 'dropped' => true, 'hand' => $p['hand']];
+}

@@ -16,11 +16,8 @@
   html #app.gameplay-page .pill-scores { font-size: 11px; }
   html #app.gameplay-page .seat-current { font-size: 9px; line-height: 14px; margin-top: 1px; }
   html #app.gameplay-page .hand-tools .text-button { font-size: 11px; }
-  /* Sort and Arrange share a row and Group spans the row under them, so the column stays clear of the control bar. */
-  html #app.gameplay-page .hand-tools { display: grid; grid-template-columns: repeat(2, var(--sort-w)); gap: 4px; overflow: visible; border-radius: 0; }
+  html #app.gameplay-page .hand-tools { display: grid; grid-template-columns: calc(2 * var(--sort-w)); gap: 4px; overflow: visible; border-radius: 0; }
   html #app.gameplay-page .hand-tools .text-button { min-height: 44px; }
-  html #app.gameplay-page .hand-tools [data-action="group"] { grid-column: 1 / -1; width: auto; }
-  html #app.gameplay-page .hand-tools .arrange-button { flex-direction: column; justify-content: center; gap: 1px; }
   html #app.gameplay-page .hand-scroll { margin-left: calc(max(8px, 2.5%) + 2 * var(--sort-w) + 12px); }
 }
 
