@@ -1175,7 +1175,7 @@ test('the side menu opens from the hamburger, traps focus, closes on Esc and bac
   await page.locator('#menu-dialog[open]').waitFor();
   assert.equal(await burger.getAttribute('aria-expanded'), 'true');
   assert.match(await page.locator('.menu-identity').innerText(), /^Me\s*@/);
-  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual(await page.locator('[data-menu]').evaluateAll(rows => rows.map(row => row.dataset.menu)), ['account', 'friends', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.doesNotMatch(await page.locator('#menu-dialog').innerText(), /₹|Refer|Premium|Wallet|Responsible/i);
   for (const box of await page.locator('#menu-dialog button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().height))) assert.ok(box >= 44, `menu target ${box}px`);
   // Tab from the last control wraps to the first, and Shift+Tab from the first wraps back.
@@ -3409,6 +3409,88 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
     assert.deepEqual(errors, []);
   });
 }
+
+// ---------- Friends, requests and table invites (server/friends.php) ----------
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  test(`friends: requests, adding, removing and joining a table from an invite at ${width}x${height}`, async t => {
+    const { page, errors, room, rooms } = await accountFixture(t, { width, height });
+    const invite = { id: 'a1b2c3d4e5f60718', fromName: 'Priya Sharma', code: 'DDDDDD123456', mode: 'points', target: 0, time: Date.now(), expiresAt: Date.now() + 900000 };
+    room.account = { ...room.account, username: 'me', social: { requests: 1, invites: [invite] } };
+    const book = { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online', since: 1 }], requests: [{ username: 'sam_x', name: 'Sam', avatar: null, time: 1 }] };
+    const posts = [];
+    const view = () => ({ friends: book.friends, requests: book.requests, invites: room.account.social.invites });
+    await page.route('http://rummy.test/api/friends', async route => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON(); posts.push(body);
+        if (body.op === 'accept') { const who = book.requests.find(r => r.username === body.username); book.requests = book.requests.filter(r => r !== who); book.friends.push({ ...who, presence: 'offline' }); }
+        if (body.op === 'remove') book.friends = book.friends.filter(f => f.username !== body.username);
+        room.account.social = { requests: book.requests.length, invites: room.account.social.invites };
+        await new Promise(r => setTimeout(r, 80));
+        return route.fulfill({ json: { ...(body.op === 'request' ? { sent: true } : body.op === 'invite' ? { invited: true } : {}), ...view() } });
+      }
+      return route.fulfill({ json: view() });
+    });
+    let joined = null;
+    await page.route('http://rummy.test/api/join', async route => {
+      joined = route.request().postDataJSON();
+      const next = { ...structuredClone(room), code: joined.code, status: 'lobby', round: 0, hand: [], messages: [], players: [room.players[0], { id: 'priya', name: 'Priya Sharma', total: 0, count: 0 }], host: 'priya', mode: 'points', target: 0, game: null };
+      rooms.set(joined.code, next); room.account.social = { requests: book.requests.length, invites: [] };
+      return route.fulfill({ json: { ...next, serverTime: Date.now() } });
+    });
+    await page.locator('[data-home]').click(); await page.locator('.home-dock').waitFor();
+    await page.locator('.home-invites .table-invite').waitFor();
+    assert.match(await page.locator('.home-invites').innerText(), /Priya Sharma invited you to a Points table\s*Expires in 15 min/);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'friends-home-invite', page.locator('.home-invites'));
+    await page.locator('[data-home-menu]').click();
+    assert.equal(await page.locator('[data-menu="friends"] .menu-badge').innerText(), '2');
+    await page.locator('[data-menu="friends"]').click();
+    await page.locator('#friends-dialog[open] [data-friend-accept="sam_x"]').waitFor();
+    assert.match(await page.locator('#friends-content').innerText(), /@me[^]*Table invites[^]*Friend requests[^]*Sam[^]*Friends\s*1[^]*Priya Sharma[^]*Online/);
+    assert.equal(await noOverflow(page), true);
+    if (width === 390) await modeShot(page, 'friends-page');
+    await page.locator('[data-friend-accept="sam_x"]').click();
+    await page.locator('[data-friend="sam_x"]').waitFor();
+    assert.equal(await page.locator('[data-friend-request]').count(), 0);
+    await page.locator('#friend-username').fill('x'); await page.locator('.friend-add-send').click();
+    assert.match(await page.locator('#friend-add-status').innerText(), /3–24 letters/);
+    await page.locator('#friend-username').fill('@Ravi_K'); await page.locator('.friend-add-send').click();
+    await page.locator('#friend-add-status', { hasText: 'Request sent to @Ravi_K' }).waitFor();
+    assert.equal(await page.locator('#friend-username').inputValue(), '');
+    const remove = page.locator('[data-friend-remove="sam_x"]');
+    await remove.click(); assert.equal(await remove.innerText(), 'Tap to confirm');
+    assert.equal(posts.filter(p => p.op === 'remove').length, 0, 'One tap never removes.');
+    room.account.social = { ...room.account.social, requests: 5 }; await page.waitForTimeout(1600);   // a poll redraws the page
+    assert.equal(await remove.innerText(), 'Tap to confirm', 'A refresh keeps the confirmation.');
+    room.account.social = { ...room.account.social, requests: book.requests.length };
+    await remove.click(); await page.locator('[data-friend="sam_x"]').waitFor({ state: 'detached' });
+    assert.deepEqual(posts.map(p => [p.op, p.username]), [['accept', 'sam_x'], ['request', 'Ravi_K'], ['remove', 'sam_x']]);
+    await page.locator(`#friends-content [data-invite-join="${invite.id}"]`).click();
+    await page.locator('#friends-dialog').evaluate(d => new Promise(r => { const check = () => d.open ? setTimeout(check, 20) : r(); check(); }));
+    assert.deepEqual(joined, { code: 'DDDDDD123456', invite: invite.id });
+    await page.waitForFunction(() => new URLSearchParams(location.search).get('room') === 'DDDDDD123456');
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('the table Invite dialog lists friends and invites one in a tap', async t => {
+  const { page, errors, room } = await fixture(t, { width: 390, height: 844 }, false, { status: 'lobby', round: 0, hand: [], players: [{ id: 'me', name: 'Me', total: 0, turns: 0, count: 0 }] });
+  const posts = [];
+  await page.route('http://rummy.test/api/friends', async route => {
+    if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); await new Promise(r => setTimeout(r, 60)); }
+    return route.fulfill({ json: { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online' }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'away' }], requests: [], invites: [], ...(posts.length ? { invited: true } : {}) } });
+  });
+  await page.locator('[data-action="invite"]').first().click();
+  await page.locator('#invite-friends-list [data-friend-invite="priya"]').waitFor();
+  assert.match(await page.locator('.invite-friends').innerText(), /Invite a friend[^]*Priya Sharma[^]*Online[^]*Ravi[^]*Away/);
+  await page.locator('#invite-friends-list [data-friend-invite="priya"]').click();
+  await page.locator('#invite-friends-list [data-friend-invite="priya"]:disabled', { hasText: 'Invited' }).waitFor();
+  assert.match(await page.locator('#invite-status').innerText(), /Invite sent/);
+  assert.deepEqual(posts, [{ op: 'invite', username: 'priya', code: room.code }]);
+  assert.equal(await noOverflow(page), true);
+  await modeShot(page, 'friends-table-invite', page.locator('#invite-dialog'));
+  assert.deepEqual(errors, []);
+});
 
 // ---------- Practice bot levels (server/bots.php) ----------
 for (const [width, height] of [[390, 844], [844, 390]]) {

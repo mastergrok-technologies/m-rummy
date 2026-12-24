@@ -2967,3 +2967,60 @@ html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: graysca
 .button-row .bot-level button { flex: 1; }
 .waiting-deal .button-row:has(.bot-level), .round-next-step .button-row:has(.bot-level), .lobby-center .button-row:has(.bot-level) { flex-wrap: wrap; }
 .button-row .bot-level { grid-column: 1 / -1; }
+
+/* Friends page (side menu), home table invites and the table Invite dialog's friend list. */
+#friends-dialog .page-head .icon-button { display: none; }
+#friends-content { display: grid; gap: 14px; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+.friend-add { display: grid; gap: 6px; padding: 14px; border-radius: 12px; background: #fff; color: var(--hm-navy); }
+.friend-add label { font-size: 14px; font-weight: 700; }
+.friend-add-row { display: flex; gap: 8px; }
+.friend-add-row input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--hm-line); border-radius: 10px; background: var(--hm-field, #ececf1); font-size: 16px; color: var(--hm-navy); }
+.friend-add-row input[aria-invalid=true] { border-color: var(--hm-red-button); }
+.friend-add-send { min-height: 48px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--hm-green-button); color: #fff; font-size: 15px; font-weight: 800; }
+.friend-hint, .friend-status { margin: 0; font-size: 12px; color: var(--hm-muted); }
+.friend-status:empty { display: none; }
+.friend-status { color: var(--hm-navy); font-weight: 600; }
+.friends-section { display: grid; gap: 8px; }
+.friends-section h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 4px; font-size: 15px; font-weight: 800; color: var(--hm-navy); }
+.friends-section h3 small { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--hm-green-button); }
+.friends-count { padding: 0 7px; border-radius: 99px; background: var(--hm-pill); font-size: 12px; }
+.friends-list { display: grid; margin: 0; padding: 0; list-style: none; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 1px 0 var(--hm-line); }
+.friends-list > li + li { border-top: 1px solid var(--hm-line); }
+.friend-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; color: var(--hm-navy); }
+.friend-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--hm-pill); font-weight: 700; }
+.friend-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.friend-name { display: grid; min-width: 0; }
+.friend-name strong, .friend-name > span:not(.friend-presence) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-name strong { font-size: 15px; }
+.friend-name > span { font-size: 12px; color: var(--hm-muted); }
+.friend-presence { display: inline-flex; align-items: center; gap: 5px; }
+.friend-dot { width: 8px; height: 8px; border-radius: 50%; background: #b9b7cc; }
+.friend-online .friend-dot { background: #1fb67a; box-shadow: 0 0 0 3px #1fb67a33; }
+.friend-online { color: var(--hm-green-button); font-weight: 600; }
+.friend-away .friend-dot { background: #f2b632; }
+.friend-actions { display: flex; gap: 6px; }
+.friend-actions button { min-height: 40px; min-width: 44px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+.friend-accept, .friend-invite { border: 0; background: var(--hm-green-button); color: #fff; }
+.friend-invite:disabled { background: var(--hm-pill); color: var(--hm-muted); opacity: 1; }
+.friend-decline, .friend-remove { border: 1px solid var(--hm-line); background: #fff; color: var(--hm-navy); }
+.friend-remove.confirming { border-color: var(--hm-red-button); background: var(--hm-red-soft); color: var(--hm-red-button); }
+.friends-state { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; border-radius: 12px; background: #fff; text-align: center; color: var(--hm-navy); }
+.friends-state p { margin: 0; font-size: 14px; color: var(--hm-muted); }
+.friends-state[role=status] { justify-items: stretch; padding: 12px; }
+.table-invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 14px; color: var(--hm-navy); }
+.table-invite-text { display: grid; min-width: 0; font-size: 14px; }
+.table-invite-text small { font-size: 12px; color: var(--hm-muted); }
+.table-invite-actions { display: flex; gap: 6px; margin-left: auto; }
+.table-invite-actions button { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 800; }
+.table-invite-join { border: 0; background: var(--hm-green-button); color: #fff; }
+.table-invite-dismiss { border: 1px solid var(--hm-line); background: #fff; color: var(--hm-navy); }
+.home-invites ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.home-invites .table-invite { border-radius: 12px; background: #fff; box-shadow: 0 0 0 1.5px var(--hm-green-button), 0 6px 18px #167f5626; }
+#home-invites:empty { display: none; }
+.menu-badge { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 99px; background: var(--hm-red-button); color: #fff; font-size: 12px; font-weight: 800; text-align: center; }
+.menu-list button .menu-badge + .menu-chevron { margin-left: 6px; }
+.invite-friends { display: grid; gap: 8px; margin-bottom: 16px; }
+.invite-friends h3 { margin: 0; font-size: 15px; }
+.invite-friends-note { margin: 0; font-size: 13px; color: var(--ui-muted, #6e6b8f); }
+.invite-friends .friends-list { max-height: 240px; overflow-y: auto; box-shadow: 0 0 0 1px var(--hm-line, #e4e3ee); }
+.menu-list button > .menu-badge { flex: none; margin-left: 0; }

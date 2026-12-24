@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/game.php';
 require_once __DIR__ . '/round-log.php';
+require_once __DIR__ . '/presence.php';
+require_once __DIR__ . '/friends.php';
 
 const RUMMY_SCHEMA_VERSION = 2;
 const RUMMY_SIGNUP_POINTS = 10000;
@@ -114,7 +116,7 @@ function rummy_account_summary(array $store, string $id): ?array {
     $avatar = $user['avatar'] ?? null;
     return ['id' => $user['id'], 'name' => $user['name'], 'username' => $user['username'],
         'avatar' => is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null,
-        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed'], 'bonus' => rummy_bonus_status($user)];
+        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed'], 'bonus' => rummy_bonus_status($user), 'social' => rummy_social_summary($store, $id)];
 }
 /*
  * Daily bonus: one claim per India calendar day (midnight IST). Day n of an
@@ -152,7 +154,8 @@ function rummy_claim_bonus(array &$store, string $id, ?int $now = null): array {
 function rummy_profile(array $store, string $id, int $offset = 0, string $filter = 'all'): ?array {
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');
-    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak']);
+    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak'], $p['friends'], $p['friendIn'], $p['tableInvites']);
+    $p['social'] = rummy_social_summary($store, $id);
     $p['bonus'] = rummy_bonus_status($store['users'][$id]);
     $p['avatar'] = isset($p['avatar']) && is_int($p['avatar']) && $p['avatar'] >= 1 && $p['avatar'] <= 5 ? $p['avatar'] : null;
     $events = array_reverse(array_values(array_filter($store['pointEvents'], fn($event) => $event['userId'] === $id)));
