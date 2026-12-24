@@ -285,6 +285,7 @@ function rummy_api(): void {
     if (getenv('RUMMY_TEST_DATA_DIR')) $config['data_dir'] = getenv('RUMMY_TEST_DATA_DIR');
     // HTTP tests only: both variables are required, so production never takes this path.
     if (getenv('RUMMY_TEST_DATA_DIR') && getenv('RUMMY_TEST_VOICE') === '1') {
+        $config['max_tables'] = 2; // One test moves a call from one table to another.
         $config['voice'] = ['enabled' => true, 'ice_servers' => [['urls' => ['turn:127.0.0.1:3478'], 'username' => 'test', 'credential' => 'test']]];
     }
     // Explicit dev flag is used only by the local CLI server, never hPanel.
