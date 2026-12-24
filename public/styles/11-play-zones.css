@@ -81,3 +81,8 @@ html #app.gameplay-page [data-draw].picking { transform: translateY(-4px) scale(
   @supports not (anchor-name: --deck-row) { html #app.gameplay-page .deck-area { padding-right: 34px; } }
 }
 @media (prefers-reduced-motion: reduce) { html #app.gameplay-page :is(.show-zone, .discard-zone) { transition: none; } }
+/* After a declaration in Points: a message in place of Declare and Discard. */
+html #app.gameplay-page .show-zone.showdown-note { height: auto; width: max(150px, 17vw); padding: 10px 12px; border: 2px solid var(--marigold); background: var(--felt-dark); text-align: center; cursor: default; }
+html #app.gameplay-page .showdown-note .zone-hint { display: block; font-size: 12px; }
+html #app.gameplay-page .showdown-note .zone-name { overflow-wrap: anywhere; }
+@media (orientation: portrait) { html #app.gameplay-page .show-zone.showdown-note { width: 100%; } }
