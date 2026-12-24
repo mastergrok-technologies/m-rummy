@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 const RUMMY_QUICK_FILL_MS = 20000;
 const RUMMY_QUICK_GATHER_MS = 8000;
-const RUMMY_QUICK_NEXT_MS = 15000;
+const RUMMY_QUICK_NEXT_MS = 20000;
 
 /** An open quick table a player can join now: same mode, no password, seats left, between rounds. */
 function rummy_quick_open(array $room, string $mode, int $target): bool {
@@ -33,7 +33,7 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
         $humans = count(array_filter($room['players'], fn($p) => !$p['bot']));
         if ($humans > $bestHumans) { $best = $code; $bestHumans = $humans; }
     }
-    rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
+    rummy_require(count(rummy_joined_codes($store, $id)) < rummy_table_limit($config), 'Leave your current table before you start or join another game.');
     $name = $store['users'][$id]['name'];
     if ($best !== null) {
         $room = &$store['rooms'][$best];
@@ -57,11 +57,13 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
     return $room['code'];
 }
 /**
- * Runs on every poll of a quick table, after turns and settlement: schedules the next deal once
- * per result and deals when it is due. Never throws: a deal that cannot start just waits.
+ * Runs on every poll of a table, after turns and settlement: schedules the next deal once
+ * per result and deals when it is due. Quick tables always; other tables between Points rounds, without bots. Never throws: a deal that cannot start just waits.
  */
 function rummy_quick_tick(array &$store, array &$room, array $config, ?int $now = null): void {
-    if (empty($room['quick']) || $room['status'] === 'playing') return;
+    if ($room['status'] === 'playing') return;
+    $quick = !empty($room['quick']);
+    if (!$quick && (($room['mode'] ?? 'points') !== 'points' || $room['status'] !== 'finished')) { $room['quickStartAt'] = null; return; }
     $now ??= rummy_now();
     $humans = array_values(array_filter($room['players'], fn($p) => !$p['bot']));
     if (!$humans) return;
@@ -71,7 +73,7 @@ function rummy_quick_tick(array &$store, array &$room, array $config, ?int $now 
     if (empty($room['quickStartAt']) || $now < $room['quickStartAt']) return;
     try {
         if (($room['mode'] ?? 'points') !== 'points' && !empty($room['game']['over'])) rummy_new_game($room, $room['host']);
-        if (count($humans) === 1 && !rummy_game_active($room)) while (count($room['players']) < 3) rummy_bot($room, $room['host'], 'medium');
+        if ($quick && count($humans) === 1 && !rummy_game_active($room)) while (count($room['players']) < 3) rummy_bot($room, $room['host'], 'medium');
         $room['quickStartAt'] = null;
         rummy_start($room, $room['host'], array_keys($store['users']), (int)($config['point_value'] ?? 1));
     } catch (RuntimeException) {

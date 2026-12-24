@@ -11,7 +11,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Play with 2–6 people; add practice bots to empty seats between rounds.
 - Share a room link, chat at the table, and return to your seat after refreshing.
 - Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).
-- Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
+- Play one game at a time: leave your table before joining another (`max_tables` in the config raises this).
 - Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
 - Drag cards to reorder them within a group or Ungrouped, move them between groups, or drop one on Discard (right) or Declare (left) on your turn.
 - Hear short table sounds (your turn, draw, discard, mistakes, wins, the last 10 seconds) and feel a vibration when your turn starts, where the phone supports it; turn either off in the table's Settings.
@@ -76,7 +76,7 @@ Upload **only public/** into the site's public document root. Keep **server/** a
 
 ## How the multiplayer server works
 
-The browser asks the PHP API for its joined tables every 1.2 seconds while tables are open. One request advances all joined-table deadlines and returns summaries plus the selected table’s private snapshot. Every move is validated on the server. A player receives their own cards and public table details; opponents' hands and the closed deck order are not sent during a round. All hands become public in the finished round result.
+The browser asks the PHP API for its joined tables every 1.2 seconds while tables are open, and every half second while it waits for another player’s move. One request advances all joined-table deadlines and returns summaries plus the selected table’s private snapshot. Every move is validated on the server. A player receives their own cards and public table details; opponents' hands and the closed deck order are not sent during a round. All hands become public in the finished round result.
 
 State is saved as JSON outside the web root. An exclusive `flock` on a separate lock file serializes each request, and a temporary-file rename saves state atomically. Version checks reject competing/stale moves. Sessions, passwords (hashed), rooms, and scores survive PHP worker restarts. This architecture targets one small friends-and-family server, **not a large public gaming platform** or multiple replicas on shared network storage.
 
@@ -99,11 +99,12 @@ The welcome bonus is recorded once per account. A completed round credits its re
 - Sets contain 3–4 equal ranks with distinct natural suits. All-joker groups are invalid.
 - A declaration discards one of 14 cards and covers the remaining 13 exactly, with at least two sequences including one pure sequence. The final discard cannot be the card just picked from the open deck.
 - Open-deck jokers cannot be picked. Jokers may be discarded.
+- In Points, a valid declaration gives everyone still in the round 60 seconds to group their own cards and submit them. Groups count only as they were submitted (melds need a pure sequence, and all of them count once there is a second sequence). When the time is up the groups on screen are sent; a player who has lost connection gets their best arrangement. Pool and Deals score the best arrangement straight away.
 - Invalid declarations are rejected without losing cards, ending the turn, or applying a penalty.
 - A/K/Q/J: 10 points; numeric cards: face value; jokers: 0. Round loss is capped at 80. Lower cumulative penalty points are better.
 - Without a pure sequence, all non-jokers count. With only one sequence, only pure sequences are exempt. With two sequences and a pure one, all valid groups may be exempt. The server minimizes the loss across possible groupings.
 - Dropping before completing your first turn costs 20; later drops cost 40. An out-of-turn drop is allowed unless you currently hold a drawn card. The last remaining player wins.
-- Game modes (see docs/GAME_MODES.md): **Points** (each round settles on its own), **Pool 101/201** (totals carry over; reaching the target eliminates you; last player standing wins; Pool 201 drops cost 25/50), **Deals 2/3/6** (lowest total after the last deal wins; ties play extra deals among the tied only). Pool and Deals move play points once, when the game ends: every player pays their final total to the winner.
+- Game modes (see docs/GAME_MODES.md): **Points** (each round settles on its own), **Pool 101/201** (totals carry over; reaching the target eliminates you; last player standing wins), **Deals 2/3/6** (lowest total after the last deal wins; ties play extra deals among the tied only). Pool and Deals move play points once, when the game ends: every player pays their final total to the winner.
 - 60-second turns. Missed turns draw from the closed deck if needed and discard an eligible card. Practice bots use their own hand and the public wild rank only; they do not see the stock order or opponents' hands.
 
 ## Operations
@@ -138,7 +139,7 @@ Runtime hosting still requires only PHP and the static public files.
 ## Playing at multiple tables
 
 Use **+ Add table** to create another private table or join an invite. Each player
-can occupy up to three tables, including waiting and finished tables. Leave an
+can occupy one table (`max_tables`), including waiting and finished tables. Leave an
 idle table to free a slot. Switching retrieves the latest server snapshot and
 keeps card groups, selections and unsent chat drafts separate. The table rail
 shows when it is your turn at an inactive table; it never switches automatically.

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/rules.php';
 require_once __DIR__ . '/bots.php';
 require_once __DIR__ . '/voice.php';
+require_once __DIR__ . '/showdown.php';
 const RUMMY_TURN_MS = 60000;
 function rummy_now(): int { return (int) floor(microtime(true) * 1000); }
 function rummy_require(bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); }
@@ -40,9 +41,7 @@ function rummy_room_upgrade(array &$room): void {
 function rummy_game_active(array $room): bool {
     return ($room['mode'] ?? 'points') !== 'points' && !empty($room['game']) && empty($room['game']['over']);
 }
-function rummy_drop_penalties(array $room): array {
-    return ($room['mode'] ?? 'points') === 'pool' && ($room['target'] ?? 0) === 201 ? [25, 50] : [20, 40];
-}
+const RUMMY_DROP_PENALTIES = [20, 40]; // Before your first turn ends, then later. The same in every mode.
 function rummy_log(array &$room, string $text): void {
     array_unshift($room['activity'], ['id' => bin2hex(random_bytes(8)), 'text' => $text, 'time' => rummy_now()]);
     $room['activity'] = array_slice($room['activity'], 0, 40);
@@ -63,6 +62,17 @@ function rummy_free_code(array $store): string {
     foreach ($store['users'] ?? [] as $user) foreach ($user['tableInvites'] ?? [] as $invite) $taken[$invite['code']] = true;
     do $code = rummy_code(); while (isset($taken[$code]));
     return $code;
+}
+/** The host's terms for a friends table: how many players it waits for (0: the host deals) and play points per card point (null: the server's). */
+function rummy_table_terms(mixed $seats, mixed $value): array {
+    $whole = fn(mixed $input, int $min, int $max) => filter_var($input, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]]);
+    $seats = $seats === null || $seats === '' ? 0 : $whole($seats, 0, 6); $value = $value === null || $value === '' ? null : $whole($value, 1, 100);
+    rummy_require($seats !== false && $seats !== 1, 'Choose 2 to 6 players.');
+    rummy_require($value !== false, 'Choose a points value from 1 to 100.');
+    return ['seats' => $seats, 'value' => $value];
+}
+function rummy_capacity(array $room): int {
+    return ($room['seats'] ?? 0) ?: 6;
 }
 function rummy_create(string $id, mixed $name, mixed $password = '', mixed $mode = null, mixed $target = null): array {
     rummy_require(is_string($password) && strlen($password) <= 200, 'Room password is too long.');
@@ -89,16 +99,17 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password, bool
     }
     rummy_require($room['status'] !== 'playing', 'This round has started. Join after the round ends.');
     rummy_require(!rummy_game_active($room), 'A game is in progress at this table. Join after it ends.');
-    rummy_require(count($room['players']) < 6, 'This table is full.');
+    rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');
     $p = rummy_player($id, rummy_name($name)); $room['players'][] = $p;
     rummy_log($room, $p['name'] . ' joined the table.');
 }
 function rummy_bot(array &$room, string $id, mixed $level = 'medium'): void {
     rummy_require(is_string($level) && in_array($level, RUMMY_BOT_LEVELS, true), 'Choose an easy, medium or hard bot.');
     rummy_require($room['host'] === $id, 'Only the host can add practice bots.');
+    rummy_require(empty($room['seats']), 'This table is for friends only, without bots.');
     rummy_require($room['status'] !== 'playing', 'Wait until the round ends.');
     rummy_require(!rummy_game_active($room), 'Add practice bots between games.');
-    rummy_require(count($room['players']) < 6, 'This table is full.');
+    rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');
     $number = 1 + count(array_filter($room['players'], fn($p) => $p['bot']));
     $p = rummy_player('bot-' . bin2hex(random_bytes(8)), "Bot $number", true);
     $p['level'] = $level;
@@ -108,6 +119,8 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $poin
     rummy_require($room['host'] === $id, 'Only the host can deal a round.');
     rummy_require($room['status'] !== 'playing', 'A round is already in progress.');
     rummy_require(count($room['players']) >= 2, 'Invite a friend or add a practice bot first.');
+    rummy_require($room['round'] > 0 || count($room['players']) >= ($room['seats'] ?? 0), 'The cards are dealt when everyone has joined.');
+    $pointValue = $room['value'] ?? $pointValue;
     $mode = $room['mode'] ?? 'points';
     if ($mode !== 'points') {
         rummy_require(empty($room['game']['over']), 'This game is over. Start a new game to play again.');
@@ -180,11 +193,11 @@ function rummy_finish(array &$room, int $winner, array $groups = [], string $rea
     $scores = [];
     foreach ($room['players'] as $i => &$p) {
         if (!empty($p['spectator'])) continue;
-        $penalty = $i === $winner ? 0 : ($p['dropped'] ? $p['penalty'] : rummy_analyze($p['hand'], $room['wildRank'])['penalty']);
+        $penalty = $i === $winner ? 0 : ($p['dropped'] ? $p['penalty'] : $room['showdown']['penalties'][$p['id']] ?? rummy_analyze($p['hand'], $room['wildRank'])['penalty']);
         $p['total'] += $penalty; $p['penalty'] = $penalty;
         $scores[] = ['id' => $p['id'], 'name' => $p['name'], 'penalty' => $penalty, 'total' => $p['total'], 'dropped' => $p['dropped'], 'hand' => $p['hand']];
     } unset($p);
-    $room['status'] = 'finished'; $room['deadline'] = 0; $p = $room['players'][$winner];
+    $room['status'] = 'finished'; $room['deadline'] = 0; $room['showdown'] = null; $p = $room['players'][$winner];
     $room['result'] = ['winner' => $p['id'], 'winnerName' => $p['name'], 'groups' => $groups, 'reason' => $reason, 'scores' => $scores];
     array_unshift($room['history'], ['round' => $room['round'], 'winner' => $p['name'], 'scores' => array_map(fn($s) => ['name' => $s['name'], 'penalty' => $s['penalty'], 'total' => $s['total']], $scores)]);
     $room['history'] = array_slice($room['history'], 0, 20);
@@ -281,13 +294,15 @@ function rummy_declare(array &$room, string $id, mixed $cardId): void {
     $hand = $room['players'][$i]['hand']; $card = array_splice($hand, $index, 1)[0];
     $result = rummy_analyze($hand, $room['wildRank']);
     rummy_require(count($hand) === 13 && $result['valid'], 'Not a valid declaration: all 13 cards need valid groups, including two sequences and one pure sequence.');
-    $room['players'][$i]['hand'] = $hand; $room['discard'][] = $card; rummy_finish($room, $i, $result['groups']);
+    $room['players'][$i]['hand'] = $hand; $room['discard'][] = $card;
+    if (($room['mode'] ?? 'points') === 'points') rummy_showdown($room, $i, $result['groups']); else rummy_finish($room, $i, $result['groups']);
 }
 function rummy_drop(array &$room, string $id): void {
     rummy_require($room['status'] === 'playing', 'No round in progress.');
     $i = rummy_find($room, $id); rummy_require($i !== null && !$room['players'][$i]['dropped'], 'You are already out of this round.');
+    rummy_require($room['phase'] !== 'arrange', 'It is too late to drop. Arrange your cards and submit them.');
     rummy_require(!($room['turn'] === $i && $room['phase'] === 'discard'), 'Discard before dropping.');
-    [$first, $middle] = rummy_drop_penalties($room);
+    [$first, $middle] = RUMMY_DROP_PENALTIES;
     $room['players'][$i]['dropped'] = true; $room['players'][$i]['penalty'] = $room['players'][$i]['turns'] === 0 ? $first : $middle;
     rummy_log($room, $room['players'][$i]['name'] . ' dropped for ' . $room['players'][$i]['penalty'] . ' points.');
     $active = array_keys(array_filter($room['players'], fn($p) => !$p['dropped']));
@@ -314,6 +329,7 @@ function rummy_leave(array &$room, string $id): void {
 }
 function rummy_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
+    if ($room['phase'] === 'arrange') { rummy_showdown_end($room); return true; }
     // A bot plays its own turn: it may drop, pick from the open pile, declare or discard.
     if ($room['players'][$room['turn']]['bot']) { rummy_bot_turn($room); return true; }
     $id = $room['players'][$room['turn']]['id'];
@@ -336,8 +352,9 @@ function rummy_public(array $room, string $id): array {
         'phase' => $room['phase'], 'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'drawnOpen' => $turnId === $id ? $room['drawnOpen'] : null,
         'result' => $room['result'], 'history' => $room['history'], 'activity' => array_slice($room['activity'], 0, 15),
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
-        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => rummy_drop_penalties($room),
+        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => RUMMY_DROP_PENALTIES,
         'game' => rummy_game_public($room['game'] ?? null),
+        'showdown' => rummy_showdown_public($room), 'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
         'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,
     ];
 }

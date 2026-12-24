@@ -46,6 +46,22 @@ test('Trying table codes is limited, for wrong codes and for tables you do not s
     $_GET = []; $_COOKIE = [];
 });
 
+test('A friends table waits for everyone, takes no bots, deals by itself and uses its own points value', function() {
+    $s = friends_store(); $s['sessions'] = []; $_GET = []; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'x'; $_SERVER['HTTP_ORIGIN'] = '';
+    foreach (['a', 'b', 'c'] as $id) $s['sessions'][$id] = ['id' => $id, 'csrf' => 'x', 'expires' => rummy_now() + 60000, 'accountId' => $id];
+    $config = ['create_room_key' => '', 'max_tables' => 3, 'max_rooms' => 100, 'app_origin' => '', 'point_value' => 1];
+    $as = function(string $id, string $route, array $input) use (&$s, $config) { $_COOKIE['mr_session'] = $id; return rummy_handle($s, $config, $route, 'POST', $input); };
+    foreach ([['seats' => 1], ['seats' => 7], ['seats' => 'x'], ['value' => 0], ['value' => 101], ['value' => '1.5']] as $bad) rejects(fn() => $as('a', 'create', $bad), 'Choose');
+    $table = $as('a', 'create', ['seats' => '3', 'value' => '5']); $code = $table['code'];
+    same([$table['seats'], $table['value'], $table['status']], [3, 5, 'lobby']);
+    rejects(fn() => $as('a', 'action', ['code' => $code, 'action' => 'addBot', 'version' => $table['version']]), 'friends only');
+    $table = $as('b', 'join', ['code' => $code]); same($table['status'], 'lobby');
+    rejects(fn() => $as('a', 'action', ['code' => $code, 'action' => 'start', 'version' => $table['version']]), 'everyone has joined');
+    $table = $as('c', 'join', ['code' => $code]); same([$table['status'], count($table['players'])], ['playing', 3]);
+    $room = &$s['rooms'][$code]; rummy_drop($room, 'a'); rummy_drop($room, 'b'); rummy_settle($s, $room); unset($room);
+    same(array_map(fn($id) => $s['users'][$id]['points'], ['a', 'b', 'c']), [9900, 9900, 10200]);
+    unset($_COOKIE['mr_session']);
+});
 test('A request reads the same whether or not the username exists', function() {
     $s = friends_store(); $before = $s;
     foreach (['nobody_here', 'user_a', '@User_A'] as $name) same(rummy_friend_request($s, 'a', $name), ['sent' => true]);
@@ -131,7 +147,7 @@ test('An invite stands in for the table password, once, for its own table only',
 
 test('The friends and join routes: methods, ops, invite joins and quiet requests', function() {
     $s = befriended(); $code = friends_table($s, 'secret-pass');
-    $config = ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1];
+    $config = ['create_room_key' => '', 'max_tables' => 3, 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1];
     $as = function(string $id) use (&$s) {
         $s['sessions']["t-$id"] = ['id' => $id, 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => $id];
         $_COOKIE['mr_session'] = "t-$id"; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'c'; $_SERVER['HTTP_ORIGIN'] = ''; $_GET = [];

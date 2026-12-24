@@ -56,7 +56,7 @@ test('A lone player gets two medium bots and the round deals when the timer runs
     unset($room);
 });
 
-test('Two players deal without bots; the next round follows 15 seconds after the result', function() {
+test('Two players deal without bots; the next round follows 20 seconds after the result', function() {
     $s = quick_store(['a', 'b']);
     $code = rummy_quick_play($s, quick_config(), 'a', 'points', null, QT0);
     rummy_quick_play($s, quick_config(), 'b', 'points', null, QT0 + 1000);
@@ -95,10 +95,20 @@ test('A finished pool game starts a new game on its own; the mode cannot be chan
 test('Quick Play respects the table cap and a host access code', function() {
     $s = quick_store(['a', 'b']);
     for ($i = 0; $i < 3; $i++) { $r = rummy_create('a', 'Player a'); $s['rooms'][$r['code']] = $r; }
-    rejects(fn() => rummy_quick_play($s, quick_config(), 'a', 'points', null, QT0), 'up to 3 tables');
+    rejects(fn() => rummy_quick_play($s, quick_config(), 'a', 'points', null, QT0), 'Leave your current table');
     rejects(fn() => rummy_quick_play($s, quick_config(['create_room_key' => 'host-only']), 'b', 'points', null, QT0), 'No Quick Play table is open');
 });
 
+test('Other Points tables also deal 20 seconds after a result, never with bots added; Pool waits for the host', function() {
+    $s = quick_store(['a', 'b']); $room = rummy_create('a', 'Asha', '', 'points', 0); rummy_join($room, 'b', 'Bala', '');
+    rummy_quick_tick($s, $room, quick_config(), QT0); same([$room['status'], $room['quickStartAt']], ['lobby', null]);
+    rummy_start($room, 'a'); rummy_drop($room, 'b');
+    rummy_quick_tick($s, $room, quick_config(), QT0); same([$room['status'], $room['quickStartAt']], ['finished', QT0 + 20000]);
+    $pool = array_replace($room, ['mode' => 'pool', 'target' => 101]); rummy_quick_tick($s, $pool, quick_config(), QT0 + 20000); same([$pool['status'], $pool['quickStartAt']], ['finished', null]);
+    $alone = $room; array_pop($alone['players']); rummy_quick_tick($s, $alone, quick_config(), QT0 + 20000); same([$alone['status'], count($alone['players'])], ['finished', 1]);
+    rummy_quick_tick($s, $room, quick_config(), QT0 + 19999); same($room['status'], 'finished');
+    rummy_quick_tick($s, $room, quick_config(), QT0 + 20000); same([$room['status'], $room['round'], count($room['players'])], ['playing', 2, 2]);
+});
 test('The quickplay route needs a signed-in POST and returns the table view', function() {
     $s = quick_store(['a']);
     $s['sessions']['tq'] = ['id' => 'a', 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => 'a'];

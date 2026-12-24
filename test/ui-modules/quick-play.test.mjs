@@ -25,7 +25,9 @@ test('quick banner counts down to the deal and only shows on quick tables betwee
   assert.doesNotMatch(quickBannerMarkup({ ...state, players: [{ id: 'me' }, { id: 'x' }] }, 0), /practice bots/);
   assert.match(quickBannerMarkup({ ...state, quickStartAt: null }, 0), /starts when the table is ready/);
   assert.equal(quickBannerMarkup({ ...state, status: 'playing' }, 0), '');
-  assert.equal(quickBannerMarkup({ ...state, quick: false }, 0), '');
+  assert.equal(quickBannerMarkup({ ...state, quick: false, quickStartAt: null }, 0), '');
+  const points = quickBannerMarkup({ ...state, quick: false, status: 'finished', quickStartAt: 20_000 }, 0);
+  assert.match(points, /Next deal in <strong data-quick-countdown>20/); assert.doesNotMatch(points, /Quick Play/);
 });
 
 test('the waiting room of a quick table shows the countdown and no mode picker', () => {
@@ -36,4 +38,22 @@ test('the waiting room of a quick table shows the countdown and no mode picker',
   assert.match(html, /Quick Play table/);
   assert.doesNotMatch(html, /data-room-mode/);
   assert.match(waitingRoomMarkup({ ...state, quick: false }, '', '', esc, () => '', 'medium', 0), /data-room-mode/);
+});
+
+test('a friends table shows its own seats, who is missing and the points value, and offers no bots', async () => {
+  const { waitingRoomMarkup } = await import('../../public/ui/waiting-room.js');
+  const html = waitingRoomMarkup({ code: '48213', me: 'me', host: 'me', status: 'lobby', mode: 'points', target: 0, seats: 3, value: 5, messages: [], players: [{ id: 'me', name: 'Me' }] }, '', '', String, () => '');
+  assert.match(html, /1 \/ 3 seated/); assert.match(html, /Waiting for 2 more friends/); assert.match(html, /losing with 30 costs 150/);
+  assert.equal(html.match(/waiting-seat-open/g).length, 2); assert.doesNotMatch(html, /data-action="addBot"|data-bot-level/); assert.match(html, /data-action="start"[^>]*disabled/);
+});
+
+test('after a declaration the table offers Submit cards in place of the play buttons', async () => {
+  const { gameplayMarkup } = await import('../../public/ui/gameplay.js'), { gameplayState, gameplayHelpers } = await import('./helpers.mjs');
+  const state = gameplayState(), other = state.players.find(p => p.id !== state.me), draw = waiting => gameplayMarkup({ ...state, status: 'playing', phase: 'arrange', turn: other.id, showdown: { id: other.id, name: other.name, waiting } }, [], new Set(), '', '', gameplayHelpers);
+  assert.match(draw([state.me]), /data-action="submit">Submit cards/); assert.doesNotMatch(draw([state.me]), /data-action="drop"/); assert.doesNotMatch(draw([]), /data-action="submit"/);
+});
+
+test('a friends table keeps everyone in the call: Mute only, no Leave voice', async () => {
+  const { voiceBarMarkup } = await import('../../public/ui/voice.js'), call = { enabled: true, inCall: true, muted: true, members: 2 };
+  assert.match(voiceBarMarkup({ ...call, fixed: true }, String), /Unmute/); assert.doesNotMatch(voiceBarMarkup({ ...call, fixed: true }, String), /data-voice="leave"/); assert.match(voiceBarMarkup(call, String), /data-voice="leave"/);
 });

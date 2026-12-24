@@ -169,3 +169,16 @@ test('feedbackCues fire the turn chime once per real turn start and the win cue 
   const won = room({ version: 3, status: 'finished', result: { winner: 'me' } });
   assert.deepEqual(feedbackCues(won, { ...won, version: 4 }), []);
 });
+
+test('after a declaration the guide asks only the players still to submit',async()=>{
+  const {gameplayGuidance,arranging,turnKey}=await import('../public/board-state.js');
+  const room={code:'1',round:1,deadline:9,status:'playing',phase:'arrange',turn:'a',hand:[],players:[{id:'a',name:'Asha'},{id:'b',name:'Bo'}],showdown:{id:'a',name:'Asha',waiting:['b']}};
+  const as=me=>({...room,me});
+  assert.equal(gameplayGuidance(as('b'),new Set()).title,'Asha declared. Arrange your cards');assert.equal(arranging(as('b')),true);assert.equal(turnKey(as('b')),'1:1:9');
+  assert.match(gameplayGuidance(as('a'),new Set()).title,/You declared/);assert.equal(turnKey(as('a')),'');
+  assert.equal(gameplayGuidance({...as('b'),showdown:{...room.showdown,waiting:['c']}},new Set()).title,'Waiting for the others');
+});
+test('the page asks for news faster while another player is playing', async () => {
+  const { pollDelay } = await import('../public/board-state.js'), room = { status: 'playing', me: 'a', turn: 'b' };
+  assert.deepEqual([room, { ...room, turn: 'a' }, { ...room, status: 'lobby' }, null].map(pollDelay), [500, 1200, 1200, 1200]);
+});

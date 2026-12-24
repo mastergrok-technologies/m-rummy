@@ -28,7 +28,7 @@ export function modeLabel(mode, target) {
 }
 export function modeDescription(mode, target) {
   const choice = normalizeMode(mode, target);
-  if (choice.mode === 'pool') return `Penalties add up across deals. Reach ${choice.target} and you’re out; the last player left wins. Drops cost ${choice.target === 201 ? '25 or 50' : '20 or 40'}.`;
+  if (choice.mode === 'pool') return `Penalties add up across deals. Reach ${choice.target} and you’re out; the last player left wins. Drops cost 20 or 40.`;
   if (choice.mode === 'deals') return `Play ${choice.target} deals. The lowest total wins; a tie plays one more deal among the tied players.`;
   return 'Every round stands alone. Each loser pays their round penalty in play points to the winner.';
 }

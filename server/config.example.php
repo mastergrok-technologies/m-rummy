@@ -10,6 +10,8 @@ return [
     // Optional shared code required when creating a new table.
     'create_room_key' => '',
     'max_rooms' => 100,
+    // Tables one player may sit at. 1 means they leave a game before joining another.
+    'max_tables' => 1,
     // Play points per penalty point: each loser pays penalty x point_value to the winner (1-100).
     'point_value' => 1,
     // Optional table voice chat. It stays off unless 'enabled' is true and at

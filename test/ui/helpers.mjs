@@ -212,7 +212,7 @@ export const voiceShot = async (page, name) => {
   await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: resolve(process.env.UI_SCREENSHOT_DIR, `${name}.png`) });
 };
-export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0, iceTtl } = {}) {
+export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width: 1280, height: 900 }, roster = [], status = 'playing', second = false, slowLeave = false, busySignals = 0, iceTtl, extra = {} } = {}) {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--unsafely-treat-insecure-origin-as-secure=http://rummy.test'] });
   t.after(() => browser.close());
@@ -221,7 +221,7 @@ export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width
   const players = ids.map(id => ({ id, name: id[0].toUpperCase() + id.slice(1), total: 0, turns: 0, count: 13 }));
   const base = { code, version: 1, round: 1, status, phase: 'draw', host: ids[0], turn: ids[0], deadline: Date.now() + 600000, hand, players,
     indicator: { id: 'wild', rank: 5, suit: 'C' }, wildRank: 5, stockCount: 70, topDiscard: { id: 'discard', rank: 6, suit: 'S' }, messages: [], activity: [], history: [],
-    account: { name: 'Me', points: 10000 }, voiceEnabled: true };
+    account: { name: 'Me', points: 10000 }, voiceEnabled: true, ...extra };
   const relay = { members: new Map(roster.map(m => [m.id, { joinedAt: 1, muted: false, ...m }])), signals: [], seq: 0, busy: busySignals };
   const members = () => [...relay.members.values()].map(m => ({ id: m.id, muted: m.muted, joinedAt: m.joinedAt }));
   // Only the first table has a call; a second table (when asked for) is the same game, call-free.
@@ -239,7 +239,8 @@ export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width
       if (path === '/api/logout') { requests.push({ from: me, action: 'logout' }); return route.fulfill({ json: { csrf: 'signed-out', account: null } }); }
       if (path === '/api/profile') return route.fulfill({ json: { ...base.account, id: me, username: me, avatar: null, wins: 0, roundsPlayed: 0, history: [], historyTotal: 0, historyAllTotal: 0, historyFilter: 'all', historyOffset: 0 } });
       if (path === '/api/tables') {
-        const at = (url.searchParams.get('code') || code).toUpperCase();
+        // Like the server: a table only comes back when the page asks for it (not from Home).
+        const at = (url.searchParams.get('code') || '').toUpperCase();
         const payload = { tables: codes.map(c => ({ code: c, version: 1, round: 1, status, phase: 'draw', deadline: base.deadline, yourTurn: base.turn === me, dropped: false, playerCount: players.length })),
           active: codes.includes(at) ? view(me, at) : null, tableLimit: 3, serverTime: Date.now() };
         if (url.searchParams.has('voice')) {

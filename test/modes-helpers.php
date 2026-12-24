@@ -18,7 +18,7 @@ function modes_store(array $ids = ['a', 'b', 'c']): array {
     $_COOKIE['mr_session'] = 'test-token'; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'test-csrf'; $_SERVER['HTTP_ORIGIN'] = '';
     return $store;
 }
-function modes_config(): array { return ['create_room_key' => '', 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1]; }
+function modes_config(): array { return ['create_room_key' => '', 'max_tables' => 3, 'max_rooms' => 100, 'app_origin' => '', 'win_points_per_opponent' => 100, 'point_value' => 1]; }
 /** A pool/deals room in the store, hosted by a and joined by the others, dealt with all accounts eligible. */
 function store_game(array &$s, string $mode, int $target, array $players = ['a', 'b']): string {
     $r = rummy_create($players[0], 'Player ' . $players[0], '', $mode, $target);

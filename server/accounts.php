@@ -49,21 +49,25 @@ function rummy_credit(array &$store, string $id, string $eventId, int $amount, s
         'balance' => $user['points'], 'time' => rummy_now(),
     ]);
 }
+function rummy_bot_won(?string $winner): bool {
+    return str_starts_with((string)$winner, 'bot-');
+}
 /**
  * Points rummy money flow: every eligible loser pays owed[id] (penalty × point
  * value) to the winner, capped at what they hold; the winner receives exactly
- * what was paid. Only registered humans pay or are paid; a bot or ineligible
- * winner leaves balances unchanged. Returns [id => signed delta].
+ * what was paid. When a bot wins, the losers still pay and nobody receives it.
+ * Beating only bots, or an ineligible winner, leaves balances unchanged. Returns [id => signed delta].
  */
 function rummy_payouts(array $store, array $eligible, ?string $winner, array $owed): array {
-    if (count($eligible) < 2 || $winner === null || !in_array($winner, $eligible, true)) return [];
+    $bot = rummy_bot_won($winner);
+    if (!$bot && (count($eligible) < 2 || $winner === null || !in_array($winner, $eligible, true))) return [];
     $deltas = []; $pot = 0;
     foreach ($eligible as $id) {
         if ($id === $winner || !isset($store['users'][$id])) continue;
         $pay = max(0, min((int)($owed[$id] ?? 0), $store['users'][$id]['points']));
         $deltas[$id] = -$pay; $pot += $pay;
     }
-    $deltas[$winner] = $pot;
+    if (!$bot) $deltas[$winner] = $pot;
     return $deltas;
 }
 function rummy_register(array &$store, string $id, mixed $username, mixed $name, mixed $password): string {
@@ -181,11 +185,12 @@ function rummy_settle(array &$store, array &$room): void {
     $eligible = $room['rewardParticipants'] ?? [];
     $humanRound = count($eligible) >= 2;
     $winner = $room['result']['winner'];
+    $paid = $humanRound || ($eligible && rummy_bot_won($winner));
     $value = rummy_room_point_value($room);
     $owed = [];
     foreach ($room['result']['scores'] as $score) $owed[$score['id']] = (int)$score['penalty'] * $value;
     $deltas = rummy_payouts($store, $eligible, $winner, $owed);
-    if ($humanRound) foreach ($eligible as $id) {
+    if ($paid) foreach ($eligible as $id) {
         if (!isset($store['users'][$id])) continue;
         $eventId = 'round:' . $room['roundId'] . ':' . $id;
         if (isset($store['pointEvents'][$eventId])) continue;
@@ -197,10 +202,11 @@ function rummy_settle(array &$store, array &$room): void {
             'match' => ['winner' => $room['result']['winnerName'], 'reason' => $room['result']['reason'],
                 'penalty' => $ownScore['penalty'] ?? null, 'totalPenalty' => $ownScore['total'] ?? null],
         ]);
+        if (!$humanRound) continue; // Practice moves points, not the win record.
         $store['users'][$id]['roundsPlayed']++;
         if ($won) $store['users'][$id]['wins']++;
     }
-    $room['result']['pointsAward'] = ['winner' => $winner, 'amount' => $deltas[$winner] ?? 0, 'eligible' => $humanRound, 'pointValue' => $value, 'deltas' => $deltas];
+    $room['result']['pointsAward'] = ['winner' => $winner, 'amount' => $deltas[$winner] ?? 0, 'eligible' => $paid, 'pointValue' => $value, 'deltas' => $deltas];
     rummy_record_round($store, $room);
     $room['pointsSettled'] = true;
     $room['version']++;
@@ -226,8 +232,8 @@ function rummy_settle_game(array &$store, array &$room): void {
     }
     if (!$game || empty($game['over']) || !empty($game['settled'])) return;
     $eligible = $game['participants'];
-    $paid = count($eligible) >= 2;
-    $winner = $game['winner'];
+    $winner = $game['winner']; $humanGame = count($eligible) >= 2;
+    $paid = $humanGame || ($eligible && rummy_bot_won($winner));
     $value = is_int($game['pointValue'] ?? null) && $game['pointValue'] >= 1 && $game['pointValue'] <= 100 ? $game['pointValue'] : 1;
     $totals = [];
     foreach ($game['departed'] ?? [] as $gone) $totals[$gone['id']] = $gone;
@@ -246,6 +252,7 @@ function rummy_settle_game(array &$store, array &$room): void {
             'game' => ['mode' => $room['mode'], 'target' => $room['target'], 'deals' => $game['deal'], 'winner' => $game['winnerName'],
                 'reason' => $game['reason'], 'totalPenalty' => $own['total'] ?? null, 'eliminated' => $own['eliminated'] ?? 0, 'left' => !empty($own['left'])],
         ]);
+        if (!$humanGame) continue;
         $store['users'][$id]['roundsPlayed']++;
         if ($won) $store['users'][$id]['wins']++;
     }

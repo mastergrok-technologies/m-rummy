@@ -47,7 +47,7 @@ the round winner earns play points as soon as the round settles. Drops cost 20
   **eliminated** (`eliminated` = the deal number). Eliminated players stay seated
   as spectators. They are not dealt into later deals, and they may leave at any
   time, even mid-deal (the turn index is adjusted).
-- Drops: Pool 101 costs 20 / 40, Pool 201 costs 25 / 50. The 80 cap per deal is
+- Drops cost 20 / 40, as in every mode. The 80 cap per deal is
   unchanged. The server sends `dropPenalties: [first, middle]`, and the Drop
   button, drop confirmation and Table info all read it. In pool, the drop
   confirmation says when the drop would take you to the limit and out of the game.
@@ -99,6 +99,16 @@ mid-deal to the waiting room. For pool and deals it also rewinds `game.deal` by
 the cancelled deal, so the game never ends early; a game cancelled on its first
 deal is cleared. The host deals again to replay that deal.
 
+## Friends tables
+
+`create` also takes `seats` (2–6, or 0 when the host deals) and `value` (1–100 play points per card point). With `seats`
+set, the table holds exactly that many people, takes no bots, and the first round is dealt when the last one joins
+(`rummy_table_terms`, the join route). After that a Points table deals the next round 20 seconds after each result (the host can deal sooner);
+in Pool and Deals the host deals each round.
+
+If voice is set up (docs/VOICE_CHAT.md), everyone at a friends table joins the call by themselves when the cards are dealt,
+muted, with only a Mute/Unmute button (`voiceCommand('auto')` in `public/app/sync.js`).
+
 ## Play points
 
 | Mode | When points are paid | Amount |
@@ -123,8 +133,8 @@ Payments never take a balance below zero, and the winner receives exactly what w
   duplicate credits even if that flag were lost, so polls on any device or table
   can safely call `rummy_settle`.
 - Bot-only games, and games with fewer than two registered humans at the first
-  deal, earn nothing ("Practice game: no play points"). A bot winner earns
-  nothing, and the humans still get their 0-amount game record.
+  deal, pay no winnings. When a bot wins, every registered human still pays what
+  they owe and nobody receives it; practice never changes wins or rounds played.
 - Results reuse the `pointsLine` patterns: credited, practice, a bot won, or no
   change.
 

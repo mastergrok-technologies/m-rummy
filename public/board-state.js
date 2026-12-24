@@ -51,6 +51,10 @@ export function cardDescription(card) {
   const rank = ({ 1: 'Ace', 11: 'Jack', 12: 'Queen', 13: 'King' })[card.rank] || String(card.rank);
   return `${rank} of ${({ H: 'hearts', D: 'diamonds', C: 'clubs', S: 'spades' })[card.suit] || 'cards'}`;
 }
+/** How long to wait before asking the server again: quickly while someone else is playing, so their move shows at once. */
+export const pollDelay = room => (room?.status === 'playing' && room.turn !== room.me ? 500 : 1200);
+/** After someone declares in Points: whether the table waits for your cards. */
+export const arranging = room => !!room?.showdown?.waiting.includes(room.me);
 /** Describe only the selected player's current, server-supplied phase. */
 export function gameplayGuidance(room, selected) {
   const me = room.players.find(player => player.id === room.me);
@@ -60,6 +64,10 @@ export function gameplayGuidance(room, selected) {
   if (room.status !== 'playing') return { ...base, step: 'finished', title: 'Round complete', detail: 'Review the results or wait for the next deal.' };
   if (me?.eliminated) return { ...base, step: 'watching', title: 'You’re out of this game', detail: 'Your total reached the pool limit. Watch the rest of the game, or leave the table.' };
   if (me?.spectator) return { ...base, step: 'watching', title: 'Sitting out this tie-break', detail: 'Only the tied players play this deal. The game ends when one of them has the lowest total.' };
+  if (room.showdown) {
+    if (arranging(room)) return { ...base, step: 'arrange', title: `${room.showdown.name} declared. Arrange your cards`, detail: 'Group your sequences and sets, then submit. Cards outside a valid group count against you.' };
+    return { ...base, step: 'waiting', title: room.showdown.id === room.me ? 'You declared! Waiting for the others' : 'Waiting for the others', detail: 'The round is scored when everyone has submitted their cards.' };
+  }
   if (me?.dropped) return { ...base, step: 'watching', title: 'You are watching this round', detail: 'You will rejoin when the next round starts.' };
   if (room.turn !== room.me) return { ...base, step: 'waiting', title: `${room.players.find(player => player.id === room.turn)?.name || 'Another player'} is playing`, detail: 'You can select and arrange your cards while you wait.' };
   if (room.phase === 'draw') return { ...base, step: 'draw', title: 'Your turn · Draw one card', detail: 'Choose the closed deck or an eligible card from the open deck.' };
@@ -105,7 +113,7 @@ export function dropConsequence(state) {
   }
   return `You’ll take ${cost} points and rejoin the next deal.`;
 }
-/** Drop penalty for the current mode: [first, middle] from the server (Pool 201 is 25/50), else 20/40. */
+/** Drop penalty: [first, middle] from the server, else 20/40. */
 export function dropCost(state, turns) {
   const [first, middle] = Array.isArray(state?.dropPenalties) && state.dropPenalties.length === 2 ? state.dropPenalties : [20, 40];
   return (turns || 0) === 0 ? first : middle;
@@ -180,6 +188,7 @@ export function feedbackPreferences(preferences) {
 /** Identity of your current turn ('' when it is not your turn). The deadline is reset only when a turn starts. */
 export function turnKey(room) {
   const me = room?.players?.find(player => player.id === room.me);
+  if (room?.showdown) return arranging(room) ? `${room.code}:${room.round}:${room.deadline}` : '';
   return room?.status === 'playing' && room.turn === room.me && me && !me.dropped ? `${room.code}:${room.round}:${room.deadline}` : '';
 }
 /** Feedback cues for one accepted snapshot of the table already shown: 'turn' when your turn has just started,

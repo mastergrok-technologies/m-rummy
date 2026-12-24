@@ -351,8 +351,10 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
     emit();
   }
 
+  /** Sound a browser held back until the player touched the page. */
+  const wake = () => { ctx?.resume?.()?.catch?.(() => {}); for (const p of peers.values()) if (p.audio?.paused) p.audio.play?.()?.catch?.(() => {}); };
   async function setMuted(value) {
-    muted = Boolean(value);
+    muted = Boolean(value); wake();
     for (const track of stream?.getAudioTracks() ?? []) track.enabled = !muted;
     if (muted) { mutedIds.add(me()); talking.delete(me()); } else mutedIds.delete(me());
     emit();
@@ -375,9 +377,8 @@ export function createVoice({ request, csrf = () => '', onChange = () => {}, myI
   const onVisibility = () => guard(() => {
     if (document.visibilityState === 'visible') shownAt = Date.now();
     if (document.visibilityState !== 'visible' || !inCall) return;
-    ctx?.resume?.()?.catch?.(() => {});
+    wake();
     if (micEnded()) refreshMic();
-    for (const p of peers.values()) if (p.audio?.paused) p.audio.play?.()?.catch?.(() => {});
   });
   addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibility);

@@ -46,8 +46,8 @@ test('Legacy rooms migrate to points mode idempotently without a schema bump', f
     rummy_drop($store['rooms']['ROOM'], 'p1'); same($store['rooms']['ROOM']['result']['scores'][1]['penalty'], 20);
 });
 
-test('Pool drop penalties are 20/40 for 101 and 25/50 for 201; points and deals stay 20/40', function() {
-    foreach ([['pool', 101, 20, 40], ['pool', 201, 25, 50], ['deals', 3, 20, 40], ['points', 0, 20, 40]] as [$mode, $target, $first, $middle]) {
+test('Drop penalties are 20/40 in every mode', function() {
+    foreach ([['pool', 101, 20, 40], ['pool', 201, 20, 40], ['deals', 3, 20, 40], ['points', 0, 20, 40]] as [$mode, $target, $first, $middle]) {
         $r = mode_table($mode, $target, 3);
         same($r['players'][0]['dropped'], false);
         rummy_drop($r, 'p1'); same(seat($r, 'p1')['penalty'], $first);
@@ -86,7 +86,7 @@ test('Pool 101: exactly 101 eliminates, 100 does not, and eliminated players are
 
 test('Pool 201: exactly 201 eliminates, 200 does not', function() {
     $r = mode_table('pool', 201, 3);
-    set_total($r, 'p1', 176); set_total($r, 'p2', 175);
+    set_total($r, 'p1', 181); set_total($r, 'p2', 180);
     rummy_drop($r, 'p1'); rummy_drop($r, 'p2');
     same([seat($r, 'p1')['total'], seat($r, 'p1')['eliminated']], [201, 1]);
     same([seat($r, 'p2')['total'], seat($r, 'p2')['eliminated']], [200, 0]);
