@@ -100,7 +100,7 @@ test('Quick Play respects the table cap and a host access code', function() {
 });
 
 test('Other Points tables also deal 20 seconds after a result, never with bots added; Pool waits for the host', function() {
-    $s = quick_store(['a', 'b']); $room = rummy_create('a', 'A', '', 'points', 0); rummy_join($room, 'b', 'B', '');
+    $s = quick_store(['a', 'b']); $room = rummy_create('a', 'Asha', '', 'points', 0); rummy_join($room, 'b', 'Bala', '');
     rummy_quick_tick($s, $room, quick_config(), QT0); same([$room['status'], $room['quickStartAt']], ['lobby', null]);
     rummy_start($room, 'a'); rummy_drop($room, 'b');
     rummy_quick_tick($s, $room, quick_config(), QT0); same([$room['status'], $room['quickStartAt']], ['finished', QT0 + 20000]);
