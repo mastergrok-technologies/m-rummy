@@ -26,6 +26,7 @@ import { createSound, canVibrate, vibrate } from './sound.js';
 import { modePickerMarkup, modeFromKey, normalizeMode, modeBadgeMarkup } from './ui/game-modes.js';
 import { leaderboardMarkup } from './ui/leaderboard.js';
 import { roundHistoryMarkup } from './ui/round-history.js';
+import { friendsPageMarkup, homeInvitesMarkup, inviteFriendsMarkup } from './ui/friends.js';
 const app = document.querySelector('#app');
 const suits = { S: '♠', H: '♥', D: '♦', C: '♣', J: '✦' };
 const ranks = { 0: 'JK', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
@@ -264,7 +265,7 @@ function setAccount(next) {
   if (button.dataset.markup !== markup) { button.innerHTML = markup; button.dataset.markup = markup; }
   const homeAvatar = account && document.querySelector('.home-avatar');
   if (homeAvatar) { const portrait = homeAvatarMarkup(account, esc); if (homeAvatar.innerHTML !== portrait) homeAvatar.innerHTML = portrait; }
-  syncAccountFigures(); syncHomeBonus();
+  syncAccountFigures(); syncHomeBonus(); syncSocial();
 }
 /** The home Daily bonus card follows the account summary from every poll; rewritten only when it changes. */
 function syncHomeBonus() {
@@ -1046,7 +1047,8 @@ app.addEventListener('click', async event => {
 function tableTool(name) {
   if (!state) return;
   if (name === 'invite') {
-    inviteEpoch++; document.querySelector('#invite-content').innerHTML = inviteMarkup(state,location.origin,esc);
+    inviteEpoch++; document.querySelector('#invite-content').innerHTML = (account ? '<section class="invite-friends" aria-labelledby="invite-friends-title"><h3 id="invite-friends-title">Invite a friend</h3><div id="invite-friends-list"></div></section>' : '') + inviteMarkup(state,location.origin,esc);
+    if (account) loadInviteFriends();
     document.querySelector('#invite-dialog').showModal(); syncFlowControls();
   } else if (name === 'rules') document.querySelector('#rules-dialog').showModal();
   else if (name === 'tutorial') showTutorial();
@@ -1410,6 +1412,8 @@ document.addEventListener('click', event => {
   if (button.dataset.homeTab && !busy) { showHome(button.dataset.homeTab); document.querySelector(`[data-home-tab="${homeTab}"]`).focus(); return; }
   if (button.hasAttribute('data-home-profile')) { openProfile('account'); return; }
   if (button.hasAttribute('data-claim-bonus')) { claimBonus(button); return; }
+  if (button.dataset.inviteJoin) { joinFromInvite(button.dataset.inviteJoin, button.dataset.inviteCode); return; }
+  if (button.dataset.inviteDismiss) { dismissInvite(button.dataset.inviteDismiss); return; }
   if (button.hasAttribute('data-learn')) { openLearn(); return; }
   if (button.hasAttribute('data-home-menu')) { openMenu(); return; }
   // The site header (and its How to play button) is hidden on home; the "i" opens Learn Rummy, which links the rules.
@@ -1596,11 +1600,149 @@ menuDialog.addEventListener('click', event => {
   if (item === 'account') openProfile('account');
   else if (item === 'history') openProfile('history');
   else if (item === 'leaderboard') openLeaderboard('week');
+  else if (item === 'friends') openFriends();
   else if (item === 'rounds') openRounds();
   else if (item === 'learn') openLearn();
   else if (item === 'rules') document.querySelector('#rules-dialog').showModal();
   else if (item === 'feedback') showAccountPage('feedback');
   else if (item === 'phone') document.querySelector('#mobile-dialog').showModal();
+});
+/*
+ * Friends (docs/FRIENDS.md). The Friends page and the table Invite dialog read GET /api/friends;
+ * every poll's account summary carries waiting requests and live table invites (account.social).
+ */
+let friendsView = { status: 'loading', data: null, error: '' }, friendsEpoch = 0, friendsBusy = false, socialKey = '';
+// The friend whose Remove was tapped once; kept across re-renders so a poll never resets the confirmation.
+let friendRemovePending = '';
+let inviteFriendsView = { status: 'loading', data: null, error: '' }, invitedFriends = new Set();
+function markRemovePending(button) {
+  button.textContent = 'Tap to confirm'; button.classList.add('confirming');
+  button.setAttribute('aria-label', `Confirm removing ${button.dataset.friendName}. You can add each other again later.`);
+}
+function renderFriends(focusSelector = '') {
+  const content = document.querySelector('#friends-content'); if (!content) return;
+  const draft = document.querySelector('#friend-username')?.value || '', status = document.querySelector('#friend-add-status')?.textContent || '';
+  const focused = document.activeElement, keepInput = focused?.id === 'friend-username';
+  content.innerHTML = friendsPageMarkup(friendsView, account, esc, { tableCode: state?.code || '' });
+  const input = document.querySelector('#friend-username'); input.value = draft;
+  document.querySelector('#friend-add-status').textContent = status;
+  for (const control of content.querySelectorAll('button, input')) control.disabled = friendsBusy;
+  const pending = friendRemovePending && content.querySelector(`[data-friend-remove="${CSS.escape(friendRemovePending)}"]`);
+  if (pending) markRemovePending(pending); else friendRemovePending = '';
+  if (keepInput) input.focus(); else if (focusSelector) (content.querySelector(focusSelector) || document.querySelector('#friends-title'))?.focus();
+}
+async function loadFriends(focusSelector = '') {
+  if (!account) return;
+  const epoch = ++friendsEpoch;
+  try {
+    const data = await request('/api/friends');
+    if (epoch === friendsEpoch) { friendsView = { status: 'ready', data, error: '' }; renderFriends(focusSelector); }
+  } catch (e) { if (epoch === friendsEpoch && friendsView.status !== 'ready') { friendsView = { status: 'error', data: null, error: e.message }; renderFriends(); } }
+}
+function openFriends() {
+  if (!account) return;
+  const dialog = document.querySelector('#friends-dialog');
+  friendsView = { status: 'loading', data: null, error: '' }; renderFriends();
+  if (!dialog.open) { dialog.showModal(); document.querySelector('#friends-title').focus(); }
+  loadFriends();
+}
+/** One friends change; the reply is the fresh page. Returns the reply, or null after an error toast. */
+async function friendsChange(body, focusSelector = '') {
+  if (friendsBusy || !account) return null;
+  friendsBusy = true; ++friendsEpoch; renderFriends();
+  try {
+    const data = await request('/api/friends', body);
+    friendsView = { status: 'ready', data, error: '' };
+    if (inviteFriendsView.status === 'ready') inviteFriendsView = { status: 'ready', data, error: '' };
+    return data;
+  } catch (e) { toast(e.message, true); return null; }
+  finally { friendsBusy = false; renderFriends(focusSelector); renderInviteFriends(); }
+}
+/** Join a friend's table from their invite: no password needed, the invite is used up. */
+async function joinFromInvite(inviteId, code) {
+  if (busy || !account) return;
+  busy = true; syncControls(); stashTableUi(); tableEpoch++; enterTableFullscreen();
+  try {
+    const room = await request('/api/join', { code, invite: inviteId });
+    for (const id of ['friends-dialog', 'menu-dialog']) document.getElementById(id).close();
+    accept(room); history.replaceState({}, '', `/?room=${room.code}`);
+  } catch (e) {
+    if (!state) exitTableFullscreen();
+    toast(e.message, true);
+    if (document.querySelector('#friends-dialog').open) loadFriends();
+  } finally { busy = false; syncControls(); }
+}
+async function dismissInvite(inviteId) {
+  if (!account) return;
+  if (account.social) account.social = { ...account.social, invites: (account.social.invites || []).filter(invite => invite.id !== inviteId) };
+  syncSocial();
+  if (document.querySelector('#friends-dialog').open) await friendsChange({ op: 'dismiss', invite: inviteId });
+  else try { await request('/api/friends', { op: 'dismiss', invite: inviteId }); } catch { /* The next poll restores it if the server kept it. */ }
+}
+/** Home invite banner, from every poll; the Friends page reloads when requests or invites change. */
+function syncSocial() {
+  if (!account) return;
+  const root = document.querySelector('#home-invites');
+  if (root) {
+    const markup = homeInvitesMarkup(account.social, esc);
+    if (root.dataset.markup !== markup) { const hadFocus = root.contains(document.activeElement); root.innerHTML = markup; root.dataset.markup = markup; if (hadFocus) document.querySelector('.home-heading h1')?.focus(); }
+  }
+  const key = JSON.stringify([account.social?.requests || 0, (account.social?.invites || []).map(invite => invite.id)]);
+  if (key !== socialKey) {
+    const changed = socialKey !== ''; socialKey = key;
+    if (changed && document.querySelector('#friends-dialog').open && !friendsBusy) loadFriends();
+  }
+}
+function renderInviteFriends() {
+  const list = document.querySelector('#invite-friends-list'); if (!list) return;
+  list.innerHTML = inviteFriendsMarkup(inviteFriendsView, esc, invitedFriends);
+}
+async function loadInviteFriends() {
+  const epoch = inviteEpoch;
+  inviteFriendsView = { status: 'loading', data: null, error: '' }; invitedFriends = new Set(); renderInviteFriends();
+  try { const data = await request('/api/friends'); if (epoch === inviteEpoch) inviteFriendsView = { status: 'ready', data, error: '' }; }
+  catch (e) { if (epoch === inviteEpoch) inviteFriendsView = { status: 'error', data: null, error: e.message }; }
+  if (epoch === inviteEpoch) renderInviteFriends();
+}
+document.querySelector('#friends-dialog').addEventListener('submit', async event => {
+  if (event.target.id !== 'friend-add-form') return;
+  event.preventDefault();
+  const input = document.querySelector('#friend-username'), username = input.value.trim().replace(/^@/, '');
+  if (!/^[a-z0-9_]{3,24}$/i.test(username)) { document.querySelector('#friend-add-status').textContent = 'Enter a username: 3–24 letters, numbers or underscores.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+  input.removeAttribute('aria-invalid');
+  const done = await friendsChange({ op: 'request', username });
+  if (done) {
+    document.querySelector('#friend-username').value = '';
+    document.querySelector('#friend-add-status').textContent = `Request sent to @${username}. They’ll appear here when they accept.`;
+    document.querySelector('#friend-username').focus();
+  }
+});
+document.querySelector('#friends-dialog').addEventListener('click', async event => {
+  const button = event.target.closest('button'); if (!button || button.disabled) return;
+  const d = button.dataset;
+  if (d.friendsRetry !== undefined) { friendsView = { status: 'loading', data: null, error: '' }; renderFriends(); loadFriends(); }
+  else if (d.friendAccept) { if (await friendsChange({ op: 'accept', username: d.friendAccept }, `[data-friend="${CSS.escape(d.friendAccept)}"] button`)) toast('You’re now friends.', false, true); }
+  else if (d.friendDecline) await friendsChange({ op: 'decline', username: d.friendDecline }, '#friend-username');
+  else if (d.friendRemove && friendRemovePending !== d.friendRemove) {
+    // Two taps: the first asks, so a slip never unfriends anyone.
+    friendRemovePending = d.friendRemove; renderFriends(`[data-friend-remove="${CSS.escape(d.friendRemove)}"]`);
+  }
+  else if (d.friendRemove) { friendRemovePending = ''; await friendsChange({ op: 'remove', username: d.friendRemove }, '#friend-username'); }
+  else if (d.friendInvite && state) { if (await friendsChange({ op: 'invite', username: d.friendInvite, code: state.code })) toast('Invite sent. It lasts 15 minutes.', false, true); }
+  else if (d.inviteJoin) joinFromInvite(d.inviteJoin, d.inviteCode);
+  else if (d.inviteDismiss) dismissInvite(d.inviteDismiss);
+});
+document.querySelector('#friends-dialog').addEventListener('close', () => { friendsEpoch++; friendsBusy = false; friendRemovePending = ''; document.querySelector('[data-home-menu]')?.focus(); });
+document.querySelector('#invite-dialog').addEventListener('click', async event => {
+  const button = event.target.closest('[data-friend-invite]'); if (!button || button.disabled || !state) return;
+  const username = button.dataset.friendInvite, epoch = inviteEpoch;
+  button.disabled = true;
+  try {
+    await request('/api/friends', { op: 'invite', username, code: state.code });
+    if (epoch !== inviteEpoch) return;
+    invitedFriends.add(username); renderInviteFriends();
+    document.querySelector('#invite-status').textContent = 'Invite sent. Your friend sees it on their home screen for 15 minutes.';
+  } catch (e) { if (epoch === inviteEpoch) { button.disabled = false; document.querySelector('#invite-status').textContent = e.message; } }
 });
 /** Leaderboard page: one request per open or tab change; stale replies are ignored. */
 let leaderboardView = { period: 'week', status: 'loading', data: null, error: '' }, leaderboardEpoch = 0;

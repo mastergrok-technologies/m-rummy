@@ -672,7 +672,7 @@ test('side menu lists only real features, escapes identity and wires sign out', 
   const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
   assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
   assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
-  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'friends', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.match(html, /data-menu="leaderboard"><svg[^]*?<span>Leaderboard<\/span>/);
   assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
   assert.doesNotMatch(html, /₹|Refer|Premium|Wallet|KYC|Responsible/i);
@@ -1092,4 +1092,35 @@ test('bot level picker and seat captions', async () => {
   assert.match(html, /Practice bot · Hard/); assert.match(html, /data-bot-level="easy" aria-pressed="true"/);
   assert.doesNotMatch(waitingRoomMarkup({ ...state, host: 'other' }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'Guests never see the picker.');
   assert.doesNotMatch(waitingRoomMarkup({ ...state, players: Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'A full table hides it.');
+});
+
+test('friends page, home invites, menu badge and invite list', async () => {
+  const { friendsPageMarkup, homeInvitesMarkup, socialCount, inviteFriendsMarkup, tableInviteMarkup } = await import('../public/ui/friends.js');
+  const { menuMarkup } = await import('../public/ui/menu.js');
+  const now = 1_800_000_000_000;
+  const invite = { id: 'a1b2c3d4e5f60718', fromName: 'Priya <b>', code: 'ABCDEF123456', mode: 'pool', target: 101, time: now - 60000, expiresAt: now + 14 * 60000 };
+  assert.match(tableInviteMarkup(invite, esc, now), /Priya &lt;b><\/strong> invited you to a Pool 101 table<\/span><small>Expires in 14 min/);
+  assert.match(tableInviteMarkup(invite, esc, now), /data-invite-join="a1b2c3d4e5f60718" data-invite-code="ABCDEF123456">Join/);
+  assert.equal(homeInvitesMarkup({ requests: 0, invites: [] }, esc, now), '');
+  assert.equal(homeInvitesMarkup({ invites: [{ ...invite, expiresAt: now - 1 }] }, esc, now), '', 'Expired invites never show.');
+  assert.match(homeInvitesMarkup({ invites: [invite] }, esc, now), /aria-label="Table invites from friends"/);
+  assert.equal(socialCount({ requests: 2, invites: [invite] }), 3); assert.equal(socialCount(undefined), 0);
+  const account = { name: 'Me', username: 'me_1', avatar: null, social: { requests: 2, invites: [invite] } };
+  assert.match(menuMarkup(account, esc), /data-menu="friends">[^]*Friends<\/span><span class="menu-badge" aria-label="3 new">3</);
+  assert.doesNotMatch(menuMarkup({ ...account, social: { requests: 0, invites: [] } }, esc), /menu-badge/);
+  const data = { friends: [{ username: 'priya', name: 'Priya', avatar: 2, presence: 'online' }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'offline' }],
+    requests: [{ username: 'sam_x', name: 'Sam <i>', avatar: null }], invites: [invite] };
+  const page = friendsPageMarkup({ status: 'ready', data }, account, esc, { tableCode: 'ABCDEF123456', now });
+  assert.match(page, /Your username is <strong>@me_1<\/strong>/);
+  assert.match(page, /Table invites[^]*Friend requests <span class="friends-count">1[^]*Friends <span class="friends-count">2<\/span><small>1 online/);
+  assert.match(page, /Sam &lt;i>[^]*data-friend-accept="sam_x"[^]*data-friend-decline="sam_x"/);
+  assert.match(page, /friend-online[^]*Online/); assert.match(page, /friend-offline[^]*Offline/);
+  assert.equal((page.match(/data-friend-invite=/g) || []).length, 2);
+  assert.equal((friendsPageMarkup({ status: 'ready', data }, account, esc, { now }).match(/data-friend-invite=/g) || []).length, 0, 'No table, no Invite buttons.');
+  assert.match(friendsPageMarkup({ status: 'ready', data: { friends: [], requests: [], invites: [] } }, account, esc, { now }), /No friends yet/);
+  assert.match(friendsPageMarkup({ status: 'error', error: 'Down <x>' }, account, esc), /role="alert"[^]*Down &lt;x>[^]*data-friends-retry/);
+  assert.match(friendsPageMarkup({ status: 'loading' }, account, esc), /id="friend-add-form"[^]*Loading your friends/);
+  const list = inviteFriendsMarkup({ status: 'ready', data }, esc, new Set(['ravi']));
+  assert.match(list, /data-friend-invite="priya" >Invite/); assert.match(list, /data-friend-invite="ravi" disabled>Invited/);
+  assert.match(inviteFriendsMarkup({ status: 'ready', data: { friends: [] } }, esc), /Add friends from the menu/);
 });

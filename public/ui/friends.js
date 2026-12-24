@@ -15,7 +15,7 @@ function presence(friend) {
 /** One table invite, for the home banner and the Friends page. */
 export function tableInviteMarkup(invite, esc, now = Date.now()) {
   const table = invite.mode === 'pool' || invite.mode === 'deals' ? `a ${modeLabel(invite.mode, invite.target)} table` : 'a Points table';
-  return `<li class="table-invite" data-table-invite="${esc(invite.id)}"><span class="table-invite-text"><strong>${esc(invite.fromName)}</strong> invited you to ${esc(table)}<small>Expires in ${minutesLeft(invite.expiresAt, now)} min</small></span><span class="table-invite-actions"><button type="button" class="table-invite-join" data-invite-join="${esc(invite.id)}" data-invite-code="${esc(invite.code)}">Join</button><button type="button" class="table-invite-dismiss" data-invite-dismiss="${esc(invite.id)}" aria-label="Dismiss ${esc(invite.fromName)}’s invite">Not now</button></span></li>`;
+  return `<li class="table-invite" data-table-invite="${esc(invite.id)}"><span class="table-invite-text"><span><strong>${esc(invite.fromName)}</strong> invited you to ${esc(table)}</span><small>Expires in ${minutesLeft(invite.expiresAt, now)} min</small></span><span class="table-invite-actions"><button type="button" class="table-invite-join" data-invite-join="${esc(invite.id)}" data-invite-code="${esc(invite.code)}">Join</button><button type="button" class="table-invite-dismiss" data-invite-dismiss="${esc(invite.id)}" aria-label="Dismiss ${esc(invite.fromName)}’s invite">Not now</button></span></li>`;
 }
 /** Home banner: live table invites from friends, newest first. Empty when there are none. */
 export function homeInvitesMarkup(social, esc, now = Date.now()) {
