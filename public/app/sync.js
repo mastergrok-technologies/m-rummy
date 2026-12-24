@@ -138,11 +138,11 @@ export function syncVoice() {
   const slot = document.querySelector('#voice-slot');
   if (slot) {
     const bar = { enabled: S.state.voiceEnabled === true, inCall: live, joining: here && snap.joining, muted: snap.muted,
-      members: snap.members.size, talking: snap.talking.size, failed: snap.failed.size };
+      members: snap.members.size, talking: snap.talking.size, failed: snap.failed.size, fixed: !!S.state.seats };
     const markup = voiceBarMarkup(bar, esc);
     // Rebuild only when the bar's structure changes. Talking counts change every 200 ms, so text and
     // pressed state are patched in place: replacing the buttons mid-click would lose a Mute tap.
-    const key = `${bar.enabled}:${bar.inCall}:${bar.joining}:${bar.failed > 0}`;
+    const key = `${bar.enabled}:${bar.inCall}:${bar.joining}:${bar.failed > 0}:${bar.fixed}`;
     if (slot.dataset.key !== key) {
       const focused = slot.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
       slot.innerHTML = markup; slot.dataset.key = key; slot.hidden = !markup;
@@ -167,13 +167,22 @@ export function syncVoice() {
     if (value) { if (seat.dataset.voice !== value) seat.dataset.voice = value; } else seat.removeAttribute('data-voice');
   }
 }
+function voiceFailed(e) {
+  if (e?.message === 'voice-busy') return;
+  toast(voiceErrors[e?.message] || (e?.status && e.message) || "Couldn't join voice. Try again.", true);
+}
 export function voiceCommand(kind) {
   if (!S.voice || !S.state) return;
+  // A friends table: everyone is in the call once the cards are dealt, muted until they tap the microphone.
+  if (kind === 'auto') {
+    const { seats, status, voiceEnabled, code } = S.state;
+    if (!seats || status === 'lobby' || !voiceEnabled || S.autoVoice === code) return;
+    S.autoVoice = code; if (S.voice.snapshot().code === code) return;
+    S.voice.join(code).then(() => { S.voice.setMuted(true); toast('You’re in the voice call, muted. Tap Unmute to talk.'); }).catch(voiceFailed);
+    return;
+  }
   // join() must start inside the tap so phones allow the microphone and audio playback.
-  if (kind === 'join') S.voice.join(S.state.code).catch(e => {
-    if (e?.message === 'voice-busy') return;
-    toast(voiceErrors[e?.message] || (e?.status && e.message) || "Couldn't join voice. Try again.", true);
-  });
+  if (kind === 'join') S.voice.join(S.state.code).catch(voiceFailed);
   else if (kind === 'mute') S.voice.setMuted(!S.voice.snapshot().muted);
   else if (kind === 'leave') S.voice.leave();
 }

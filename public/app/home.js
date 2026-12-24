@@ -7,7 +7,7 @@ import { setupSummary } from '../ui/table-flows.js';
 import { inviteCode, isRoomCode } from '../ui/invite.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, groupKey, label, looseKey, number, request, suits, tableUi, toast } from './core.js';
 import { chatIsRead, connectionNotice, markChatRead, rememberTable, renderRoom, renderTableSwitcher, stashTableUi, switchTable, syncChatIndicators, updateClock, updateTableClocks } from './table.js';
-import { poll, setConnection, syncControls, syncVoice } from './sync.js';
+import { poll, setConnection, syncControls, syncVoice, voiceCommand } from './sync.js';
 import { renderGamePanel, showGamePanel } from './panels.js';
 import { loadFeedbackReceipt, loadProfile, openLearn, openMenu, openProfile, renderAuth, showAccountPage } from './account.js';
 import { dismissInvite, joinFromInvite, syncSocial } from './social.js';
@@ -16,6 +16,7 @@ import { quickModes } from '../ui/quick-play.js';
 export function accept(next) {
   if (S.state && next.code === S.state.code && next.version < S.state.version) return;
   if (S.state && (next.code !== S.state.code || next.round !== S.state.round)) stashTableUi();
+  if (S.state?.code !== next.code) S.autoVoice = '';
   const changed = !S.state || next.version !== S.state.version || next.code !== S.state.code;
   if (!S.state || next.code !== S.state.code || next.round !== S.state.round) {
     try { S.groups = JSON.parse(sessionStorage.getItem(groupKey(next)) || '[]'); } catch { S.groups = []; }
@@ -37,6 +38,7 @@ export function accept(next) {
   if (call && call !== next.code) S.voice.leave();
   S.voiceMe = String(next.me ?? '');
   if (changed) renderRoom();
+  voiceCommand('auto');
   updateClock(); renderTableSwitcher(); syncControls(); if (changed) renderGamePanel();
   syncVoice();
 }

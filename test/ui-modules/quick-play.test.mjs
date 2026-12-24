@@ -50,3 +50,8 @@ test('after a declaration the table offers Submit cards in place of the play but
   const state = gameplayState(), other = state.players.find(p => p.id !== state.me), draw = waiting => gameplayMarkup({ ...state, status: 'playing', phase: 'arrange', turn: other.id, showdown: { id: other.id, name: other.name, waiting } }, [], new Set(), '', '', gameplayHelpers);
   assert.match(draw([state.me]), /data-action="submit">Submit cards/); assert.doesNotMatch(draw([state.me]), /data-action="drop"/); assert.doesNotMatch(draw([]), /data-action="submit"/);
 });
+
+test('a friends table keeps everyone in the call: Mute only, no Leave voice', async () => {
+  const { voiceBarMarkup } = await import('../../public/ui/voice.js'), call = { enabled: true, inCall: true, muted: true, members: 2 };
+  assert.match(voiceBarMarkup({ ...call, fixed: true }, String), /Unmute/); assert.doesNotMatch(voiceBarMarkup({ ...call, fixed: true }, String), /data-voice="leave"/); assert.match(voiceBarMarkup(call, String), /data-voice="leave"/);
+});
