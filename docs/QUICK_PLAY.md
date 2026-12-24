@@ -6,7 +6,7 @@ One tap from the home screen seats a signed-in player at a table in their chosen
 
 - **Home → Play tab → Quick Play.** Pick Points, Pool 101, Pool 201 or Deals 2 (remembered on the device, `mr-quick-mode`) and tap **Play now**.
 - You land in the waiting room of a Quick Play table. A banner counts down: "First deal in 12 s". Alone, it adds "practice bots fill empty seats".
-- After each result the banner reads "Next deal in 20 s". Leave between rounds as usual.
+- After each result the banner reads "Next deal in 20 s". Leave whenever you like; during a round it counts as a drop.
 - Quick tables keep their mode (the mode picker is hidden; `setMode` is refused). The host can still deal early, add bots or invite friends.
 
 ## Matching (`server/quickplay.php`)

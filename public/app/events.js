@@ -1,6 +1,6 @@
 /** Click, keyboard and form handling on the main view. */
 import { modeFromKey, normalizeMode } from '../ui/game-modes.js';
-import { dropConsequence, gameplayGuidance, watching } from '../board-state.js';
+import { dropConsequence, leaveConsequence, gameplayGuidance, watching } from '../board-state.js';
 import { inviteMarkup } from '../ui/table-flows.js';
 import { accountValidation } from '../ui/account.js';
 import { S, app, authIdentity, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, label, request, saveGroups, tableUi, toast } from './core.js';
@@ -24,8 +24,7 @@ export function tableTool(name) {
   else if (name === 'account') { if (S.account) openProfile('account'); }
   else if (name === 'leave') {
     if (S.busy || S.connection !== 'connected') return;
-    if (S.state.status === 'playing') toast('Leave after the round ends. You can drop to sit this round out.', true);
-    else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
+    confirm('Leave the table?', leaveConsequence(S.state), () => action('leave'), 'leave');
   }
 }
 export function confirmDeclare() {
@@ -89,8 +88,7 @@ export function install() {
       }
       case 'drop': confirm('Sit this round out?', dropConsequence(S.state), () => action('drop'), 'drop'); break;
       case 'leave':
-        if (S.state.status === 'playing' && !S.state.players.find(p => p.id === S.state.me)?.spectator) toast('Leave after the round ends. You can drop to sit this round out.', true);
-        else confirm('Leave the table?', 'Your seat will be released. If you’re the host, another friend takes over.', () => action('leave'), 'leave');
+        confirm('Leave the table?', leaveConsequence(S.state), () => action('leave'), 'leave');
         break;
       case 'refresh': if (!S.polling && !S.busy) poll(); break;
       case 'show':

@@ -21,7 +21,7 @@ private, free-play engine. This is not a claim of exact Figma visual fidelity.
   reward settlement. Polling never replays a command or changes the selected table.
 - A table's deadline continues while inactive. As before, server timeouts advance
   on a connected player's request, not a background PHP process.
-- Leaving remains allowed only between rounds. A dropped player still occupies
+- Leaving is allowed at any time; during a round it costs what a drop does (`rummy_walk_out`). A dropped player still occupies
   their seat until that round ends. No financial behavior or rule changes.
 
 ## Milestones

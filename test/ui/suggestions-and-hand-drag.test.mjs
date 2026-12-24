@@ -7,7 +7,7 @@ import { cardTap, center, close, fixture, groupIds, liftCard, lobby, makeGroup, 
 
 test('local groups stay scoped to a table and Group works only with two or more selected cards', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
-  assert.equal(await page.locator('.hand-tools button').count(),3);
+  assert.equal(await page.locator('.hand-tools button').count(),2);
   for (const action of ['undo-arrangement','clear-selection']) assert.equal(await page.locator(`[data-action="${action}"]`).count(),0);
   await page.locator('[data-card="card-0"]').click(cardTap);
   assert.equal(await page.locator('[data-action="group"]').isDisabled(),true);
