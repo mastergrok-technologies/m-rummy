@@ -20,7 +20,7 @@
     --pad: max(8px, calc(40 * var(--s))); --btn: max(44px, calc(66 * var(--s))); --side: 330px;
     --bar: max(56px, calc(150 * var(--s))); --seat-av: max(38px, calc(136 * var(--s))); --group-gap: max(14px, calc(56 * var(--s))); --sort-w: max(48px, calc(104 * var(--s)));
     --tab-h: max(44px, calc(96 * var(--s))); --settings-top: calc(50% - max(48px, calc(130 * var(--s)))); --chat-top: calc(50% + max(4px, calc(10 * var(--s))));
-    --navy: #17162e; --plate: #1d1c3f; --pill: #29285a; --felt: #1c7a4c; --gold: #c8a400;
+    --navy: var(--night-bg); --plate: var(--night-bg); --pill: var(--night-surface); --felt: #1c7a4c; --gold: #c8a400;
     height: 100dvh; overflow: hidden; overscroll-behavior: none; background: var(--navy); display: block;
   }
   /* The site header (profile, How to play) leaves the table: How to play is in Settings, the profile is a tap away at Home. */
@@ -36,7 +36,7 @@
       [centre] minmax(max(76px, calc(196 * var(--s))), 1fr)
       [hand] max(104px, calc(286 * var(--s)))
       [bar] var(--bar);
-    background: radial-gradient(70% 60% at 50% 0%, #2a2858 0%, var(--navy) 70%);
+    background: radial-gradient(70% 60% at 50% 0%, var(--night-surface) 0%, var(--navy) 70%);
   }
   html #app.gameplay-page > * { margin: 0; }
   html #app.gameplay-page :is(.game-layout, .table-column, .hand-panel) { display: contents; }
@@ -84,7 +84,7 @@
   /* Settings and Chat: square tabs on the right edge. */
   html #app.gameplay-page .board-toolbar .side-button {
     right: env(safe-area-inset-right); width: max(44px, calc(84 * var(--s))); height: var(--tab-h); border-radius: max(8px, calc(16 * var(--s))) 0 0 max(8px, calc(16 * var(--s)));
-    background: #3a3966; box-shadow: -4px 4px 14px #00000040;
+    background: var(--night-raised); box-shadow: -4px 4px 14px #00000040;
   }
   html #app.gameplay-page .board-toolbar .side-button[data-panel="settings"] { top: var(--settings-top); }
   html #app.gameplay-page .board-toolbar .side-button[data-panel="chat"] { top: var(--chat-top); }
@@ -113,7 +113,7 @@
     border-radius: max(90px, calc(330 * var(--s))) / max(90px, calc(330 * var(--s)));
     background:
       repeating-linear-gradient(135deg, #ffffff0b 0 1px, transparent 1px 4px) padding-box,
-      radial-gradient(70% 70% at 50% 35%, #23905a 0%, var(--felt) 55%, #125a37 100%) padding-box,
+      radial-gradient(70% 70% at 50% 35%, var(--felt-light) 0%, var(--felt) 55%, var(--felt-dark) 100%) padding-box,
       repeating-linear-gradient(100deg, #00000014 0 2px, transparent 2px 7px) border-box,
       linear-gradient(180deg, #b77a45 0%, #8a5428 45%, #6a3c1a 100%) border-box;
     box-shadow: 0 0 0 2px #3a220d, inset 0 0 0 2px #00000059, inset 0 max(8px, calc(26 * var(--s))) max(16px, calc(50 * var(--s))) #00000059, 0 20px 50px #00000080;
@@ -149,7 +149,7 @@
     background: var(--plate); color: #fff; font-size: max(11px, calc(24 * var(--s))) !important; font-weight: 500; line-height: 1.25;
   }
   html #app.gameplay-page .seat-plate .seat-score {
-    display: block; padding: max(1px, calc(3 * var(--s))) 6px; background: #fff; color: #3b3a6e !important;
+    display: block; padding: max(1px, calc(3 * var(--s))) 6px; background: #fff; color: var(--night-raised) !important;
     font-family: var(--ui-font); font-size: max(11px, calc(24 * var(--s))) !important; font-weight: 700; line-height: 1.25;
   }
   html #app.gameplay-page .seat > span:not(.timer-ring, .seat-current, .pill-bubble), html #app.gameplay-page .seat .player-presence {
@@ -160,7 +160,7 @@
     background: #12112bcc; color: #ffffffd9; font-size: max(10px, calc(20 * var(--s))); font-weight: 600; line-height: 1.5; white-space: nowrap;
   }
   /* Away and not-responding players: a grey dashed ring and a faded avatar. Gold is only for the seat whose turn it is. */
-  html #app.gameplay-page .seat:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border-style: dashed; border-color: #a3a6bd; filter: grayscale(.7); opacity: .7; }
+  html #app.gameplay-page .seat:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border-style: dashed; border-color: var(--night-muted); filter: grayscale(.7); opacity: .7; }
   html #app.gameplay-page .seat.active:is([data-player-presence="away"], [data-player-presence="offline"]) > .avatar { border-color: #ffd54a; filter: none; opacity: 1; }
 
   /* --- Centre row: closed deck with the wild joker tucked under, open pile, View Cards, SHOW HERE --- */
@@ -198,7 +198,7 @@
   html #app.gameplay-page .show-zone:not([aria-disabled]) { border-color: #ffd54a; background: #ffd54a24; box-shadow: 0 0 0 4px #ffd54a40; animation: pile-invite 1.6s ease-in-out infinite alternate; }
 
   /* --- Cards: white faces, rank and suit at the top left, a large suit at the bottom right --- */
-  html #app.gameplay-page .card:not(.card-back) { border-radius: max(5px, calc(10 * var(--s))); border: 1px solid #d9d9e3; background: #fff; box-shadow: -2px 0 6px #0000002e; }
+  html #app.gameplay-page .card:not(.card-back) { border-radius: max(5px, calc(10 * var(--s))); border: 1px solid var(--night-muted); background: #fff; box-shadow: -2px 0 6px #0000002e; }
   html #app.gameplay-page .card:not(.card-back) .card-corner { top: 5%; left: 9%; align-items: flex-start; font-family: var(--ui-font); font-size: calc(var(--h) * .2); font-weight: 600; }
   html #app.gameplay-page .card:not(.card-back) .card-corner small { font-size: calc(var(--h) * .16); margin-top: 2px; }
   html #app.gameplay-page .card:not(.card-back) .card-corner.bottom { display: none; }
@@ -244,15 +244,15 @@
   /* --- Your control bar (11:79205): joined tables and +, your ring with Current/Total, then Drop, Discard, Declare --- */
   html #app.gameplay-page .control-bar {
     grid-column: 1 / -1; grid-row: bar; z-index: 5; display: flex; align-items: center; gap: max(8px, calc(24 * var(--b)));
-    min-width: 0; padding: 0 max(8px, calc(30 * var(--b))) env(safe-area-inset-bottom); background: #12112b; box-shadow: 0 -6px 20px #00000059;
+    min-width: 0; padding: 0 max(8px, calc(30 * var(--b))) env(safe-area-inset-bottom); background: var(--night-bg); box-shadow: 0 -6px 20px #00000059;
   }
   html #app.gameplay-page .control-bar > #table-switcher { flex: 1 1 0; min-width: 0; min-height: 0; }
   html #app.gameplay-page .control-bar .table-switcher { align-items: center; gap: max(6px, calc(20 * var(--b))); padding: 2px; overflow-x: auto; }
   html #app.gameplay-page .control-bar .table-tab {
     display: flex; align-items: center; gap: max(6px, calc(12 * var(--b))); flex: none; min-width: 0; min-height: max(44px, calc(84 * var(--b)));
-    padding: 0 max(12px, calc(24 * var(--b))) 0 max(4px, calc(8 * var(--b))); border-radius: 999px; border: 2px solid #ffffff2e; background: #29285a; color: #fff; overflow: visible;
+    padding: 0 max(12px, calc(24 * var(--b))) 0 max(4px, calc(8 * var(--b))); border-radius: 999px; border: 2px solid #ffffff2e; background: var(--night-surface); color: #fff; overflow: visible;
   }
-  html #app.gameplay-page .control-bar .table-tab.current { background: linear-gradient(180deg, #23a466, #167a4a); border-color: #57d08f; }
+  html #app.gameplay-page .control-bar .table-tab.current { background: linear-gradient(180deg, var(--felt-light), #167a4a); border-color: #57d08f; }
   html #app.gameplay-page .control-bar .table-tab.your-turn { border-color: #ffd54a; box-shadow: 0 0 0 3px #ffd54a59; }
   html #app.gameplay-page .control-bar .table-tab-ring {
     display: grid; place-items: center; flex: none; width: max(32px, calc(64 * var(--b))); height: max(32px, calc(64 * var(--b))); border-radius: 50%;
@@ -260,16 +260,16 @@
     background: radial-gradient(farthest-side, #12112bd9 calc(100% - 4px), transparent calc(100% - 3px)), conic-gradient(#4ade80 calc(var(--progress, 0) * 360deg), #ffffff26 0);
   }
   html #app.gameplay-page .control-bar .table-tab.your-turn .table-tab-ring { background: radial-gradient(farthest-side, #12112bd9 calc(100% - 4px), transparent calc(100% - 3px)), conic-gradient(#ffd54a calc(var(--progress, 0) * 360deg), #ffffff26 0); }
-  html #app.gameplay-page .control-bar .table-tab-ring.urgent { background: radial-gradient(farthest-side, #12112bd9 calc(100% - 4px), transparent calc(100% - 3px)), conic-gradient(#ef4444 calc(var(--progress, 0) * 360deg), #ffffff26 0); }
+  html #app.gameplay-page .control-bar .table-tab-ring.urgent { background: radial-gradient(farthest-side, #12112bd9 calc(100% - 4px), transparent calc(100% - 3px)), conic-gradient(var(--sindoor) calc(var(--progress, 0) * 360deg), #ffffff26 0); }
   html #app.gameplay-page .control-bar :is(.table-tab-code, .table-tab-meta, .table-turn-progress) { display: none; }
   html #app.gameplay-page .control-bar .table-tab-heading { position: relative; display: flex; align-items: center; gap: 6px; }
   html #app.gameplay-page .control-bar .table-tab-heading strong { font-size: max(12px, calc(26 * var(--b))); font-weight: 600; white-space: nowrap; }
   /* "Your turn" is a gold dot on the chip; the chip's accessible name says it. */
-  html #app.gameplay-page .control-bar .table-tab-alert { position: absolute; top: -6px; right: -12px; width: 9px; height: 9px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; background: #ffd54a; box-shadow: 0 0 0 2px #12112b; }
+  html #app.gameplay-page .control-bar .table-tab-alert { position: absolute; top: -6px; right: -12px; width: 9px; height: 9px; padding: 0; overflow: hidden; font-size: 0; border-radius: 50%; background: #ffd54a; box-shadow: 0 0 0 2px var(--night-bg); }
   /* "+ Add table (n/3)" is a round +; its full text stays the accessible name. */
   html #app.gameplay-page .control-bar .add-table {
     display: flex; align-items: center; justify-content: center; flex: none; width: max(44px, calc(80 * var(--b))); height: max(44px, calc(80 * var(--b))); min-height: 0; padding: 0;
-    overflow: hidden; border-radius: 50%; border: 2px solid #ffffff38 !important; background: #3b3a9a; color: #fff; font-size: 0;
+    overflow: hidden; border-radius: 50%; border: 2px solid #ffffff38 !important; background: var(--night-line); color: #fff; font-size: 0;
   }
   html #app.gameplay-page .control-bar .add-table::before { content: "+"; font-family: var(--ui-font); font-size: max(22px, calc(44 * var(--b))); font-weight: 600; line-height: 1; }
   html #app.gameplay-page .control-bar .add-table:disabled { opacity: .45; }
@@ -282,7 +282,7 @@
   html #app.gameplay-page .player-pill.dropped { opacity: .55; }
   html #app.gameplay-page .player-pill.active { box-shadow: 0 0 0 2px #ffd54a80; }
   html #app.gameplay-page .pill-avatar { position: relative; flex: none; width: max(38px, calc(98 * var(--b))); height: max(38px, calc(98 * var(--b))); }
-  html #app.gameplay-page .pill-avatar .avatar { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: #3d3b78; color: #ffd54a; font-size: 14px; }
+  html #app.gameplay-page .pill-avatar .avatar { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: var(--night-line); color: #ffd54a; font-size: 14px; }
   html #app.gameplay-page .pill-avatar .avatar img { width: 100%; height: 100%; object-fit: cover; }
   html #app.gameplay-page .pill-scores { display: grid; min-width: 0; font-size: max(12px, calc(34 * var(--b))); font-weight: 600; line-height: 1.15; white-space: nowrap; }
   html #app.gameplay-page .pill-scores > span { overflow: hidden; text-overflow: ellipsis; }
@@ -302,7 +302,7 @@
       conic-gradient(#4ade80 calc(var(--progress, 0) * 360deg), #ffffff26 0); }
   html #app.gameplay-page .timer-ring.urgent:not(:empty) { background:
       radial-gradient(farthest-side, #00000073 calc(100% - max(3px, calc(6 * var(--s)))), transparent calc(100% - max(3px, calc(6 * var(--s))) + 1px)),
-      conic-gradient(#ef4444 calc(var(--progress, 0) * 360deg), #ffffff26 0); }
+      conic-gradient(var(--sindoor) calc(var(--progress, 0) * 360deg), #ffffff26 0); }
   html #app.gameplay-page .seat > .timer-ring {
     inset: auto; top: calc(-1 * max(3px, calc(6 * var(--s)))); left: 50%; width: calc(var(--seat-av) + 2 * max(3px, calc(6 * var(--s)))); height: calc(var(--seat-av) + 2 * max(3px, calc(6 * var(--s))));
     transform: translateX(-50%); z-index: 1;
@@ -314,9 +314,9 @@
     display: inline-flex; align-items: center; justify-content: center; gap: max(4px, calc(10 * var(--b))); min-width: 0; min-height: max(44px, calc(84 * var(--b)));
     padding: 0 max(12px, calc(34 * var(--b))); border-radius: 999px; font-size: max(13px, calc(32 * var(--b))); font-weight: 700; white-space: nowrap; box-shadow: none;
   }
-  html #app.gameplay-page .bar-actions [data-action="drop"] { background: #17162e; border: 2px solid #5a59a3; color: #fff; }
-  html #app.gameplay-page .bar-actions [data-action="discard"] { background: linear-gradient(180deg, #ee5a3c, #c9341f); border: 0; color: #fff; box-shadow: 0 3px 0 #8f2416; }
-  html #app.gameplay-page .bar-actions [data-action="declare"] { background: linear-gradient(180deg, #2bb673, #178a50); border: 0; color: #fff; box-shadow: 0 3px 0 #0f5e36; }
+  html #app.gameplay-page .bar-actions [data-action="drop"] { background: var(--night-bg); border: 2px solid var(--night-line); color: #fff; }
+  html #app.gameplay-page .bar-actions [data-action="discard"] { background: linear-gradient(180deg, var(--sindoor), var(--sindoor)); border: 0; color: #fff; box-shadow: 0 3px 0 #8f2416; }
+  html #app.gameplay-page .bar-actions [data-action="declare"] { background: linear-gradient(180deg, var(--felt-light), #178a50); border: 0; color: #fff; box-shadow: 0 3px 0 #0f5e36; }
   html #app.gameplay-page .bar-actions .button img { width: max(18px, calc(30 * var(--b))); height: max(18px, calc(30 * var(--b))); }
   html #app.gameplay-page .bar-actions [data-action="discard"] img { filter: brightness(0) invert(1); opacity: 1; }
   html #app.gameplay-page .bar-actions .button:hover:not(:disabled) { filter: brightness(1.08); }
@@ -326,17 +326,17 @@
   html #app.gameplay-page .pill-bubble {
     position: absolute; left: 50%; bottom: calc(100% + max(8px, calc(18 * var(--s)))); transform: translateX(-50%); z-index: 6;
     padding: max(3px, calc(10 * var(--s))) max(8px, calc(22 * var(--s))); border-radius: max(6px, calc(10 * var(--s)));
-    background: #f3f6f4; color: #17233a; font-size: max(11px, calc(28 * var(--s))); font-weight: 700; white-space: nowrap; box-shadow: 0 6px 16px #00000059;
+    background: var(--night-text); color: #17233a; font-size: max(11px, calc(28 * var(--s))); font-weight: 700; white-space: nowrap; box-shadow: 0 6px 16px #00000059;
     pointer-events: none; /* never blocks taps or drags on the hand cards beneath */
   }
-  html #app.gameplay-page .pill-bubble::after { content: ""; position: absolute; left: 30%; top: 100%; border: max(5px, calc(10 * var(--s))) solid transparent; border-top-color: #f3f6f4; border-bottom: 0; }
+  html #app.gameplay-page .pill-bubble::after { content: ""; position: absolute; left: 30%; top: 100%; border: max(5px, calc(10 * var(--s))) solid transparent; border-top-color: var(--night-text); border-bottom: 0; }
   html #app.gameplay-page .pill-bubble::first-letter { text-transform: uppercase; }
   /* On a seat the bubble takes the place of the round-score chip under the plate, so it never covers the decks. */
   html #app.gameplay-page .seat > .pill-bubble {
     top: auto; bottom: calc(-1 * max(4px, calc(8 * var(--s)))); width: max-content; max-width: none; overflow: visible; z-index: 7;
     padding: max(2px, calc(6 * var(--s))) max(8px, calc(16 * var(--s))); font-size: max(11px, calc(22 * var(--s)));
   }
-  html #app.gameplay-page .seat > .pill-bubble::after { left: 50%; top: auto; bottom: 100%; transform: translateX(-50%); border-top: 0; border-bottom: max(5px, calc(8 * var(--s))) solid #f3f6f4; }
+  html #app.gameplay-page .seat > .pill-bubble::after { left: 50%; top: auto; bottom: 100%; transform: translateX(-50%); border-top: 0; border-bottom: max(5px, calc(8 * var(--s))) solid var(--night-text); }
 
   body:has(#app.gameplay-page) #toast { top: calc(8px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -12px); }
   body:has(#app.gameplay-page) #toast.show { transform: translate(-50%, 0); }

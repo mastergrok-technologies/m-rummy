@@ -1,8 +1,8 @@
 // Only an offline explanation is cached. Hands, API responses, and the live
 // application shell always use the network so no stale game state is replayed.
-const CACHE = 'm-rummy-offline-v26';
+const CACHE = 'm-rummy-offline-v27';
 // The screen styles, in load order (public/styles/), then the shared design tokens.
-const STYLES = ['/styles/01-shell-cards-landing-table.css', '/styles/02-results-hand-sidebar-dialogs.css', '/styles/03-panels-responsive.css', '/styles/04-phones.css', '/styles/05-figma-table.css', '/styles/06-figma-table-upright.css', '/styles/07-voice-home.css', '/styles/08-sheets-account-pages.css', '/styles/09-features.css'];
+const STYLES = ['/styles/01-shell-cards-landing-table.css', '/styles/02-results-hand-sidebar-dialogs.css', '/styles/03-panels-responsive.css', '/styles/04-phones.css', '/styles/05-figma-table.css', '/styles/06-figma-table-upright.css', '/styles/07-voice-home.css', '/styles/08-sheets-account-pages.css', '/styles/09-features.css', '/styles/10-brand.css'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['/offline.html', '/offline.js', ...STYLES, '/design-system.css'])));
 });
