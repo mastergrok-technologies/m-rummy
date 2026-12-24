@@ -51,6 +51,8 @@ export function cardDescription(card) {
   const rank = ({ 1: 'Ace', 11: 'Jack', 12: 'Queen', 13: 'King' })[card.rank] || String(card.rank);
   return `${rank} of ${({ H: 'hearts', D: 'diamonds', C: 'clubs', S: 'spades' })[card.suit] || 'cards'}`;
 }
+/** How long to wait before asking the server again: quickly while someone else is playing, so their move shows at once. */
+export const pollDelay = room => (room?.status === 'playing' && room.turn !== room.me ? 500 : 1200);
 /** After someone declares in Points: whether the table waits for your cards. */
 export const arranging = room => !!room?.showdown?.waiting.includes(room.me);
 /** Describe only the selected player's current, server-supplied phase. */
