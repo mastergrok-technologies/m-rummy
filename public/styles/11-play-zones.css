@@ -1,0 +1,83 @@
+/* The places you play a card, on the game table at every size: Declare on the left, Discard on the right, and
+   the Sort, Arrange and Group buttons beside your hand. The markup is in ui/gameplay.js, the drag in app/drag.js. */
+.discard-zone { display: none; }
+
+/* ---------- Declare and Discard ---------- */
+html #app.gameplay-page :is(.show-zone, .discard-zone) {
+  --zone: var(--night-text);
+  display: grid; place-content: center; justify-items: center; gap: 2px; min-width: 0; margin: 0; padding: 4px 8px;
+  border: 2px dashed color-mix(in srgb, var(--zone) 55%, transparent); border-radius: 14px; background: #00000038; color: #fff; line-height: 1.15; text-align: center;
+  transition: background-color .12s, border-color .12s, transform .12s;
+}
+html #app.gameplay-page .zone-name { font-weight: 700; }
+html #app.gameplay-page .zone-hint { color: #ffffffd9; }
+html #app.gameplay-page :is(.show-zone, .discard-zone) img { filter: brightness(0) invert(1); }
+html #app.gameplay-page :is(.show-zone, .discard-zone):is([aria-disabled="true"], :disabled):not(.discard-ready) { cursor: default; }
+html #app.gameplay-page :is(.show-zone, .discard-zone):is([aria-disabled="true"], :disabled):not(.discard-ready) > * { opacity: .72; }
+/* Ready: one eligible card is selected, or held in the air. Each place fills with its own button's colour. */
+html #app.gameplay-page .show-zone:is(:not([aria-disabled]), .discard-ready) { border: 2px solid #fff; background: var(--felt-dark); }
+html #app.gameplay-page .discard-zone:is(:not([aria-disabled]), .discard-ready) { border: 2px solid #fff; background: var(--sindoor); }
+html #app.gameplay-page :is(.show-zone, .discard-zone).drop-target { border: 3px solid var(--marigold); transform: scale(1.05); box-shadow: 0 0 0 5px color-mix(in srgb, var(--marigold) 45%, transparent); }
+
+/* ---------- Sort, Arrange, Group: light keys that stand out from the felt ---------- */
+html #app.gameplay-page .hand-tools { border-radius: 0; overflow: visible; background: none; }
+html #app.gameplay-page .hand-tools .text-button { justify-content: center; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; text-align: center; box-shadow: 0 2px 0 #00000059; }
+html #app.gameplay-page .hand-tools .text-button:hover:not(:disabled) { background: var(--night-text); }
+html #app.gameplay-page .hand-tools .text-button:disabled { opacity: 1; background: #d5dbe0; color: #565c78; box-shadow: none; }
+html #app.gameplay-page .hand-tools .arrange-button svg { color: currentColor; }
+html #app.gameplay-page .hand-tools [data-action="group"]:not(:disabled) { background: var(--marigold); color: var(--on-marigold); }
+
+/* ---------- Cards in motion ---------- */
+/* The table never scrolls as a page, so a finger lifts a card at once; only a hand wider than the screen pans. */
+html #app.gameplay-page .hand-scroll .cards .card { touch-action: pan-x; }
+html #app.gameplay-page .hand-scroll.fits .cards .card { touch-action: none; }
+.hand-scroll .card.in-flight { opacity: 0; }
+.drag-settle { position: fixed; top: 0; left: 0; z-index: 1000; margin: 0; pointer-events: none; transition: none; will-change: transform; }
+/* The copy lives outside #app, so it repeats the table's card face: the card you hold is the card you picked. */
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) { border-radius: 8px; border: 1px solid var(--night-muted); background: #fff; }
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) .card-corner { top: 5%; left: 9%; align-items: flex-start; font-family: var(--ui-font); font-size: calc(var(--h) * .2); font-weight: 600; }
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) .card-corner small { font-size: calc(var(--h) * .16); margin-top: 2px; }
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) .card-corner.bottom { display: none; }
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) .card-suit { inset: auto 7% 4% auto; padding: 0; font-size: calc(var(--h) * .27); }
+body:has(#app.gameplay-page) > .card.joker:is(.drag-ghost, .drag-settle, .drag-return) .card-corner { font-size: calc(var(--h) * .13); }
+body:has(#app.gameplay-page) > .card:is(.drag-ghost, .drag-settle, .drag-return) .wild-badge { bottom: auto; top: 44%; font-size: max(8px, calc(var(--h) * .07)); }
+html #app.gameplay-page [data-draw].picking { transform: translateY(-4px) scale(1.04); animation: none; }
+
+/* ---------- Sideways phones, tablets and desktop: one row, Declare | decks | Discard ---------- */
+@media (orientation: landscape), (min-width: 701px) {
+  html #app.gameplay-page .deck-area { justify-self: stretch; grid-template-columns: auto minmax(0, 1fr) auto auto auto minmax(0, 1fr) auto; padding: 0 3%; gap: max(8px, calc(28 * var(--s))); }
+  html #app.gameplay-page .deck-area > :is(.pile:first-child, .wild-indicator) { grid-column: 3; }
+  html #app.gameplay-page .deck-area > .pile:nth-child(2) { grid-column: 4; grid-row: 1; }
+  html #app.gameplay-page .deck-area > .view-cards-slot { grid-column: 5; grid-row: 1; margin-left: 0; }
+  html #app.gameplay-page :is(.show-zone, .discard-zone) { grid-row: 1; position: relative; top: calc(12 * var(--s)); width: max(92px, min(calc(250 * var(--s)), 16vw)); height: max(64px, calc(160 * var(--s))); }
+  html #app.gameplay-page .show-zone { grid-column: 1; }
+  html #app.gameplay-page .discard-zone { grid-column: 7; }
+  html #app.gameplay-page :is(.show-zone, .discard-zone) img { width: max(18px, calc(34 * var(--s))); height: max(18px, calc(34 * var(--s))); }
+  html #app.gameplay-page .zone-name { font-size: max(14px, calc(32 * var(--s))); }
+  html #app.gameplay-page .zone-hint { font-size: max(11px, calc(20 * var(--s))); }
+  html #app.gameplay-page .hand-tools .text-button { font-size: max(11px, calc(21 * var(--s))); }
+}
+/* The narrow key column has room for the word Arrange, not its icon too (sideways phones stack them). */
+@media (orientation: landscape) and (min-height: 501px), (orientation: portrait) and (min-width: 701px) { html #app.gameplay-page .hand-tools .arrange-button svg { display: none; } }
+/* Sideways phones have room for the icon and the name only; the hint would spill out of the box. */
+@media (orientation: landscape) and (max-height: 500px) { html #app.gameplay-page .zone-hint { display: none; } }
+/* ---------- Upright phones: the decks, then Declare and Discard side by side within reach of your thumbs ---------- */
+@media (orientation: portrait) and (max-width: 700px) {
+  html #app.gameplay-page .deck-area { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); padding: 0; gap: 18px 10px; }
+  html #app.gameplay-page .deck-area > :is(.pile:first-child, .wild-indicator) { grid-column: 2; }
+  html #app.gameplay-page .deck-area > .pile:nth-child(2) { grid-column: 3; grid-row: 1; }
+  html #app.gameplay-page .deck-area > .view-cards-slot { grid-column: 4; grid-row: 1; }
+  html #app.gameplay-page :is(.show-zone, .discard-zone) { grid-column: 1 / -1; grid-row: 2; width: calc(50% - 6px); height: clamp(60px, 12dvh, 104px); }
+  html #app.gameplay-page .show-zone { justify-self: start; }
+  html #app.gameplay-page .discard-zone { justify-self: end; }
+  html #app.gameplay-page :is(.show-zone, .discard-zone) img { width: 20px; height: 20px; }
+  html #app.gameplay-page .zone-name { font-size: 15px; }
+  html #app.gameplay-page .zone-hint { font-size: 11px; }
+  /* Settings and Chat stay beside the decks, above Discard. */
+  @supports (anchor-name: --deck-row) {
+    html #app.gameplay-page .deck-area { anchor-name: none; }
+    html #app.gameplay-page .deck-area > .pile:first-child { anchor-name: --deck-row; }
+  }
+  @supports not (anchor-name: --deck-row) { html #app.gameplay-page .deck-area { padding-right: 34px; } }
+}
+@media (prefers-reduced-motion: reduce) { html #app.gameplay-page :is(.show-zone, .discard-zone) { transition: none; } }

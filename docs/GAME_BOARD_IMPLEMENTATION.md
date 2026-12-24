@@ -122,11 +122,11 @@ What matches the frame:
 - the green felt oval with a wooden rim on a navy page
 - opponents on the upper rim with avatar, name plate and points plate
 - the "Stars" closed deck with the wild joker tucked under it
-- the open pile with View cards beside it, and the SHOW HERE zone
+- the open pile with View cards beside it
 - your hand in groups along the bottom of the felt
 - the bottom bar is yours (frame 11:79205): joined tables as chips with a mini timer ring and a
   your-turn cue, a round + (Add table), your avatar with the turn ring and Current/Total, then Drop
-  (navy outline), Discard (red, trash icon) and Declare (green)
+  (navy outline), Declare (green) and Discard (red, trash icon)
 - opponents keep their total on the seat plate; their round score, the turn ring and the "Player away"
   / "Wrong declare" bubbles sit on their seat
 - your hand as separate fanned groups with a clear gap, Sort at the hand's left edge
@@ -140,12 +140,16 @@ Deliberate differences:
   phones, tablets either way up, desktop) uses the Figma grid board.
 - Invite, Leave, Standings, How to play and Learn rummy moved off the table into the Settings sheet
   (same data attributes and handlers). The site header (profile, How to play) is hidden during play.
-- The only hand tool is Sort; Group appears when two or more cards are selected.
-- Cards can be dragged: within a fan, between groups, to Ungrouped, to a new group, and onto the open pile
-  to discard (see "Drag, sound and vibration" below).
+- The hand tools are Sort, Arrange and Group, as light keys that stand out from the felt. Group is always there
+  and works once two or more cards are selected.
+- Cards can be dragged: within a fan, between groups, to Ungrouped, to a new group, and onto Discard or
+  the open pile to discard (see "Drag, sound and vibration" below).
 - The sidebar is hidden in landscape and on phones. Chat and settings open from
   side buttons.
-- SHOW HERE declares exactly like the Declare button, including the confirmation.
+- Figma's one SHOW HERE box is two places (`styles/11-play-zones.css`): Declare (`.show-zone`) on the left and
+  Discard (`.discard-zone`) on the right. They flank the decks, or sit side by side under them on upright phones.
+  Tap Discard with one card selected, or drop a card on it.
+- Declare works exactly like the Declare button, including the confirmation.
   Tap it with one card selected, or drop a card on it: the dropped card becomes your
   one selected card and the same confirmation opens. Before you have drawn, the drop
   only selects the card and says why you cannot show yet.
@@ -162,9 +166,10 @@ lifetime app.js owns; the pure helpers are in `public/board-state.js` and unit-t
 Drag (Pointer Events, so touch, mouse and pen):
 
 - Mouse and pen: the drag starts once the card has moved more than 8px. A press without movement is a tap.
-- Touch: hold a card for 180ms (it is outlined, "armed"), then move it more than 8px. Moving sooner is the
-  browser's own scroll, sideways through the hand or up and down the page (`touch-action: pan-x pan-y` on
-  hand cards). A quick tap, or a hold released without moving, selects as before. Once a card is armed, its
+- Touch on the game table: a card lifts after 8px with no hold, because the page never scrolls there. Only when
+  the hand is wider than the screen (no `.fits` class, set by `markHandFit`) is a quick sideways swipe a scroll
+  (`touch-action: pan-x`, otherwise `none`). For that sideways case, and on every other page, hold the card for
+  180ms (it is outlined, "armed"), then move it. A quick tap, or a hold released without moving, selects as before. Once a card is armed, its
   own `touchmove` listener and the app's stop the page from scrolling under the finger.
 - While dragging, a lifted copy (`.drag-ghost`, fixed and moved by `transform`) follows the pointer and a
   `.drop-marker` bar shows the insertion point. Work happens in one `requestAnimationFrame` per move:
@@ -172,14 +177,16 @@ Drag (Pointer Events, so touch, mouse and pen):
   an overflowing hand it auto-scrolls. With reduced motion (system setting or Reduce motion) the lifted card
   is not tilted or scaled and a cancelled drop does not glide back.
 - Drops: before or after the card under the pointer, in any group or Ungrouped (`insertionIndex` splits each
-  fanned card at the middle of its visible strip); the `+` zone makes a new group; SHOW HERE keeps its
-  existing declare flow (it selects the card and opens the same confirmation). Escape, a cancelled pointer,
+  fanned card at the middle of its visible strip); the `+` zone makes a new group; Declare keeps its
+  existing flow (it selects the card and opens the same confirmation). Escape, a cancelled pointer,
   a hidden page, rotation or resize cancel the drag; a drop that changes nothing snaps back.
-- Drag to discard: during your discard phase the open pile is outlined (`.discard-ready`) only when that
+- Drag to discard: during your discard phase Discard, Declare and the open pile light up (`.discard-ready`) only when that
   card may be discarded now: the Discard button's rule for one selected card (`gameplayGuidance`), plus the
   pending-action and connection guards. Dropping there sends exactly the Discard button's request,
-  `action('discard', { cardId })`. At any other time the pile is not a target and the card snaps back.
-  There is no drag-to-declare beyond SHOW HERE's existing behaviour.
+  `action('discard', { cardId })`. At any other time the card snaps back, and a drop on Discard says why.
+  Declare and Discard also catch a card let go within 32px (`DROP_REACH`), except over your hand or the decks.
+- `app/card-motion.js` answers a play before the server does: a discarded card leaves the hand and glides to the
+  open pile at once (it comes back if the table refuses), and a drawn card glides from its pile into the hand.
 - Order is stored. Groups were already ordered id lists; the manual order of Ungrouped cards is stored
   beside them (`mr-loose-<code>-<round>` in sessionStorage, written by `saveGroups`). `looseCardIds`
   rebuilds Ungrouped as the stored order first, then any other ungrouped card in hand order (a draw lands at

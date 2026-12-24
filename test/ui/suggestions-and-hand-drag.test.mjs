@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cardTap, center, close, fixture, groupIds, liftCard, lobby, makeGroup, open, phone, pressCard, showHand, waitingScreenshot } from './helpers.mjs';
 
-test('local groups stay scoped to a table and Group appears only for two or more selected cards', async t => {
+test('local groups stay scoped to a table and Group works only with two or more selected cards', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
-  assert.equal(await page.locator('.hand-tools button').count(),2);
+  assert.equal(await page.locator('.hand-tools button').count(),3);
   for (const action of ['undo-arrangement','clear-selection']) assert.equal(await page.locator(`[data-action="${action}"]`).count(),0);
   await page.locator('[data-card="card-0"]').click(cardTap);
-  assert.equal(await page.locator('[data-action="group"]').count(),0);
+  assert.equal(await page.locator('[data-action="group"]').isDisabled(),true);
   for(const id of ['card-1','card-2']) await page.locator(`[data-card="${id}"]`).click(cardTap);
   assert.equal(await page.locator('[data-action="group"]').innerText(),'Group (3)');
   await page.locator('[data-action="group"]').click();
@@ -26,7 +26,7 @@ test('local groups stay scoped to a table and Group appears only for two or more
   for(const id of ['card-5','card-6']) await page.locator(`[data-card="${id}"]`).click(cardTap);
   assert.equal(await page.locator('[data-action="group"]').innerText(),'Group (2)');
   await page.locator('[data-card="card-6"]').click(cardTap);
-  assert.equal(await page.locator('[data-action="group"]').count(),0);
+  assert.equal(await page.locator('[data-action="group"]').isDisabled(),true);
   await page.locator('[data-card="card-5"]').click(cardTap);
   assert.equal(await page.locator('.hand-scroll .selected').count(),0);
   await page.locator('[data-action="sort"]').click();
@@ -154,9 +154,9 @@ test('drop outside or on own group leaves arrangement intact', async t => {
   const {page,requests,errors}=await fixture(t,{width:390,height:844});
   await makeGroup(page,['card-0','card-1','card-2']);
   const before=async()=>{assert.deepEqual(await groupIds(page,'0'),['card-0','card-1','card-2']);assert.equal(await groupIds(page,'loose').then(ids=>ids.length),10);};
-  // Dropped on the decks.
+  // Dropped on the closed deck.
   await liftCard(page,'card-1');
-  const deck=await center(page.locator('.deck-area'));
+  const deck=await center(page.locator('.deck-area [data-draw="stock"]'));
   await page.mouse.move(deck.x,deck.y,{steps:6}); await page.mouse.up(); await before();
   // Held and released in place: no move, and the release is a slow tap that selects the card.
   await pressCard(page,'card-1'); await page.waitForTimeout(300); await page.mouse.up(); await before();

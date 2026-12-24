@@ -1,27 +1,46 @@
 /** Dragging cards to rearrange the hand or discard, with pointer and touch input. */
-import { gameplayGuidance, insertionIndex, looseCardIds, moveCardInHand, reconcileGroups } from '../board-state.js';
-import { S, app, card, saveGroups } from './core.js';
+import { discardBlocker, gameplayGuidance, insertionIndex, looseCardIds, moveCardInHand, reconcileGroups } from '../board-state.js';
+import { S, app, saveGroups, toast } from './core.js';
+import { discardCard, liftGhost } from './card-motion.js';
 import { renderRoom } from './table.js';
-import { action, syncControls } from './sync.js';
+import { syncControls } from './sync.js';
 import { showFromDrop } from './events.js';
 
 // Hand drag, with Pointer Events so touch, mouse and pen all work. A mouse or pen drag starts once the card has
-// moved more than 8px. On touch, hold the card for 180ms first: moving sooner is an ordinary scroll (sideways
-// through the hand, or up and down the page), and a quick tap still selects. While dragging, a lifted copy follows
-// the pointer and a marker shows where the card will land. A drop reorders a fan, moves the card into another
-// group, Ungrouped or a new group (+), discards it on the open pile when discarding is legal, or goes to SHOW HERE
-// (the declaration flow). Anything else snaps the card back. Polls during a drag keep the hand panel (renderRoom).
-export const DRAG_SLOP = 8, TOUCH_HOLD = 180;
+// moved more than 8px. On the game table a finger lifts a card just as fast: the page never scrolls there, so only
+// a sideways swipe through a hand wider than the screen still scrolls. In that case, and on every other page, hold
+// the card for 180ms first. A quick tap still selects. While dragging, a lifted copy follows the pointer and a
+// marker shows where the card will land. A drop reorders a fan, moves the card into another group, Ungrouped or a
+// new group (+), discards it on Discard or the open pile when that is legal, or goes to Declare (the declaration
+// flow). Both places also catch a card let go just outside them. Anything else snaps the card back. Polls during a
+// drag keep the hand panel (renderRoom).
+export const DRAG_SLOP = 8, TOUCH_HOLD = 180, DROP_REACH = 32;
 export const calmMotion = () => document.documentElement.classList.contains('quiet-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const holdingCard = () => !!S.cardDrag && ['armed', 'drag'].includes(S.cardDrag.mode);
 export const preventTouchScroll = event => { if (holdingCard() && event.cancelable) event.preventDefault(); };
 /** A drag discard follows the Discard button's rules for that one card, plus the pending and connection guards. */
 export const dragDiscardLegal = cardId => !!S.state && !S.busy && S.connection === 'connected' && gameplayGuidance(S.state, new Set([cardId])).canDiscard;
 export const handCard = id => app.querySelector(`.hand-scroll [data-card="${CSS.escape(id)}"]`);
-/** What lies under the pointer: a hand position (with the marker's place), the open pile, or SHOW HERE. Reads only. */
+/** Light up every place that takes the held card now: Declare, Discard and the open pile. */
+export const markDropPlaces = ready => { for (const el of app.querySelectorAll('.open-pile, .discard-zone, .show-zone')) el.classList.toggle('discard-ready', ready); };
+/** A hand that fits the screen has nothing to scroll, so its cards lift in any direction (touch-action in CSS). */
+export const markHandFit = () => { const hand = app.querySelector('.hand-scroll'); if (hand && !holdingCard()) hand.classList.toggle('fits', hand.scrollWidth <= hand.clientWidth + 1); };
+const liftsAtOnce = drag => app.classList.contains('gameplay-page') && (!!drag.source.closest('.hand-scroll.fits') || Math.abs(drag.y - drag.y0) > Math.abs(drag.x - drag.x0));
+/** Declare or Discard when the pointer is on it or within DROP_REACH of it, whichever is nearer. Your hand and the decks never count as near. */
+function nearbyPlace(x, y) {
+  let best = null, reach = DROP_REACH;
+  for (const el of app.querySelectorAll('.show-zone, .discard-zone')) {
+    const box = el.getBoundingClientRect(), away = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+    if (box.width && away <= reach) { best = el; reach = away; }
+  }
+  return best;
+}
+/** What lies under the pointer: a hand position (with the marker's place), Discard or the open pile, or Declare. Reads only. */
 export function dragTarget(drag, x, y) {
-  const zone = document.elementFromPoint(x, y)?.closest('#player-hand-panel [data-group], .show-zone[data-action="show"], .open-pile');
+  const under = document.elementFromPoint(x, y);
+  const zone = under?.closest('#player-hand-panel [data-group], .show-zone, .discard-zone, .open-pile') || (under?.closest('#player-hand-panel, .pile') ? null : nearbyPlace(x, y));
   if (!zone) return null;
+  if (zone.classList.contains('discard-zone')) return { kind: drag.discard ? 'discard' : 'blocked', zone };
   if (zone.classList.contains('open-pile')) return drag.discard ? { kind: 'discard', zone } : null;
   if (zone.dataset.action === 'show') return { kind: 'show', zone };
   const key = zone.dataset.group;
@@ -43,7 +62,7 @@ export function dragFrame() {
   const target = dragTarget(S.cardDrag, x, y);
   // Writes only from here: transforms on fixed elements, so the hand never reflows while you drag.
   ghost.style.transform = `translate3d(${x - offset.x}px, ${y - offset.y}px, 0)${S.cardDrag.calm ? '' : ' rotate(-4deg) scale(1.06)'}`;
-  if (target?.zone !== S.cardDrag.target?.zone) { S.cardDrag.target?.zone.classList.remove('drop-target'); target?.zone.classList.add('drop-target'); }
+  if (target?.zone !== S.cardDrag.target?.zone) { S.cardDrag.target?.zone.classList.remove('drop-target'); if (target && target.kind !== 'blocked') target.zone.classList.add('drop-target'); }
   marker.hidden = !target?.marker;
   if (target?.marker) { marker.style.height = `${target.marker.height}px`; marker.style.transform = `translate3d(${target.marker.x - 2}px, ${target.marker.top}px, 0)`; }
   S.cardDrag.target = target;
@@ -54,16 +73,12 @@ export function startCardDrag() {
   clearTimeout(S.cardDrag.timer);
   const source = handCard(S.cardDrag.cardId), panel = document.querySelector('#player-hand-panel');
   if (!source || !panel) { endCardDrag(false); return; }
-  const rect = source.getBoundingClientRect(), ghost = source.cloneNode(true), marker = document.createElement('div');
-  ghost.removeAttribute('data-card'); ghost.removeAttribute('id'); ghost.setAttribute('aria-hidden', 'true'); ghost.tabIndex = -1;
-  ghost.classList.remove('drag-armed'); ghost.classList.add('drag-ghost');
-  ghost.style.width = `${rect.width}px`; ghost.style.height = `${rect.height}px`;
+  const rect = source.getBoundingClientRect(), ghost = liftGhost(source), marker = document.createElement('div');
   marker.className = 'drop-marker'; marker.hidden = true; marker.setAttribute('aria-hidden', 'true');
   Object.assign(S.cardDrag, { mode: 'drag', ghost, marker, calm: calmMotion(), discard: dragDiscardLegal(S.cardDrag.cardId), offset: { x: S.cardDrag.x0 - rect.left, y: S.cardDrag.y0 - rect.top } });
   document.body.append(ghost, marker);
   source.classList.remove('drag-armed'); source.classList.add('drag-source'); panel.classList.add('dragging');
-  // The open pile lights up only when this card may be discarded there now.
-  if (S.cardDrag.discard) app.querySelector('.open-pile')?.classList.add('discard-ready');
+  markDropPlaces(S.cardDrag.discard);
   try { document.documentElement.setPointerCapture(S.cardDrag.pointerId); } catch { /* The pointer may already be gone. */ }
   dragFrame();
 }
@@ -96,7 +111,8 @@ export function endCardDrag(drop) {
     if (drop && S.state.hand.some(c => c.id === cardId)) S.selected.has(cardId) ? S.selected.delete(cardId) : S.selected.add(cardId);
     renderRoom(); if (drop) handCard(cardId)?.focus({ preventScroll: true }); return;
   }
-  if (target?.kind === 'discard' && dragDiscardLegal(cardId)) { ghost.remove(); if (drag.stale) renderRoom(); action('discard', { cardId }); return; }
+  if (target?.kind === 'discard' && dragDiscardLegal(cardId)) { if (drag.stale) renderRoom(); discardCard(cardId, ghost); return; }
+  if (target?.kind === 'blocked') toast(discardBlocker(S.state, new Set([cardId])) || 'Wait for the table to update, then discard.', true);
   if (target?.kind === 'show') { ghost.remove(); showFromDrop(cardId); return; }
   const next = target?.kind === 'hand' && S.state.hand.some(c => c.id === cardId) ? moveCardInHand(S.groups, looseCardIds(S.state.hand, S.groups, S.looseOrder), cardId, target.drop) : null;
   if (next) {
@@ -126,8 +142,8 @@ export function install() {
     if (!S.cardDrag || event.pointerId !== S.cardDrag.pointerId) return;
     S.cardDrag.x = event.clientX; S.cardDrag.y = event.clientY;
     if (Math.hypot(S.cardDrag.x - S.cardDrag.x0, S.cardDrag.y - S.cardDrag.y0) > DRAG_SLOP) {
-      // An early touch move is the browser's scroll; a held touch, a mouse or a pen lifts the card.
-      if (S.cardDrag.mode === 'pending' && S.cardDrag.touch) { clearTimeout(S.cardDrag.timer); S.cardDrag.mode = 'scroll'; }
+      // An early touch move may be the browser's scroll (liftsAtOnce); otherwise a held touch, a mouse or a pen lifts the card.
+      if (S.cardDrag.mode === 'pending' && S.cardDrag.touch && !liftsAtOnce(S.cardDrag)) { clearTimeout(S.cardDrag.timer); S.cardDrag.mode = 'scroll'; }
       else if (['pending', 'armed'].includes(S.cardDrag.mode)) startCardDrag();
     }
     if (S.cardDrag?.mode === 'drag') { event.preventDefault(); scheduleDragFrame(); }
@@ -140,7 +156,7 @@ export function install() {
   window.addEventListener('pagehide', () => endCardDrag(false));
   // Turning the phone moves every target, so a drag in progress is cancelled, not dropped.
   window.addEventListener('orientationchange', () => endCardDrag(false));
-  window.addEventListener('resize', () => { if (S.cardDrag?.mode === 'drag') endCardDrag(false); });
+  window.addEventListener('resize', () => { if (S.cardDrag?.mode === 'drag') endCardDrag(false); markHandFit(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && holdingCard()) { event.preventDefault(); endCardDrag(false); } });
   // Once a card is held, the page must not scroll under the finger.
   app.addEventListener('touchmove', preventTouchScroll, { passive: false });

@@ -123,16 +123,17 @@ test('main and offline entry points load the shared design after screen geometry
   assert.match(html,/class="skip-link" href="#app"/);assert.match(html,/<main id="app" tabindex="-1"/);
 });
 
-test('hand toolbar shows Sort and Arrange, and Group only with two or more selected', () => {
+test('hand toolbar always shows Sort, Arrange and Group; Group waits for two selected cards', () => {
   for (const picked of [[], ['c0']]) {
     const html = gameplayMarkup(gameplayState(), [], new Set(picked), '', '', gameplayHelpers);
     assert.match(html, /data-action="sort"/);
     assert.match(html, /<button type="button" class="text-button arrange-button" data-action="arrange" >[^]*Arrange<\/button>/);
-    for (const action of ['group', 'undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
+    assert.match(html, /data-action="group" disabled/);
+    for (const action of ['undo-arrangement', 'clear-selection']) assert.doesNotMatch(html, new RegExp(`data-action="${action}"`));
   }
   assert.match(gameplayMarkup({ ...gameplayState(), status: 'lobby' }, [], new Set(), '', '', gameplayHelpers), /data-action="arrange" disabled/);
   const two = gameplayMarkup(gameplayState(), [], new Set(['c0', 'c1']), '', '', gameplayHelpers);
-  assert.match(two, /data-action="group"/);
+  assert.match(two, /data-action="group" >Group \(2\)</);
 });
 
 test('hand groups carry drop targets and a trailing new-group zone', () => {
@@ -173,6 +174,19 @@ test('show zone is enabled only on your turn after drawing with one card selecte
     assert.match(html, /aria-disabled="true"/);
     assert.match(html, /title="[^"]+"/);
   }
+});
+
+test('Declare and Discard are separate places on the felt; Discard says why it cannot be used', () => {
+  const zone = html => html.match(/<button[^>]*class="discard-zone"[^>]*>/)?.[0] || '';
+  const drawn = () => { const s = gameplayState(); s.phase = 'discard'; s.hand = [...s.hand, { id: 'c13', rank: 2, suit: 'S' }]; return s; };
+  const ready = zone(gameplayMarkup(drawn(), [], new Set(['c13']), '', '', gameplayHelpers));
+  assert.match(ready, /data-action="discard-zone"/); assert.doesNotMatch(ready, /aria-disabled/);
+  assert.match(zone(gameplayMarkup(gameplayState(), [], new Set(['c1']), '', '', gameplayHelpers)), /aria-disabled="true" title="Draw a card before you discard\."/);
+  assert.match(zone(gameplayMarkup(drawn(), [], new Set(), '', '', gameplayHelpers)), /title="Drag a card here, or select one card first\."/);
+  const other = drawn(); other.turn = 'friend';
+  assert.match(zone(gameplayMarkup(other, [], new Set(['c1']), '', '', gameplayHelpers)), /title="You can discard on your turn\."/);
+  const same = drawn(); same.drawnOpen = 'c13';
+  assert.match(zone(gameplayMarkup(same, [], new Set(['c13']), '', '', gameplayHelpers)), /title="You just picked this card/);
 });
 
 test('the control bar is yours: table switcher slot, your ring and scores, then Drop, Discard and Declare', () => {

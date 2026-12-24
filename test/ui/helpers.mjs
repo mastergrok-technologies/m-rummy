@@ -282,7 +282,7 @@ export async function voiceTable(t, { ids = ['alice', 'bob'], viewport = { width
 }
 // Everything the call controls must stay clear of on the Figma table, upright and sideways.
 export const voiceObstacles = ['.table-header-info', '#table-switcher .table-tab', '#table-switcher .add-table', '.board-toolbar .button', '.room-heading .button',
-  '.room-heading .leave-button', '.site-header .profile-button', '#rules-button', '.seat', '.deck-area .card-back', '.open-pile', '.show-zone', '.hand-scroll',
+  '.room-heading .leave-button', '.site-header .profile-button', '#rules-button', '.seat', '.deck-area .card-back', '.open-pile', '.show-zone', '.discard-zone', '.hand-scroll',
   '.hand-tools .text-button', '[data-action="discard"]', '[data-action="declare"]', '[data-action="drop"]', '.control-bar'];
 /** Problems with the call controls' placement: off screen, under 44px, or overlapping another control or the table. */
 export const voiceFit = page => page.evaluate(obstacles => {
