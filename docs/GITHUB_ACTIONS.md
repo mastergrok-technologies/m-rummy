@@ -107,6 +107,7 @@ In the same settings page, under **Variables**, add:
 | `HOSTINGER_SSH_PORT` | Optional; defaults to `65002`; confirm in hPanel |
 | `HOSTINGER_PHP_BINARY` | Optional; defaults to `php`; use the verified CLI executable/path if your account requires another PHP binary |
 | `HOSTINGER_DEPLOY_WAIT_MINUTES` | Optional; defaults to `30`. How long a deployment waits for live rounds to finish (0–60; `0` fails at once) |
+| `HOSTINGER_SSH_RETRY_DELAYS` | Optional; defaults to `10 20 30 45 60`. Seconds between SSH reachability checks before anything is uploaded (up to ten numbers). With the default, a Hostinger SSH outage of up to about 2½ minutes only delays the deployment |
 
 Keep `HOSTINGER_DEPLOY_ENABLED` as a **repository-level variable**, because it is evaluated before the deployment job starts. Do not include quotes in the variable values.
 
@@ -151,6 +152,7 @@ Normal pushes to `main` never cancel rounds.
 | Deploy job skipped | Set the repository variable `HOSTINGER_DEPLOY_ENABLED` to `true`, use `main`, and confirm syntax checks and release packaging passed. |
 | Missing secret / key parse error | Check all four secret names and the full unencrypted private key, including newlines. |
 | Host key verification failed | Check the same host/IP and port against hPanel; update the verified known-hosts secret only after confirming the fingerprint. |
+| `ssh: connect to host … Connection timed out` | Hostinger's SSH port was unreachable from GitHub for longer than the retry window. The job waits with a harmless `true` command before changing anything and then stops with "Nothing was changed on the server"; rerun the failed job. All later steps share one SSH connection, and only the TCP connect is retried (never a command). |
 | Permission denied (publickey) | Authorize the matching `.pub` key on the correct Hostinger account; confirm the username. |
 | Target directory refused | Keep the private site directory outside public_html; set HOSTINGER_PUBLIC_PATH for a nested subdomain. Both configured directories must exist and be real, not symlinks. |
 | PHP CLI too old | Verify `php -v` over SSH and set `HOSTINGER_PHP_BINARY` to the available 8.2+ executable. |
