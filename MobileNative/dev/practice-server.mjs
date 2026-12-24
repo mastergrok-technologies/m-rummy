@@ -1,7 +1,8 @@
 // A stand-in for the PHP server, for trying the app on an emulator without PHP or real accounts: npm run practice
 // It copies the API's shapes and checks (cookie, CSRF, version, whose turn), NOT the full rules: the hand is always the
 // same, one card short of a win, and only that winning hand can be declared. Any username and password signs in.
-//   POST /dev/fail {"times":3} makes the next moves fail; /dev/say {"text":"Hi"} speaks as a bot; /dev/invite sends an invite.
+//   POST /dev/fail {"times":3} makes the next moves fail; /dev/say {"text":"Hi"} speaks as a bot; /dev/invite sends an invite;
+//   /dev/join seats a friend, and a friends table deals when it is full.
 //   WAIT=800 adds a delay to every reply; TURN=900000 gives long turns.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -25,7 +26,7 @@ const invite = () => { invites = [{ id: hex(8), fromName: 'Priya', code: '48213'
 const log = text => { room.activity.unshift({ id: hex(8), text, time: Date.now() }); room.activity.length = Math.min(room.activity.length, 15); };
 const say = (p, text) => { room.messages.push({ id: hex(8), name: p.name, playerId: p.id, text, time: Date.now() }); room.version++; };
 const account = s => ({ id: s.id, name: s.name, username: s.name.toLowerCase(), avatar, points, wins: 4, roundsPlayed: 11, bonus, social: { requests: requests.length, invites } });
-const newRoom = (s, options = {}) => { room = { code: String(10000 + Math.floor(Math.random() * 90000)), host: s.id, status: 'lobby', round: 0, version: 0, players: [player(s.id, s.name, false)], stock: [], discard: [], indicator: null, turn: 0, phase: 'draw', deadline: 0, result: null, messages: [], activity: [], history: [], mode: options.mode || 'points', target: options.target || 0, quick: false, quickStartAt: null }; };
+const newRoom = (s, options = {}) => { room = { code: String(10000 + Math.floor(Math.random() * 90000)), host: s.id, status: 'lobby', round: 0, version: 0, players: [player(s.id, s.name, false)], stock: [], discard: [], indicator: null, turn: 0, phase: 'draw', deadline: 0, result: null, messages: [], activity: [], history: [], mode: options.mode || 'points', target: options.target || 0, quick: false, quickStartAt: null, seats: Number(options.seats) || 0, value: Number(options.value) || null }; };
 const need = (ok, message, status) => { if (!ok) throw new Refused(message, status); };
 const player = (id, name, bot) => ({ id, name, bot, hand: [], dropped: false, penalty: 0, total: 0, turns: 0, spectator: false, eliminated: 0, sitOut: false });
 const next = () => { do room.turn = (room.turn + 1) % room.players.length; while (room.players[room.turn].dropped); room.phase = 'draw'; room.drawnOpen = null; room.deadline = Date.now() + TURN; room.botAt = Date.now() + 1500; };
@@ -48,7 +49,7 @@ const view = id => {
   return { code: room.code, host: room.host, status: room.status, round: room.round, version: room.version, me: id, hand: me.hand, handValue: me.hand.length === 13 ? 10 : null,
     players: room.players.map(({ hand, ...p }) => ({ ...p, count: hand.length, presence: p.bot ? 'bot' : 'online', avatar: null })), stockCount: room.stock.length, topDiscard: room.discard.at(-1) ?? null,
     indicator: room.indicator, wildRank: room.indicator?.rank ?? 0, turn, phase: room.phase, deadline: room.deadline, serverTime: Date.now(), drawnOpen: turn === id ? room.drawnOpen : null,
-    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt };
+    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value };
 };
 const actions = {
   addBot(me, { level = 'medium' } = {}) { need(room.players.length < 6, 'This table is full.'); room.players.push({ ...player(`bot-${hex(8)}`, `Bot ${room.players.length}`, true), level }); },
@@ -84,6 +85,7 @@ async function handle(request, response, body) {
   const url = new URL(request.url, 'http://x'), route = url.pathname.replace('/api/', '');
   if (url.pathname === '/dev/fail') { failures = body.times ?? 1; return { ok: true }; }
   if (url.pathname === '/dev/say') { say(room.players.find(p => p.bot), body.text); return { ok: true }; }
+  if (url.pathname === '/dev/join') { room.players.push(player(`friend-${hex(4)}`, ['Priya', 'Ravi', 'Meena'][room.players.length - 1] || 'Friend', false)); if (room.seats === room.players.length) actions.start(); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/invite') { invite(); return { ok: true }; }
   let token = /mr_session=(\w+)/.exec(request.headers.cookie || '')?.[1], session = sessions.get(token);
   const open = data => { sessions.delete(token); token = hex(32); session = { csrf: hex(24), ...data }; sessions.set(token, session); response.setHeader('Set-Cookie', `mr_session=${token}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict`); return sessionView(session); };

@@ -20,7 +20,7 @@ export function Play({ game, onTab, onCreate, onJoin }) {
     {turn && <TableRow table={turn} index={tables.indexOf(turn)} onOpen={() => game.enter(turn.code)} />}
     <View style={styles.felt}>
       <View accessible={false} style={styles.fan}>{fan.map((card, i) => <View key={i} style={{ marginLeft: i ? -26 : 0, transform: [{ rotate: `${(i - 1) * 11}deg` }, { translateY: i === 1 ? -5 : 3 }] }}><CardFace card={card} width={50} height={71} /></View>)}</View>
-      <Text display style={{ fontSize: 30, lineHeight: 40 }}>Quick Play</Text><Text style={[styles.onFelt, { marginRight: 125 }]}>Sit with other players now. Bots fill the empty seats.</Text>
+      <Text display style={{ fontSize: 30, lineHeight: 40 }}>Quick Play</Text><Text style={[styles.onFelt, { marginRight: 125 }]}>Play with anyone online. Bots fill the empty seats.</Text>
       <Choice label="Game" choices={modes} value={modeKey(choice)} onChange={pick} />
       <Text style={[styles.onFelt, { fontSize: 13.5 }]}>{modeDescription(choice.mode, choice.target)}</Text>
       <Button title="Play now" busy={busy} disabled={full} onPress={() => game.quickPlay(choice.mode, choice.target)} />
@@ -30,6 +30,7 @@ export function Play({ game, onTab, onCreate, onJoin }) {
       <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} kind="secondary" title="Create table" disabled={full} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={full} onPress={onJoin} /></View></View>
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>Practise against a bot</Text>
       <Choice label="Bot level" choices={botLevels} value={choice.botLevel} onChange={botLevel => saveSettings({ botLevel })} />
+      <Text soft>Losing to a bot costs play points. Beating one pays nothing.</Text>
       <Button kind="secondary" title="Deal the cards" busy={busy} disabled={full} onPress={() => game.practice(choice.botLevel, 'points', 0)} /></View>
     <Bonus game={game} bonus={account?.bonus} />
     <View style={styles.record}>{[['Wins', account?.wins], ['Rounds', account?.roundsPlayed], ['Points', account?.points]].map(([label, value]) => <View key={label} style={{ flex: 1 }}><Text strong style={{ fontSize: 21 }}>{number(value)}</Text><Text soft>{label}</Text></View>)}</View>

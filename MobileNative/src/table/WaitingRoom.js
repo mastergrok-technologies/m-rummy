@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Page } from '../home/Page.js';
 import { Avatar, Button, Choice, IconButton, Text, useBack, useNow } from '../ui.js';
-import { botLevels, deals, fromKey, modeDescription, modeKey, modeLabel, modes } from '../modes.js';
+import { botLevels, deals, fromKey, modeDescription, modeKey, modeLabel, modes, valueText } from '../modes.js';
 import { saveSettings, useSettings } from '../settings.js';
 import { ChatSheet } from '../social/ChatSheet.js';
 import { InviteSheet } from '../social/InviteSheet.js';
@@ -16,11 +16,13 @@ export function Countdown({ room, offset, style }) {
   return <Text strong style={[{ color: color.marigold }, style]}>{room.quickStartAt ? `${what} in ${seconds}s` : `${what} starts when the table is ready`}</Text>;
 }
 export function WaitingRoom({ game }) {
-  const { room, busy, act, unread } = game, host = room.host === room.me, { botLevel } = useSettings(), [open, setOpen] = useState(null), seats = Array.from({ length: 6 }, (_, i) => room.players[i]);
+  const { room, busy, act, unread } = game, host = room.host === room.me, { botLevel } = useSettings(), [open, setOpen] = useState(null), total = room.seats || 6, seats = Array.from({ length: total }, (_, i) => room.players[i]);
+  const missing = room.seats ? total - room.players.length : 0, waitingFor = `Waiting for ${missing} more ${missing === 1 ? 'friend' : 'friends'}`;
   useBack(game.minimise);
   const setMode = choice => act('setMode', { mode: choice.mode, target: choice.target });
   return <View style={{ flex: 1 }}><Page>
     <View style={styles.head}><IconButton icon="back" label="Back to your tables" onPress={game.minimise} /><View style={{ flex: 1 }}><Text display style={{ fontSize: 25, lineHeight: 34 }}>{room.quick ? 'Quick Play' : 'Waiting room'}</Text><Text selectable>Code <Text strong style={{ fontSize: 20, letterSpacing: 1 }}>{room.code}</Text></Text></View><IconButton icon="chat" label="Table talk" count={unread} onPress={() => setOpen('chat')} /></View>
+    {missing > 0 && <View><Text strong style={{ fontSize: 18, color: color.marigold }}>{waitingFor}</Text><Text soft>The cards are dealt when everyone is here.</Text></View>}
     <Countdown room={room} offset={game.clockOffset} style={{ fontSize: 18 }} />
     <View style={styles.seats}>{seats.map((player, i) => player
       ? <View key={player.id} style={styles.seat}><Avatar person={player} seat={i} size={50} /><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text><Text soft numberOfLines={1} style={{ fontSize: 12.5 }}>{player.bot ? `Bot, ${player.level || 'medium'}` : player.id === room.host ? 'Host' : ['away', 'offline'].includes(player.presence) ? 'Away' : 'Ready'}</Text>
@@ -29,10 +31,10 @@ export function WaitingRoom({ game }) {
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>{host && !room.quick ? 'Game' : modeLabel(room.mode, room.target)}</Text>
       {host && !room.quick && <Choice label="Game" choices={modes} value={modeKey(room)} disabled={busy} onChange={key => setMode(fromKey(key, room))} />}
       {host && !room.quick && room.mode === 'deals' && <Choice label="Number of deals" choices={deals} value={room.target} disabled={busy} onChange={target => setMode({ mode: 'deals', target })} />}
-      <Text soft>{modeDescription(room.mode, room.target)}</Text></View>
-    {host && <View style={{ gap: 10 }}><Text strong style={styles.heading}>Add a bot</Text><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} /><Button kind="secondary" title="Add bot" disabled={busy || room.players.length >= 6} onPress={() => act('addBot', { level: botLevel })} /></View>}
-    <View style={{ gap: 10 }}>{host ? <Button title={room.players.length < 2 ? 'Waiting for one more player' : 'Deal the cards'} busy={busy} disabled={room.players.length < 2} onPress={() => act('start')} /> : <Text style={{ textAlign: 'center' }}>{room.quick ? 'The cards are dealt automatically.' : 'Your host will deal the cards.'}</Text>}
-      <Button kind="secondary" title="Invite friends" disabled={room.players.length >= 6} onPress={() => setOpen('invite')} /><Button kind="plain" title="Leave table" disabled={busy} onPress={game.leave} /></View>
+      <Text soft>{modeDescription(room.mode, room.target)}</Text>{!!room.value && <Text soft>Points value {room.value}. {valueText(room.value)}</Text>}</View>
+    {host && !room.seats && <View style={{ gap: 10 }}><Text strong style={styles.heading}>Add a bot</Text><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} /><Button kind="secondary" title="Add bot" disabled={busy || room.players.length >= 6} onPress={() => act('addBot', { level: botLevel })} /></View>}
+    <View style={{ gap: 10 }}>{missing > 0 ? null : host ? <Button title={room.players.length < 2 ? 'Waiting for one more player' : 'Deal the cards'} busy={busy} disabled={room.players.length < 2} onPress={() => act('start')} /> : <Text style={{ textAlign: 'center' }}>{room.quick ? 'The cards are dealt automatically.' : 'Your host will deal the cards.'}</Text>}
+      <Button kind="secondary" title="Invite friends" disabled={room.players.length >= total} onPress={() => setOpen('invite')} /><Button kind="plain" title="Leave table" disabled={busy} onPress={game.leave} /></View>
   </Page>
     {open === 'chat' && <ChatSheet game={game} onClose={() => setOpen(null)} />}{open === 'invite' && <InviteSheet game={game} onClose={() => setOpen(null)} />}</View>;
 }

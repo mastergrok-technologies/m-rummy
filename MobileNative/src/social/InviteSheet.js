@@ -13,7 +13,7 @@ export function InviteSheet({ game, onClose }) {
   return <Sheet title="Invite" onClose={onClose} footer={<Button title="Share invite link" onPress={share} />}>
     <Text selectable>Table code: <Text strong style={{ fontSize: 17, letterSpacing: 1 }}>{room.code}</Text></Text>
     {room.hasPassword && <Text soft>This table has a password. Send it separately to anyone using the link; friends invited below don’t need it.</Text>}
-    {(data?.friends || []).map(friend => <Person key={friend.username} person={friend}><Button small kind="secondary" title={sent.has(friend.username) ? 'Invited' : 'Invite'} label={`Invite ${friend.name}`} disabled={busy || sent.has(friend.username) || room.players.length >= 6} onPress={() => invite(friend.username)} /></Person>)}
+    {(data?.friends || []).map(friend => <Person key={friend.username} person={friend}><Button small kind="secondary" title={sent.has(friend.username) ? 'Invited' : 'Invite'} label={`Invite ${friend.name}`} disabled={busy || sent.has(friend.username) || room.players.length >= (room.seats || 6)} onPress={() => invite(friend.username)} /></Person>)}
     {status === 'loading' && <Text soft>Loading your friends…</Text>}{status === 'error' && <Text soft>{error}</Text>}
     {status === 'ready' && !data.friends.length && <View><Text soft>Add friends from the Friends page to invite them here in one tap.</Text></View>}
   </Sheet>;
