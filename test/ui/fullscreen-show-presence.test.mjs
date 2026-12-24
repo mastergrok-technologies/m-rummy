@@ -315,7 +315,7 @@ for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }
     assert.equal(await page.getByRole('button', { name: 'Unmute' }).getAttribute('aria-pressed'), 'true');
     assert.deepEqual(await voiceFit(page), [], 'muted');
     // Muted reads at a glance: the pressed Mute is filled with the accent colour, even under the pointer.
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-voice="mute"]')).backgroundColor === 'rgb(242, 163, 27)', null, { timeout: 2000 });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-voice="mute"]')).backgroundColor === 'rgb(240, 162, 26)', null, { timeout: 2000 });
     await voiceShot(page, `voice-${viewport.width}x${viewport.height}`);
     assert.deepEqual(a.errors, []);
   });

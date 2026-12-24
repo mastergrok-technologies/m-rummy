@@ -84,6 +84,19 @@ This PR starts the modularization without changing backend routes or deployment 
 
 ## Shared visual foundation
 
+### Palette and type (one set for every screen)
+
+| Token | Hex | Role |
+| --- | --- | --- |
+| `--ink` | `#232a5c` | Text, headers, the brand |
+| `--paper` | `#f5f4fa` | Page background (a cool, indigo-tinted white) |
+| `--felt` | `#0e6b50` | The table, Play / Join buttons, wins (`--felt-hover`, `--felt-soft`) |
+| `--marigold` | `#f0a21a` | Your turn, rewards, badges: the one bright accent (`--on-marigold` for text on it) |
+| `--sindoor` | `#c33a2c` | Losses, red suits, warnings (`--sindoor-soft`) |
+| `--brass` | `#9a7224` | Fine lines, earned-badge outlines |
+
+`--ink-soft`, `--line`, `--pill` and `--surface` complete the day set; the night table chrome is an indigo evening (`--night-*`). The older `--ui-*` tokens and the Figma screens' `--hm-*` tokens are mapped onto this palette, so new rules should use the named tokens above. Labels are sentence case, never all caps. The type scale is `--fs-xs` 12 to `--fs-xxl` 34 (12, 14, 16, 20, 26, 34): Rozha One for display, Onest for everything else.
+
 `public/design-system.css` owns tokens (day palette `--ui-*`, night table palette `--night-*`, felt and card colours), the self-hosted fonts in `public/fonts/` (Rozha One for display, Onest for text; SIL OFL licences alongside), base elements and shared controls (buttons, forms, tabs, dialogs, toast). Everything after the tokens is wrapped in `:where()` so it has zero specificity. It still loads after `style.css`, but any screen rule wins without `!important`.
 
 `public/styles/*.css` (nine files, loaded in name order; `01-…` first) own every screen: landing, home, the night-theme table pages (`#app.room-page`), the waiting room, results, hand dock, sidebar and all dialog contents. Home and accounts use the light day theme. Any table page switches the page to the night theme through `body:has(#app.room-page)`. Dialogs always use the day theme.

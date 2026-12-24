@@ -153,13 +153,13 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
 }
 .tutorial-welcome-label, .tutorial-pure-kicker, .tutorial-joker-kicker, .tutorial-set-kicker, .tutorial-scoring-kicker, .tutorial-declare-kicker { font-size: 12px; font-weight: 600; color: #f2c46d; }
 .tutorial-pure-intro strong, .tutorial-joker-intro strong, .tutorial-set-intro strong, .tutorial-scoring-intro strong, .tutorial-declare-intro strong { font-family: var(--ui-display); font-weight: 400; font-size: 24px; line-height: 1.15; }
-.tutorial-pure-intro > span, .tutorial-joker-intro > span, .tutorial-set-intro > span { font-size: 15px; color: #d6e8e6; }
-#tutorial-dialog .tutorial-welcome p, #tutorial-dialog [class$="-intro"] p, #tutorial-dialog [class$="-intro"] li { color: #d6e8e6; font-size: 14px; }
+.tutorial-pure-intro > span, .tutorial-joker-intro > span, .tutorial-set-intro > span { font-size: 15px; color: var(--night-muted); }
+#tutorial-dialog .tutorial-welcome p, #tutorial-dialog [class$="-intro"] p, #tutorial-dialog [class$="-intro"] li { color: var(--night-muted); font-size: 14px; }
 .tutorial-declare-intro ol { display: grid; gap: 4px; }
 .tutorial-welcome-flow, .tutorial-scoring-breakdown { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .tutorial-welcome-flow > span:not(.tutorial-flow-arrow), .tutorial-scoring-breakdown > span:not([aria-hidden]) { display: grid; justify-items: center; min-width: 76px; padding: 10px 12px; border-radius: 14px; background: #ffffff14; }
 .tutorial-welcome-flow strong, .tutorial-scoring-breakdown b { font-family: var(--ui-display); font-weight: 400; font-size: 30px; line-height: 1; }
-.tutorial-welcome-flow small, .tutorial-scoring-breakdown small { font-size: 12px; color: #a9c3c2; }
+.tutorial-welcome-flow small, .tutorial-scoring-breakdown small { font-size: 12px; color: var(--night-muted); }
 .tutorial-flow-arrow, .tutorial-scoring-breakdown > span[aria-hidden] { color: var(--ui-accent); font-size: 20px; }
 .tutorial-scoring-total { background: var(--ui-accent) !important; color: var(--ui-on-accent); }
 .tutorial-scoring-total small { color: #5a3b00 !important; }
@@ -259,7 +259,7 @@ button.settings-option:hover:not(:disabled) { background: var(--ui-surface-soft)
   /* Actions stay under the thumb while you scroll the table. */
   .hand-footer {
     position: sticky; bottom: 0; z-index: 5; margin: 0 -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    background: #103439f2; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 0 0 22px 22px;
+    background: #1d2350f2; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 0 0 22px 22px;
   }
   .hand-decision { flex-basis: 100%; gap: 12px; }
   .selection-summary strong { font-size: 15px; }

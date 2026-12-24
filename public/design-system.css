@@ -14,43 +14,70 @@
 }
 
 :root {
-  /* Day: home, accounts and every utility dialog. */
-  --ui-canvas: #eef3f2;
-  --ui-surface: #ffffff;
-  --ui-surface-soft: #e6efee;
-  --ui-text: #0e2f35;
-  --ui-muted: #4a6266;
-  --ui-border: #cbdada;
-  --ui-primary: #0d5c63;
-  --ui-primary-hover: #08464c;
-  --ui-on-primary: #ffffff;
-  --ui-accent: #f2a31b;
-  --ui-accent-hover: #ffb93d;
-  --ui-on-accent: #2a1a00;
-  --ui-focus: #a35f00;
-  --ui-danger: #b3261e;
-  --ui-danger-soft: #fdeceb;
-  --ui-success: #18794e;
-  --ui-success-soft: #e3f4ea;
-  --ui-disabled: #e3eaea;
-  --ui-disabled-text: #56686b;
+  /* M Rummy palette: an evening of cards at home. One set of colours for every screen.
+     Indigo ink for words, block-print white for pages, felt for play, marigold for your turn and rewards,
+     sindoor for losses and red suits, brass for fine lines. docs/frontend-modules.md lists the roles. */
+  --ink: #232a5c;
+  --ink-soft: #4b5280;
+  --paper: #f5f4fa;
+  --surface: #ffffff;
+  --line: #e2e1ee;
+  --pill: #ebeaf4;
+  --felt: #0e6b50;
+  --felt-hover: #0a5740;
+  --felt-soft: #e2f1ea;
+  --marigold: #f0a21a;
+  --marigold-hover: #f7b53c;
+  --on-marigold: #2b1b00;
+  --sindoor: #c33a2c;
+  --sindoor-soft: #fbeae7;
+  --brass: #9a7224;
 
-  /* Night: the table, waiting room and round results. */
-  --night-bg: #0a2629;
-  --night-surface: #103439;
-  --night-raised: #16434a;
-  --night-line: #275a61;
-  --night-text: #f2f6f4;
-  --night-muted: #a9c3c2;
-  --felt-light: #157278;
-  --felt-dark: #0b4549;
+  /* Day: home, accounts and every utility dialog. */
+  --ui-canvas: #f5f4fa;
+  --ui-surface: #ffffff;
+  --ui-surface-soft: #ebeaf4;
+  --ui-text: #232a5c;
+  --ui-muted: #4b5280;
+  --ui-border: #d3d2e3;
+  --ui-primary: #0e6b50;
+  --ui-primary-hover: #0a5740;
+  --ui-on-primary: #ffffff;
+  --ui-accent: #f0a21a;
+  --ui-accent-hover: #f7b53c;
+  --ui-on-accent: #2b1b00;
+  --ui-focus: #9a5a00;
+  --ui-danger: #b0322a;
+  --ui-danger-soft: #fbeae7;
+  --ui-success: #0e6b50;
+  --ui-success-soft: #e2f1ea;
+  --ui-disabled: #e6e5ef;
+  --ui-disabled-text: #565b80;
+
+  /* Night: the table chrome, waiting room and round results (an indigo evening around the felt). */
+  --night-bg: #151a3b;
+  --night-surface: #1d2350;
+  --night-raised: #262d62;
+  --night-line: #3a4180;
+  --night-text: #f4f3fa;
+  --night-muted: #b7b9d8;
+  --felt-light: #13835f;
+  --felt-dark: #0b5440;
 
   /* Playing cards. */
-  --card-face: #fffdf6;
-  --card-edge: #d9d2bf;
-  --suit-red: #c22f25;
-  --suit-black: #14262a;
-  --card-gold: #b8861b;
+  --card-face: #fffdf8;
+  --card-edge: #d8d3c6;
+  --suit-red: #c33a2c;
+  --suit-black: #1b2048;
+  --card-gold: #9a7224;
+
+  /* Type scale (Elements of Typographic Style ratios): 12, 14, 16, 20, 26, 34. */
+  --fs-xs: 12px;
+  --fs-s: 14px;
+  --fs-m: 16px;
+  --fs-l: 20px;
+  --fs-xl: 26px;
+  --fs-xxl: 34px;
 
   --ui-font: 'Onest', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --ui-display: 'Rozha One', 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
