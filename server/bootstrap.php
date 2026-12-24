@@ -193,6 +193,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
         rummy_require(count($store['rooms']) < $config['max_rooms'], 'Server is full. Please try later.');
         $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '', $input['mode'] ?? null, $input['target'] ?? null);
+        $room = rummy_table_terms($input['seats'] ?? null, $input['value'] ?? null) + $room;
         $room['code'] = rummy_free_code($store);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
@@ -215,6 +216,10 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         $invited = array_key_exists('invite', $input);
         if ($invited && rummy_find($room, $id) === null) rummy_take_invite($store, $id, $input['invite'], $code);
         rummy_join($room, $id, $store['users'][$id]['name'], $input['password'] ?? '', $invited);
+        // A friends table deals its first round by itself, once the last friend sits down.
+        if (!empty($room['seats']) && $room['status'] === 'lobby' && $room['round'] === 0 && count($room['players']) >= $room['seats']) {
+            rummy_start($room, $room['host'], array_keys($store['users']), (int)($config['point_value'] ?? 1));
+        }
         return rummy_room_view($store, $room, $id, $config);
     }
     rummy_require(rummy_find($room, $id) !== null, 'Join this room first.');

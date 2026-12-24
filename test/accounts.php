@@ -142,6 +142,12 @@ test('Practice rounds settle as ineligible so results can explain why no points 
     rummy_start($r, 'p0', array_keys($s['users'])); rummy_finish($r, 2); rummy_settle($s, $r);
     same($r['result']['pointsAward']['eligible'], true); same($r['result']['pointsAward']['amount'], 0);
     same($r['result']['pointsAward']['winner'], $r['players'][2]['id']);
+    foreach ([0, 1] as $i) same($s['users']["p$i"]['points'], 10000 - $r['result']['scores'][$i]['penalty'], 'Losing to a bot costs the penalty.');
+});
+test('Losing to a bot alone costs points but leaves the win record alone', function() {
+    $s = account_store(1); $r = rummy_create('p0', 'Player'); rummy_bot($r, 'p0'); rummy_start($r, 'p0', array_keys($s['users']), 2);
+    rummy_drop($r, 'p0'); rummy_settle($s, $r); rummy_settle($s, $r);
+    same([$s['users']['p0']['points'], $s['users']['p0']['roundsPlayed']], [9960, 0]); same($r['result']['pointsAward']['deltas'], ['p0' => -40]);
 });
 test('Your live hand value is private, matches the scorer and updates after each discard', function() {
     $r = table(3);
