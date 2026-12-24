@@ -177,6 +177,7 @@ export function install() {
     const d = button.dataset;
     if (d.friendsRetry !== undefined) { friendsView = { status: 'loading', data: null, error: '' }; renderFriends(); loadFriends(); }
     else if (d.friendAccept) { if (await friendsChange({ op: 'accept', username: d.friendAccept }, `[data-friend="${CSS.escape(d.friendAccept)}"] button`)) toast('You’re now friends.', false, true); }
+    else if (d.friendAdd) { if (await friendsChange({ op: 'request', player: d.friendAdd }, '#friends-people-title')) toast('Request sent. You’ll be friends when they accept.', false, true); }
     else if (d.friendDecline) await friendsChange({ op: 'decline', username: d.friendDecline }, '#friend-username');
     else if (d.friendRemove && friendRemovePending !== d.friendRemove) {
       // Two taps: the first asks, so a slip never unfriends anyone.

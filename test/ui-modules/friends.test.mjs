@@ -32,3 +32,8 @@ test('friends page, home invites, menu badge and invite list', async () => {
   assert.match(list, /data-friend-invite="priya" >Invite/); assert.match(list, /data-friend-invite="ravi" disabled>Invited/);
   assert.match(inviteFriendsMarkup({ status: 'ready', data: { friends: [] } }, esc), /Add friends from the menu/);
 });
+test('the Players list offers Add, or says the request is sent', async () => {
+  const { friendsPageMarkup } = await import('../../public/ui/friends.js');
+  const page = friendsPageMarkup({ status: 'ready', data: { people: [{ key: 'k1', name: '<b>Asha', avatar: null, asked: false }, { key: 'k2', name: 'Ravi', avatar: 1, asked: true }] } }, { username: 'me' }, value => String(value).replace(/</g, '&lt;'));
+  assert.match(page, /Players <span class="friends-count">2</); assert.match(page, /&lt;b>Asha/); assert.equal((page.match(/data-friend-add=/g) || []).length, 1); assert.match(page, /Request sent/);
+});

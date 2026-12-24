@@ -340,6 +340,15 @@ function rummy_tick(array &$room, ?int $now = null): bool {
     rummy_log($room, "A missed turn was played automatically for " . $room['players'][rummy_find($room, $id)]['name'] . '.');
     return true;
 }
+/** Friends still playing, with their cards, for a player who is out of this round. Null for everyone else, and among Quick Play strangers. */
+function rummy_watch(array $room, string $id): ?array {
+    if ($room['status'] !== 'playing' || !empty($room['quick']) || !$room['players'][rummy_find($room, $id)]['dropped']) return null;
+    $playing = array_values(array_filter($room['players'], fn($p) => !$p['dropped'] && !$p['bot']));
+    return array_map(function($p) {
+        usort($p['hand'], fn($a, $b) => [strpos('SHCDJ', $a['suit']), $a['rank']] <=> [strpos('SHCDJ', $b['suit']), $b['rank']]);
+        return ['id' => $p['id'], 'name' => $p['name'], 'hand' => $p['hand']];
+    }, $playing);
+}
 function rummy_public(array $room, string $id): array {
     $i = rummy_find($room, $id); rummy_require($i !== null, 'Join this room first.');
     $players = array_map(function($p) { $p['count'] = count($p['hand']); unset($p['hand'], $p['handValue']); return $p; }, $room['players']);
@@ -354,7 +363,7 @@ function rummy_public(array $room, string $id): array {
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
         'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => RUMMY_DROP_PENALTIES,
         'game' => rummy_game_public($room['game'] ?? null),
-        'showdown' => rummy_showdown_public($room), 'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
+        'watch' => rummy_watch($room, $id), 'showdown' => rummy_showdown_public($room), 'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
         'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,
     ];
 }

@@ -13,6 +13,8 @@ export const S = {
   voiceMe: '',
   // The friends table whose call was joined by itself, so it happens once per visit.
   autoVoice: '',
+  // The friend whose cards you see after you are out of the round.
+  watching: '',
   session: undefined,
   state: undefined,
   busy: false,

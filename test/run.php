@@ -108,6 +108,14 @@ test('After a declaration in Points everyone else groups their own cards, and is
     rummy_submit($r, 'p2', [$id(0, 1, 2), $id(6, 7, 8)]);   // One sequence only, so the set saves nothing.
     same([$r['status'], array_column($r['result']['scores'], 'penalty')], ['finished', [0, $loose, $loose + 15 + 27]]);
 });
+test('A dropped player sees the cards of friends still playing; nobody else does, and never at Quick Play tables', function() {
+    $r = table(3); rummy_drop($r, 'p1'); $watch = rummy_public($r, 'p1')['watch'];
+    same(array_column($watch, 'id'), ['p0', 'p2']); same(count($watch[0]['hand']), 13);
+    same([rummy_public($r, 'p0')['watch'], rummy_public($r, 'p2')['watch']], [null, null]);
+    same(rummy_public(['quick' => true] + $r, 'p1')['watch'], null);
+    $r['players'][2]['bot'] = true; same(array_column(rummy_public($r, 'p1')['watch'], 'id'), ['p0']);
+    $r['players'][2]['bot'] = false; rummy_drop($r, 'p2'); same([$r['status'], rummy_public($r, 'p1')['watch']], ['finished', null]);
+});
 test('Ungrouped hands count in full up to 80; a player who never submits gets their best arrangement', function() {
     same(rummy_grouped_penalty(cards('S1 S2 S3 H4 H5 H6 D9 C9 H9 S7 D5 C2 J0'), [], 13), 71);
     same(rummy_grouped_penalty(cards('S1 S13 S11 H10 H12 H1 D9 C9 H9 S7 D5 C2 H12'), [], 8), 80);
