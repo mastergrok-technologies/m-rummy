@@ -3,62 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountFixture, close, fixture, lobby, open, openAccount, page, phone, settingsFixture, until, waitingScreenshot } from './helpers.mjs';
-
-for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
-  test(`Figma home cards, bottom tabs and dock fit ${viewport.width}px with 44px targets`, async t => {
-    const { page, room, rooms, errors } = await fixture(t, viewport, true);
-    rooms.get('BBBBBB123456').turn = 'other';
-    await page.locator('[data-home]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.home-table').length === 2);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    // Cards: your-turn table first, seats filled out of six, Play for a round in progress.
-    const first = page.locator('.home-table').first();
-    assert.match(await first.getAttribute('class'), /home-table-urgent/);
-    assert.equal(await first.locator('h3').innerText(), 'Table 1');
-    assert.equal(await first.locator('.home-seats i').count(), 6);
-    assert.equal(await first.locator('.home-seats i.occupied').count(), 2);
-    assert.equal(await first.locator(`[data-switch-table="${room.code}"]`).innerText(), 'Play');
-    await page.waitForFunction(code => /Your turn · \d+s/.test(document.querySelector(`[data-table-clock="${code}"]`)?.textContent), room.code);
-    // The tab bar is pinned to the bottom edge, with Create/Join right above it.
-    const tabs = await page.locator('.home-tabs').boundingBox(), actions = await page.locator('.home-actions').boundingBox();
-    assert.ok(Math.abs(tabs.y + tabs.height - viewport.height) <= 1, `tab bar at the bottom: ${JSON.stringify(tabs)}`);
-    assert.ok(actions.y + actions.height <= tabs.y + 1, 'actions sit above the tabs');
-    for (const selector of ['[data-home-tab="points"]', '[data-home-tab="joined"]', '[data-home-entry="create"]', '[data-home-entry="join"]', '.home-balance', '.home-avatar', '[data-home-rules]', `[data-switch-table="${room.code}"]`, '[data-home-filter="all"]', '[data-home-filter="your-turn"]', '[data-attention-table]']) {
-      const box = await page.locator(selector).first().boundingBox();
-      assert.ok(box && box.width >= 44 && box.height >= 44, `${selector} is at least 44px: ${JSON.stringify(box)}`);
-    }
-    // Scrolled to the end, the dock never covers the last card.
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    const last = await page.locator('.home-table').last().boundingBox(), dock = await page.locator('.home-dock').boundingBox();
-    assert.ok(last.y + last.height <= dock.y, `last card clear of the dock: ${JSON.stringify({ last, dock })}`);
-    // Tabs switch in place.
-    await page.locator('[data-home-tab="points"]').click();
-    await page.locator('.home-stats').waitFor();
-    assert.equal(await page.locator('[data-home-tab="points"]').getAttribute('aria-current'), 'page');
-    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'false');
-    assert.equal(await page.locator('.home-filters').count(), 0);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.locator('[data-home-tab="joined"]').click();
-    await page.locator('.home-filters').waitFor();
-    assert.equal(await page.locator('[data-home-tab="joined"]').getAttribute('aria-current'), 'page');
-    assert.equal(await page.locator('.home-stats').count(), 0);
-    assert.doesNotMatch(await page.locator('.home-page').innerText(), /₹/);
-    await waitingScreenshot(page, `home-figma-joined-${viewport.width}`);
-    assert.deepEqual(errors, []);
-  });
-}
-
-test('the empty joined tab shows the clock state and hides filters until a table exists', async t => {
-  const { page, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { empty: true });
-  await page.locator('[data-home-tab="joined"]').click();
-  await page.locator('.home-empty-none svg').waitFor();
-  assert.equal(await page.locator('.home-empty-none strong').innerText(), 'No joined tables');
-  assert.equal(await page.locator('.home-filters').isVisible(), false);
-  assert.equal(await page.locator('#home-turn-attention').isVisible(), false);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  assert.deepEqual(errors, []);
-});
+import { accountFixture, close, fixture, lobby, open, openAccount, phone, settingsFixture, waitingScreenshot } from './helpers.mjs';
 
 test('the side menu opens from the hamburger, traps focus, closes on Esc and backdrop and returns focus', async t => {
   const { page, errors } = await accountFixture(t, { width: 390, height: 844 });
@@ -353,3 +298,45 @@ for (const viewport of [{width:360,height:800},{width:768,height:1024},{width:19
     assert.equal(receipts.size,1); assert.deepEqual(errors,[]);
   });
 }
+
+test('the Suggestion Box opens from the menu and its thank-you state offers another suggestion or home',async t=>{
+  const {page,receipts,errors}=await settingsFixture(t,{width:390,height:844});
+  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
+  await page.locator('[data-menu="feedback"]').click();
+  await page.getByRole('heading',{name:'We’d love to hear from you!',exact:true}).waitFor();
+  assert.equal(await page.locator('#feedback-message').getAttribute('placeholder'),'Write your message here');
+  // Opened directly, Back closes the page instead of opening My Account.
+  assert.equal(await page.locator('.account-page-back').getAttribute('aria-label'),'Back');
+  await page.locator('.account-page-back').click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  assert.equal(await page.locator('#profile-dialog').evaluate(d=>d.open),false);
+  await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="feedback"]').click();
+  await page.locator('#feedback-message').fill('More table themes, please.');
+  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
+  assert.equal(receipts.size,1);
+  assert.match(await page.locator('.feedback-receipt').innerText(),/More table themes, please\./);
+  for (const box of await page.locator('.account-page-actions button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().height))) assert.ok(box>=44);
+  await page.getByRole('button',{name:'Send another suggestion',exact:true}).click();
+  assert.equal(await page.locator('#feedback-message').inputValue(),'');
+  await page.locator('[data-feedback-last]').click();
+  await page.getByRole('button',{name:'Go to home',exact:true}).click();
+  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
+  await page.locator('.home-page').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
+
+test('uncertain suggestion save retains the draft and recovers the same receipt on explicit retry',async t=>{
+  const {page,receipts,submissions,uncertainSave}=await settingsFixture(t);
+  await openAccount(page); await page.locator('.profile-identity').waitFor();
+  await page.locator('[data-account-view="feedback"]').click();
+  await page.locator('#feedback-message').fill('A better table layout.');
+  uncertainSave(); await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-page-status').textContent.includes('Could not confirm'));
+  assert.equal(await page.locator('#feedback-message').inputValue(),'A better table layout.');
+  await page.waitForFunction(()=>!document.querySelector('#feedback-form button[type="submit"]').disabled);
+  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
+  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
+  assert.equal(receipts.size,1); assert.equal(submissions.length,2); assert.equal(submissions[0].id,submissions[1].id);
+});

@@ -3,49 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardTap, center, close, fixture, groupIds, liftCard, lobby, makeGroup, open, openAccount, page, phone, pressCard, release, settingsFixture, showHand, waitingScreenshot } from './helpers.mjs';
-
-test('the Suggestion Box opens from the menu and its thank-you state offers another suggestion or home',async t=>{
-  const {page,receipts,errors}=await settingsFixture(t,{width:390,height:844});
-  await page.locator('[data-home]').click(); await page.locator('[data-home-menu]').click();
-  await page.locator('[data-menu="feedback"]').click();
-  await page.getByRole('heading',{name:'We’d love to hear from you!',exact:true}).waitFor();
-  assert.equal(await page.locator('#feedback-message').getAttribute('placeholder'),'Write your message here');
-  // Opened directly, Back closes the page instead of opening My Account.
-  assert.equal(await page.locator('.account-page-back').getAttribute('aria-label'),'Back');
-  await page.locator('.account-page-back').click();
-  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
-  assert.equal(await page.locator('#profile-dialog').evaluate(d=>d.open),false);
-  await page.locator('[data-home-menu]').click(); await page.locator('[data-menu="feedback"]').click();
-  await page.locator('#feedback-message').fill('More table themes, please.');
-  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
-  assert.equal(receipts.size,1);
-  assert.match(await page.locator('.feedback-receipt').innerText(),/More table themes, please\./);
-  for (const box of await page.locator('.account-page-actions button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().height))) assert.ok(box>=44);
-  await page.getByRole('button',{name:'Send another suggestion',exact:true}).click();
-  assert.equal(await page.locator('#feedback-message').inputValue(),'');
-  await page.locator('[data-feedback-last]').click();
-  await page.getByRole('button',{name:'Go to home',exact:true}).click();
-  assert.equal(await page.locator('#account-pages-dialog').evaluate(d=>d.open),false);
-  await page.locator('.home-page').waitFor();
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  assert.deepEqual(errors,[]);
-});
-
-test('uncertain suggestion save retains the draft and recovers the same receipt on explicit retry',async t=>{
-  const {page,receipts,submissions,uncertainSave}=await settingsFixture(t);
-  await openAccount(page); await page.locator('.profile-identity').waitFor();
-  await page.locator('[data-account-view="feedback"]').click();
-  await page.locator('#feedback-message').fill('A better table layout.');
-  uncertainSave(); await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('#account-page-status').textContent.includes('Could not confirm'));
-  assert.equal(await page.locator('#feedback-message').inputValue(),'A better table layout.');
-  await page.waitForFunction(()=>!document.querySelector('#feedback-form button[type="submit"]').disabled);
-  await page.getByRole('button',{name:'Submit suggestion',exact:true}).click();
-  await page.getByRole('heading',{name:'We heard you!',exact:true}).waitFor();
-  assert.equal(receipts.size,1); assert.equal(submissions.length,2); assert.equal(submissions[0].id,submissions[1].id);
-});
+import { cardTap, center, close, fixture, groupIds, liftCard, lobby, makeGroup, open, phone, pressCard, showHand, waitingScreenshot } from './helpers.mjs';
 
 test('local groups stay scoped to a table and Group appears only for two or more selected cards', async t => {
   const {page,room,requests,errors}=await fixture(t,{width:390,height:844},true);
@@ -354,3 +312,39 @@ for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:192
     assert.deepEqual(requests.map(r=>r.action),['start']);assert.deepEqual(errors,[]);
   });
 }
+
+for (const viewport of [{width:320,height:640},{width:390,height:844},{width:1280,height:800}]) {
+  test(`Game Details cards show ranks, the winner, dropped strips and public cards at ${viewport.width}px`, async t => {
+    const hand = ids => ids.map(([id, rank, suit]) => ({ id, rank, suit }));
+    const result = { winner:'me', winnerName:'Me', reason:'declaration', groups:[{type:'pure',ids:['a','b','c']}], pointsAward:{eligible:true,winner:'me',amount:100},
+      scores:[{id:'me',name:'Me',penalty:0,total:15,dropped:false,hand:hand([['a',3,'H'],['b',4,'H'],['c',5,'H']])},{id:'other',name:'Friend',penalty:20,total:50,dropped:true,hand:hand([['x',9,'S'],['y',2,'D']])}] };
+    const {page,errors}=await fixture(t,viewport,false,{status:'finished',result});
+    await page.locator('.game-details').waitFor();
+    const players = page.locator('.game-player');
+    assert.equal(await players.count(), 2);
+    assert.match(await players.nth(0).innerText(), /^1\.\s*Me/);
+    assert.equal(await players.nth(0).locator('[aria-label="Round winner"]').count(), 1);
+    assert.equal(await players.nth(1).locator('.game-player-dropped').innerText(), 'Dropped');
+    assert.equal(await players.nth(0).locator('.mini-card').count(), 3);
+    assert.equal(await players.nth(1).locator('.mini-card').count(), 2);
+    // Only the finished result's hands are shown: the live hand fixture (13 hearts) never appears here.
+    assert.equal(await page.locator('.game-details .mini-card').count(), 5 + 1, 'five result cards plus the joker');
+    assert.equal(await page.locator('.game-details-bar .game-joker-label').innerText().then(text => text.toUpperCase()), 'JOKER');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
+    const strip = await players.nth(1).locator('.game-player-dropped').boundingBox(), card = await players.nth(1).boundingBox();
+    assert.ok(Math.abs(strip.y + strip.height - (card.y + card.height)) < 2, 'the dropped strip sits on the card edge');
+    assert.deepEqual(errors,[]);
+  });
+}
+
+test('Round Results show the credited award and explain a practice round that paid nothing',async t=>{
+  const scores=[{id:'me',name:'Me',penalty:0,total:0,hand:[]},{id:'bot-1',name:'Bot 1',penalty:40,total:40,hand:[]}];
+  const {page,errors}=await fixture(t,{width:390,height:844},false,{status:'finished',players:[{id:'me',name:'Me',total:0,turns:0,count:13},{id:'bot-1',name:'Bot 1',bot:true,total:40,count:13}],
+    result:{winner:'me',winnerName:'Me',reason:'last-player',groups:[],scores,pointsAward:{eligible:false,winner:'me',amount:0}}});
+  await page.locator('.win-points').waitFor();
+  assert.match(await page.locator('.win-points').innerText(),/Practice round: no play points/);
+  assert.match(await page.locator('.personal-round').innerText(),/Your play points\s*No change/);
+  assert.equal(await page.locator('.personal-round').innerText().then(text=>/Play points won/.test(text)),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});

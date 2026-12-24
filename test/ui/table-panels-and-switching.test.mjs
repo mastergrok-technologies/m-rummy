@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { browser, cardTap, close, file, fixture, lobby, open, page, path, release, typeSidebarDraft, until, waitingPlayer, waitingScreenshot } from './helpers.mjs';
+import { cardTap, chromium, close, fixture, lobby, open, typeSidebarDraft, until, waitingPlayer, waitingScreenshot } from './helpers.mjs';
 
 test('table panels show private hand, real standings, settings and safe chat', async t => {
   const { page, room, errors } = await fixture(t);
@@ -280,34 +280,27 @@ test('local network loss marks self reconnecting and treats remote presence as u
 });
 
  test('Figma splash stays visible during startup and clears after session recovery', async t => {
-
+const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
 t.after(() => browser.close());
-
+const page = await browser.newPage({viewport:{width:1920,height:1080}});
+let release;const gate=new Promise(r=>release=r);
 await page.route('http://rummy.test/**',async route=>{
-
+const path=new URL(route.request().url()).pathname;
 if(path==='/api/session'){await gate;return route.fulfill({json:{csrf:'test',rooms:[],account:null}});}
-
 if(path.startsWith('/api/'))return route.fulfill({json:{tables:[],tableLimit:3}});
-
+const file=path==='/'?'index.html':path.slice(1);
 try{return route.fulfill({body:await readFile('public/'+file),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'text/html'});}catch{return route.fulfill({status:404});}
 });
-
 await page.goto('http://rummy.test/',{waitUntil:'domcontentloaded'});
-
 await page.locator('.splash-art').evaluate(img=>img.decode());
-
 assert.equal(await page.locator('.site-header').isVisible(),false);
-
 assert.equal(await page.locator('.splash-art').evaluate(el=>el.getBoundingClientRect().width),640);
 
 await page.setViewportSize({width:390,height:844});
-
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
 
 release();await page.locator('.landing').waitFor();
-
 assert.equal(await page.locator('body').getAttribute('class'),'');
-
 assert.equal(await page.locator('#app').getAttribute('aria-busy'),null);
 
 
@@ -342,5 +335,29 @@ test('waiting host sees six seats, invite flow and guarded bot/deal actions', as
   await page.locator('.hand-panel').waitFor();
   assert.equal(await page.locator('.waiting-table').count(), 0);
   assert.equal(requests.filter(r => r.action === 'start').length, 1);
+  assert.deepEqual(f.errors, []);
+});
+
+test('waiting guest retains chat, handles host changes and cannot use host controls', async t => {
+  const f = await fixture(t, { width: 390, height: 844 }, false, { status: 'lobby', round: 0, hand: [], host: 'other', hasPassword: true, players: [waitingPlayer('me', 'Me'), waitingPlayer('other', '<script>Host</script>')] });
+  const { page, room } = f;
+  assert.equal(await page.locator('[data-action="start"], [data-action="addBot"], [data-remove]').count(), 0);
+  assert.equal(await page.locator('.waiting-host-status').innerText(), 'Waiting for the host');
+  assert.equal(await page.locator('.waiting-seat script').count(), 0);
+  assert.match(await page.locator('.waiting-invite').innerText(), /Share its password separately/);
+  await page.locator('#chat-input').fill('See you at the table');
+  room.version++; room.host = 'me';
+  await page.locator('[data-action="start"]').waitFor();
+  assert.equal(await page.locator('#chat-input').inputValue(), 'See you at the table');
+  assert.equal(await page.locator('#chat-input').evaluate(el => el === document.activeElement), true);
+  await page.locator('#chat-form button').click();
+  await page.locator('#messages .message').waitFor();
+  assert.equal(room.messages[0].text, 'See you at the table');
+  await waitingScreenshot(page, 'waiting-mobile');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  f.setOffline(true); await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  assert.equal(await page.locator('[data-action="start"]').isDisabled(), true);
+  assert.equal(await page.locator('[data-action="addBot"]').isDisabled(), true);
+  assert.equal(await page.locator('#connection-banner').isVisible(), true);
   assert.deepEqual(f.errors, []);
 });

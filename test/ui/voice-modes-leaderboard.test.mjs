@@ -3,7 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountFixture, close, fixture, hitMisses, joinVoice, lobby, modeShot, noOverflow, open, page, phone, until, voiceLeaves, voiceTable } from './helpers.mjs';
+import { accountFixture, close, fixture, hitMisses, joinVoice, lobby, modeShot, noOverflow, open, phone, until, voiceLeaves, voiceTable } from './helpers.mjs';
 
 test('going Home or switching tables ends your voice call', async t => {
   const table = await voiceTable(t, { second: true });
