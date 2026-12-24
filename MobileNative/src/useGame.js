@@ -17,13 +17,16 @@ export function useGame() {
   const now = useRef(state), epoch = useRef(0), toastId = useRef(0), chats = useRef(new Map()), refusal = useRef(null), voice = useRef(null);
   const patch = useCallback(change => { now.current = { ...now.current, ...change }; setState(now.current); }, []);
   const toast = useCallback((text, bad = false) => patch({ toast: text ? { id: ++toastId.current, text, bad } : null }), [patch]);
-  const joinVoice = useCallback(() => {
+  const joinVoice = useCallback((quiet = false) => {
     voice.current ??= openVoice({ request: api.post, myId: () => now.current.room?.me ?? '', onChange: call => { patch({ call }); if (call.notice) toast(voiceNotices[call.notice], true); } });
-    voice.current.join(now.current.room.code).catch(error => { if (error?.message !== 'voice-busy') toast(voiceProblem(error), true); });
+    voice.current.join(now.current.room.code).then(() => { if (quiet && voice.current.snapshot().inCall) { voice.current.setMuted(true); toast('You’re in the voice call, muted. Tap the microphone to talk.'); } }).catch(error => { if (error?.message !== 'voice-busy') toast(voiceProblem(error), true); });
   }, [api, patch, toast]);
   // A call belongs to the table on screen: leaving that table, for any reason, hangs up.
   const at = state.room?.code;
   useEffect(() => () => { voice.current?.leave(); }, [at]);
+  // A friends table: everyone is in the call once the cards are dealt, muted until they tap the microphone.
+  const talkAt = state.room?.seats && state.room.status !== 'lobby' && state.room.voiceEnabled ? at : null;
+  useEffect(() => { if (talkAt && voice.current?.snapshot().code !== talkAt) joinVoice(true); }, [talkAt, joinVoice]);
   const show = useCallback(next => {
     const room = newerRoom(now.current.room, next), known = chats.current.get(room.code);
     const chat = recentChatState(known, room.messages, room.me, now.current.reading);
@@ -148,7 +151,7 @@ export function useGame() {
       if (room) show(room);
       return !!room;
     },
-    joinVoice, leaveVoice: () => voice.current?.leave(), muteVoice: () => voice.current?.setMuted(!now.current.call?.muted),
+    joinVoice: () => joinVoice(), leaveVoice: () => voice.current?.leave(), muteVoice: () => voice.current?.setMuted(!now.current.call?.muted),
     arrange: () => run(() => api.action(now.current.room, 'arrange')),
   };
 }

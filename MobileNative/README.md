@@ -30,7 +30,8 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   and then the place. Sort, Arrange, Group (tap a group's name to break it up), Drop, group names, live hand score, the
   just-drawn card, 60 seconds to arrange and submit your cards after someone declares (Points), turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
 
-- **Voice**: join, mute and leave from the waiting room or the table, on the loudspeaker. It runs the website's call code
+- **Voice**: at a friends table everyone joins the call when the cards are dealt, muted, with one button to mute and unmute;
+  at other tables you join and leave it yourself. It plays on the loudspeaker. It runs the website's call code
   (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the
   server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). Not yet: showing who is talking, Bluetooth headsets.
 

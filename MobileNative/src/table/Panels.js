@@ -8,6 +8,7 @@ import { modeLabel } from '../modes.js';
 import { color } from '../theme.js';
 import { cardName } from './CardFace.js';
 import { Countdown } from './WaitingRoom.js';
+import { VoiceButton } from './Voice.js';
 
 function Panel({ insets, children, actions }) {
   return <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={styles.shade}>
@@ -29,7 +30,7 @@ export function Results({ game, insets, onChat, onMenu }) {
   // The website's own sentence about play points, without its markup.
   const points = pointsLine(room, text => text, number).replace(/<[^>]+>/g, '');
   const title = over ? room.game.winner ? `${room.game.winner === room.me ? 'You' : room.game.winnerName} won the game` : 'Game over' : outcome?.won ? 'You won the round' : `${result.winnerName} won the round`;
-  return <Panel insets={insets} actions={<><Countdown room={room} offset={game.clockOffset} style={{ flex: 1 }} /><Button kind="plain" title="Leave" disabled={busy} onPress={game.leave} /><Button kind="plain" title="Scores" onPress={onMenu} /><Button kind="secondary" title={unread ? `Chat (${unread})` : 'Chat'} onPress={onChat} />
+  return <Panel insets={insets} actions={<><Countdown room={room} offset={game.clockOffset} style={{ flex: 1 }} /><VoiceButton game={game} /><Button kind="plain" title="Leave" disabled={busy} onPress={game.leave} /><Button kind="plain" title="Scores" onPress={onMenu} /><Button kind="secondary" title={unread ? `Chat (${unread})` : 'Chat'} onPress={onChat} />
     {host ? <Button title={over ? 'New game' : 'Deal next round'} busy={busy} onPress={() => game.act(over ? 'newGame' : 'start')} /> : !room.quick && <Text soft>Your host deals next.</Text>}</>}>
     <Text display style={styles.title}>{title}</Text>
     <Text>{result.reason === 'last-player' ? 'Everyone else dropped.' : 'The declaration was valid.'}{room.mode !== 'points' ? ` ${modeLabel(room.mode, room.target)}: ${modeProgress(room)}.` : ''}</Text>
