@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Second caller</title><pre id="log">Starting…</pre>
+<script type="module">
+// A second player for trying voice: joins the practice table, then its call, with the website's own voice code.
+import { createVoice } from '/voice.js';
+const pcs = window.__pcs = [], Real = RTCPeerConnection; window.RTCPeerConnection = class extends Real { constructor(...args) { super(...args); pcs.push(this); } };
+let csrf = '';
+const request = async (path, body) => { const r = await fetch(path, body && { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) }), data = await r.json(); if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status }); return data; };
+csrf = (await request('/api/session')).csrf; csrf = (await request('/api/login', { username: 'Priya', password: 'practice-only' })).csrf;
+const code = (await (await fetch('/dev/code')).json()).code, room = await request('/api/join', { code }), voice = createVoice({ request, csrf: () => csrf, myId: room.me });
+await voice.join(code); window.voice = voice;
+const id = '0'.repeat(32); let n = 0;
+setInterval(async () => {
+  const params = voice.pollParams(), view = await request(`/api/tables?code=${code}&client=${id}&visible=1&sequence=${++n}${params}`); if (params) voice.accept(view.voice ?? null);
+  const s = voice.snapshot(), out = { inCall: s.inCall, members: s.members.size, muted: [...s.mutedIds].length, talking: s.talking.size, failed: s.failed.size };
+  const pc = pcs.at(-1); if (pc) { out.state = pc.connectionState; for (const r of (await pc.getStats()).values()) { if (r.type === 'inbound-rtp') { out.heard = r.packetsReceived; out.level = r.audioLevel; out.energy = r.totalAudioEnergy; } if (r.type === 'outbound-rtp') out.sent = r.packetsSent; if (r.type === 'remote-inbound-rtp') { out.appLost = r.packetsLost; out.trip = r.roundTripTime; } } }
+  document.querySelector('#log').textContent = JSON.stringify(out);
+}, 1200);
+</script>

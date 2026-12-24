@@ -11,6 +11,8 @@ const shapes = {
   back: <Path d="M19 12H5M11 6l-6 6 6 6" />,
   close: <Path d="M6 6l12 12M18 6L6 18" />,
   send: <Path d="M12 20V5M6 11l6-6 6 6" />,
+  mic: <><Rect x="9" y="3" width="6" height="11" rx="3" /><Path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
+  micOff: <><Rect x="9" y="3" width="6" height="11" rx="3" /><Path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /><Path d="M4 4l16 16" /></>,
   invite: <><Circle cx="9" cy="8" r="4" /><Path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></>,
 };
 export function Icon({ name, size = 22, tint = color.text }) {

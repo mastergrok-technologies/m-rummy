@@ -16,6 +16,7 @@ import { Clock, GroupLabels, Pile, PlayZone, Seat, TableTabs } from './Places.js
 import { Confirm, Results } from './Panels.js';
 import { Rules } from './Rules.js';
 import { TableMenu } from './TableMenu.js';
+import { VoiceButton, voiceMark } from './Voice.js';
 
 // Your grouping belongs to this phone only. Kept for the current round of each table, so stepping out does not lose it.
 const remembered = new Map();
@@ -129,8 +130,9 @@ export function Table({ game }) {
     <View style={[styles.row, { left: table.bar.x, top: table.bar.y, width: table.bar.width, height: table.bar.height }]}>
       <IconButton icon="back" label="Back to your tables" onPress={game.minimise} />
       <TableTabs tables={game.tables} code={room.code} onOpen={game.enter} />
-      <View style={styles.seats}>{others.map(player => <Seat key={player.id} player={player} seat={room.players.indexOf(player)} compact={others.length > 3 && width < 900} turn={playing && room.turn === player.id} deadline={room.deadline} offset={clockOffset} />)}</View>
+      <View style={styles.seats}>{others.map(player => <Seat key={player.id} player={player} seat={room.players.indexOf(player)} compact={others.length > 3 && width < 900} turn={playing && room.turn === player.id} deadline={room.deadline} offset={clockOffset} mark={voiceMark(room, player.id)} />)}</View>
       <View accessible accessibilityLabel={`You, ${me.total} points${hand === null ? '' : `. Your hand counts ${hand}`}`} style={[styles.mine, myTurn && { borderColor: color.marigold }]}><View><Text strong maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{hand === null ? 'You' : `Hand ${hand}`}</Text><Text maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{me.total} pts</Text></View>{myTurn && <Clock deadline={room.deadline} offset={clockOffset} />}</View>
+      <VoiceButton game={game} />
       <IconButton icon="chat" label="Table talk" count={game.unread} onPress={() => setOpen('chat')} />
       <IconButton icon="menu" label="Scores and settings" onPress={() => setOpen('menu')} />
     </View>

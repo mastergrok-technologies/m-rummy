@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { remainingSeconds } from '../../../public/board-state.js';
 import Svg, { Circle } from 'react-native-svg';
+import { Icon } from '../icons.js';
 import { Avatar, Text, useNow } from '../ui.js';
 import { color } from '../theme.js';
 import { CardBack, CardFace } from './CardFace.js';
@@ -42,10 +43,14 @@ function TurnRing({ deadline, offset, size }) {
   return <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}><Circle cx={size / 2} cy={size / 2} r={(size - 3) / 2} fill="none" stroke={late ? color.danger : color.marigold} strokeWidth={3} strokeDasharray={around} strokeDashoffset={around * (1 - Math.min(1, left / 60000))} /></Svg>;
 }
 const seatState = player => player.eliminated ? 'Out' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : ['offline', 'away'].includes(player.presence) ? 'Away' : `${player.total} pts`;
-export function Seat({ player, seat, turn, deadline, offset, compact }) {
+/** On a player's picture while they are in the voice call. */
+export function VoiceMark({ mark }) {
+  return mark ? <View style={styles.mark}><Icon name={mark === 'muted' ? 'micOff' : 'mic'} size={12} tint={mark === 'muted' ? color.muted : color.marigold} /></View> : null;
+}
+export function Seat({ player, seat, turn, deadline, offset, compact, mark }) {
   const out = player.dropped || player.eliminated || player.sitOut;
-  return <View accessible accessibilityLabel={`${player.name}, ${seatState(player)}${turn ? ', playing now' : ''}`} style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
-    <View style={styles.picture}><Avatar person={player} seat={seat} size={30} />{turn && <TurnRing deadline={deadline} offset={offset} size={38} />}</View>
+  return <View accessible accessibilityLabel={`${player.name}, ${seatState(player)}${turn ? ', playing now' : ''}${mark ? `, in voice${mark === 'muted' ? ', muted' : ''}` : ''}`} style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
+    <View style={styles.picture}><Avatar person={player} seat={seat} size={30} />{turn && <TurnRing deadline={deadline} offset={offset} size={38} />}<VoiceMark mark={mark} /></View>
     {!(compact && !turn) && <View style={{ flexShrink: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{player.name}</Text>
       {turn ? <Clock deadline={deadline} offset={offset} style={{ fontSize: 12 }} /> : <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{seatState(player)}</Text>}</View>}
   </View>;
@@ -68,6 +73,7 @@ export function GroupLabels({ sections, types, top, onUngroup }) {
   });
 }
 const styles = StyleSheet.create({
+  mark: { position: 'absolute', right: -5, bottom: -5, padding: 3, borderRadius: 9, backgroundColor: color.night },
   zone: { flex: 1, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(244,243,250,.35)', alignItems: 'center', justifyContent: 'center', padding: 6, overflow: 'hidden' },
   ready: { borderColor: color.marigold, borderStyle: 'solid', backgroundColor: 'rgba(11,84,64,.7)' }, lit: { backgroundColor: 'rgba(240,162,26,.45)' },
   hint: { fontSize: 12, textAlign: 'center', color: '#cfe6dc' },

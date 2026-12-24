@@ -13,9 +13,11 @@ module.exports = {
     package: 'com.mastergrok.mrummy.trial',
     adaptiveIcon: { backgroundColor: '#173e33', foregroundImage: './assets/icon-foreground.png' },
     allowBackup: false,
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.RECORD_AUDIO', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
+    // Voice chat. The phone asks the player the first time they join a call.
+    permissions: ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.CAMERA', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
   },
-  ios: { bundleIdentifier: 'com.mastergrok.mrummy.trial', supportsTablet: true, config: { usesNonExemptEncryption: false } },
+  ios: { bundleIdentifier: 'com.mastergrok.mrummy.trial', supportsTablet: true, infoPlist: { NSMicrophoneUsageDescription: 'M Rummy uses the microphone so you can talk to the players at your table.' }, config: { usesNonExemptEncryption: false } },
   plugins: [
     'expo-font', 'expo-screen-orientation',
     ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false }],

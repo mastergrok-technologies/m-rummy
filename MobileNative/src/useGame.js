@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { recentChatState } from '../../public/board-state.js';
 import { createClient, newerRoom } from './client.js';
 import { feel } from './feel.js';
+import { openVoice, voiceNotices, voiceProblem } from './voice.js';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
 const TABLE_POLL = 1200, IDLE_POLL = 5000;
@@ -11,11 +12,18 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** Everything the screens show, and the only place that talks to the server. The server decides every move. */
 export function useGame() {
   const api = useMemo(() => createClient({ server: SERVER, fetch: (...args) => fetch(...args) }), []);
-  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], room: null, connected: true, busy: false, toast: null, clockOffset: 0, unread: 0, reading: false });
+  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], room: null, connected: true, busy: false, toast: null, clockOffset: 0, unread: 0, reading: false, call: null });
   // Reads the newest state inside timers and promises without restarting them.
-  const now = useRef(state), epoch = useRef(0), toastId = useRef(0), chats = useRef(new Map()), refusal = useRef(null);
+  const now = useRef(state), epoch = useRef(0), toastId = useRef(0), chats = useRef(new Map()), refusal = useRef(null), voice = useRef(null);
   const patch = useCallback(change => { now.current = { ...now.current, ...change }; setState(now.current); }, []);
   const toast = useCallback((text, bad = false) => patch({ toast: text ? { id: ++toastId.current, text, bad } : null }), [patch]);
+  const joinVoice = useCallback(() => {
+    voice.current ??= openVoice({ request: api.post, myId: () => now.current.room?.me ?? '', onChange: call => { patch({ call }); if (call.notice) toast(voiceNotices[call.notice], true); } });
+    voice.current.join(now.current.room.code).catch(error => { if (error?.message !== 'voice-busy') toast(voiceProblem(error), true); });
+  }, [api, patch, toast]);
+  // A call belongs to the table on screen: leaving that table, for any reason, hangs up.
+  const at = state.room?.code;
+  useEffect(() => () => { voice.current?.leave(); }, [at]);
   const show = useCallback(next => {
     const room = newerRoom(now.current.room, next), known = chats.current.get(room.code);
     const chat = recentChatState(known, room.messages, room.me, now.current.reading);
@@ -49,8 +57,10 @@ export function useGame() {
       clearTimeout(timer);
       const { room, busy } = now.current, started = epoch.current;
       if (!busy && AppState.currentState === 'active') {
+        const call = voice.current?.pollParams() || '';
         try {
-          const view = await api.tables(room?.code);
+          const view = await api.tables(room?.code, call);
+          if (call) voice.current.accept(view.voice ?? null);
           // A move sent while this was in flight knows better.
           if (!stopped && started === epoch.current) {
             const waiting = view.tables.findIndex(table => table.yourTurn && table.code !== room?.code && now.current.tables.some(old => old.code === table.code && !old.yourTurn));
@@ -138,6 +148,7 @@ export function useGame() {
       if (room) show(room);
       return !!room;
     },
+    joinVoice, leaveVoice: () => voice.current?.leave(), muteVoice: () => voice.current?.setMuted(!now.current.call?.muted),
     arrange: () => run(() => api.action(now.current.room, 'arrange')),
   };
 }

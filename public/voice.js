@@ -4,14 +4,15 @@
  * poll payloads and renders its snapshot() through the pure ui/voice.js renderers.
  */
 import { shouldOffer } from './ui/voice.js';
-import { BUSY_RETRY_MS, CONNECT_TIMEOUT_MS, DISCONNECT_GRACE_MS, JOIN_GRACE_MS, MIC, MOVED_WINDOW_MS, REJOIN_GAP_MS, SPEAK_INTERVAL_MS, audioRoot, createMeter, gathered, guard, leaveBeacon, newSignals, replaceAudioTrack, roster, sameConnection, sameSet, speaking, unmeter, upper, warn } from './voice/support.js';
+import { BUSY_RETRY_MS, CONNECT_TIMEOUT_MS, DISCONNECT_GRACE_MS, JOIN_GRACE_MS, MIC, MOVED_WINDOW_MS, REJOIN_GAP_MS, SPEAK_INTERVAL_MS, audioRoot as pageAudio, createMeter, gathered, guard, leaveBeacon, newSignals, replaceAudioTrack, roster, sameConnection, sameSet, speaking, unmeter, upper, warn } from './voice/support.js';
 import { createIceCredentials } from './voice/ice.js';
 import { installDebugHooks } from './voice/debug.js';
 /**
  * @param {{request: (path: string, body?: object) => Promise<any>, csrf?: () => string,
- *   onChange?: (snapshot: object) => void, myId: string | (() => string)}} options
+ *   onChange?: (snapshot: object) => void, myId: string | (() => string)}} options (the phone app also passes stand-ins for the page)
  */
-export function createVoice({ request, csrf = () => '', onChange = () => {}, myId }) {
+export function createVoice({ request, csrf = () => '', onChange = () => {}, myId, document = globalThis.document, audioRoot = pageAudio,
+  addEventListener = globalThis.addEventListener, removeEventListener = globalThis.removeEventListener }) {
   const me = () => String(typeof myId === 'function' ? myId() : myId);
   let code = null, inCall = false, joining = false, muted = false, ack = 0, gen = 0;
   let stream = null, ctx = null, localMeter = null, speakTimer = 0;

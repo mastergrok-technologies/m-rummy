@@ -30,13 +30,18 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   and then the place. Sort, Arrange, Group (tap a group's name to break it up), Drop, group names, live hand score, the
   just-drawn card, turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
 
-Not included yet (use the website): voice, alerts while the app is closed, leaderboard, statistics and badges, points
+- **Voice**: join, mute and leave from the waiting room or the table, on the loudspeaker. It runs the website's call code
+  (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the
+  server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). Not yet: showing who is talking, Bluetooth headsets.
+
+Not included yet (use the website): alerts while the app is closed, leaderboard, statistics and badges, points
 history, past games, the interactive tutorial, feedback, changing your username.
 
 ## How it is put together
 
 | File | What it does |
 |---|---|
+| `src/voice.js` | Starts the website's voice code on the phone: microphone, loudspeaker |
 | `src/client.js` | The API: cookie session, CSRF token, versions |
 | `src/useGame.js` | All state, polling and moves |
 | `src/game/hand.js`, `layout.js` | Grouping, card slots, drop targets, places on screen (no React) |

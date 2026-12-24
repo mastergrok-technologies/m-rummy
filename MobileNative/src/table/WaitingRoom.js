@@ -6,6 +6,8 @@ import { botLevels, deals, fromKey, modeDescription, modeKey, modeLabel, modes, 
 import { saveSettings, useSettings } from '../settings.js';
 import { ChatSheet } from '../social/ChatSheet.js';
 import { InviteSheet } from '../social/InviteSheet.js';
+import { VoiceMark } from './Places.js';
+import { VoiceBar, voiceMark } from './Voice.js';
 import { color } from '../theme.js';
 
 /** "First deal in 12 s" on Quick Play tables, which deal themselves. */
@@ -25,9 +27,10 @@ export function WaitingRoom({ game }) {
     {missing > 0 && <View><Text strong style={{ fontSize: 18, color: color.marigold }}>{waitingFor}</Text><Text soft>The cards are dealt when everyone is here.</Text></View>}
     <Countdown room={room} offset={game.clockOffset} style={{ fontSize: 18 }} />
     <View style={styles.seats}>{seats.map((player, i) => player
-      ? <View key={player.id} style={styles.seat}><Avatar person={player} seat={i} size={50} /><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text><Text soft numberOfLines={1} style={{ fontSize: 12.5 }}>{player.bot ? `Bot, ${player.level || 'medium'}` : player.id === room.host ? 'Host' : ['away', 'offline'].includes(player.presence) ? 'Away' : 'Ready'}</Text>
+      ? <View key={player.id} style={styles.seat}><View><Avatar person={player} seat={i} size={50} /><VoiceMark mark={voiceMark(room, player.id)} /></View><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text><Text soft numberOfLines={1} style={{ fontSize: 12.5 }}>{player.bot ? `Bot, ${player.level || 'medium'}` : player.id === room.host ? 'Host' : ['away', 'offline'].includes(player.presence) ? 'Away' : 'Ready'}</Text>
         {host && player.bot && <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${player.name}`} disabled={busy} hitSlop={8} onPress={() => act('removeBot', { playerId: player.id })}><Text style={{ fontSize: 13, color: color.danger }}>Remove</Text></Pressable>}</View>
       : <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Seat ${i + 1} is open. Invite a friend`} onPress={() => setOpen('invite')} style={[styles.seat, styles.empty]}><Text style={{ fontSize: 26, color: color.muted }}>+</Text><Text soft>Invite</Text></Pressable>)}</View>
+    <VoiceBar game={game} />
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>{host && !room.quick ? 'Game' : modeLabel(room.mode, room.target)}</Text>
       {host && !room.quick && <Choice label="Game" choices={modes} value={modeKey(room)} disabled={busy} onChange={key => setMode(fromKey(key, room))} />}
       {host && !room.quick && room.mode === 'deals' && <Choice label="Number of deals" choices={deals} value={room.target} disabled={busy} onChange={target => setMode({ mode: 'deals', target })} />}

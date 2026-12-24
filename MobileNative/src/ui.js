@@ -17,9 +17,9 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, style
   </Pressable>;
 }
 /** An icon with a count of things waiting. */
-export function IconButton({ icon, label, count = 0, onPress, size = 42 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count} new` : label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.icon, { width: size, height: size }, pressed && styles.pressed]}>
-    <Icon name={icon} /><Badge count={count} style={{ position: 'absolute', top: -5, right: -5 }} /></Pressable>;
+export function IconButton({ icon, label, count = 0, onPress, size = 42, tint, style }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count} new` : label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.icon, { width: size, height: size }, style, pressed && styles.pressed]}>
+    <Icon name={icon} tint={tint} /><Badge count={count} style={{ position: 'absolute', top: -5, right: -5 }} /></Pressable>;
 }
 export function Badge({ count, style }) {
   return count ? <View style={[styles.badge, style]}><Text strong maxFontSizeMultiplier={1} style={{ fontSize: 11, color: color.onMarigold }}>{count > 9 ? '9+' : count}</Text></View> : null;
