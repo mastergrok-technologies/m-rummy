@@ -19,11 +19,11 @@ export function Tables({ game, onCreate, onJoin }) {
   const [filter, setFilter] = useState('all'), { tables } = game;
   const shown = tables.map((table, index) => ({ table, index })).filter(({ table }) => filter === 'all' || (filter === 'turn' ? table.yourTurn : table.status === filter));
   return <Page>
-    <View><Text display style={{ fontSize: 30, lineHeight: 40 }}>Your tables</Text><Text soft>{tables.length} of 3 seats in use. Turns keep running while you’re away from a table.</Text></View>
+    <View><Text display style={{ fontSize: 30, lineHeight: 40 }}>Your tables</Text><Text soft>{tables.length >= game.tableLimit ? 'Finish and leave your table before you join another game.' : 'Turns keep running while you’re away from a table.'}</Text></View>
     {tables.length > 1 && <Choice label="Show" choices={filters} value={filter} onChange={setFilter} />}
     {shown.map(({ table, index }) => <TableRow key={table.code} table={table} index={index} offset={game.clockOffset} onOpen={() => game.enter(table.code)} />)}
     {!shown.length && <Text>{tables.length ? 'No tables match this filter.' : 'You’re not at a table. Create one and invite friends, or join with a code.'}</Text>}
-    <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} title="Create table" disabled={tables.length >= 3} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={tables.length >= 3} onPress={onJoin} /></View>
+    <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} title="Create table" disabled={tables.length >= game.tableLimit} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={tables.length >= game.tableLimit} onPress={onJoin} /></View>
   </Page>;
 }
 const styles = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 16, borderWidth: 1.5, borderColor: color.line, backgroundColor: color.surface } });

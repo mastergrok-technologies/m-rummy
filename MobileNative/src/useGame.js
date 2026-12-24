@@ -12,7 +12,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** Everything the screens show, and the only place that talks to the server. The server decides every move. */
 export function useGame() {
   const api = useMemo(() => createClient({ server: SERVER, fetch: (...args) => fetch(...args) }), []);
-  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], room: null, connected: true, busy: false, toast: null, clockOffset: 0, unread: 0, reading: false, call: null });
+  const [state, setState] = useState({ phase: 'loading', account: null, tables: [], tableLimit: 1, room: null, connected: true, busy: false, toast: null, clockOffset: 0, unread: 0, reading: false, call: null });
   // Reads the newest state inside timers and promises without restarting them.
   const now = useRef(state), epoch = useRef(0), toastId = useRef(0), chats = useRef(new Map()), refusal = useRef(null), voice = useRef(null);
   const patch = useCallback(change => { now.current = { ...now.current, ...change }; setState(now.current); }, []);
@@ -65,7 +65,7 @@ export function useGame() {
           if (!stopped && started === epoch.current) {
             const waiting = view.tables.findIndex(table => table.yourTurn && table.code !== room?.code && now.current.tables.some(old => old.code === table.code && !old.yourTurn));
             if (waiting >= 0) { feel.turn(); toast(`It’s your turn at table ${waiting + 1}.`); }
-            patch({ tables: view.tables, account: { ...now.current.account, ...view.account }, connected: true });
+            patch({ tables: view.tables, tableLimit: view.tableLimit, account: { ...now.current.account, ...view.account }, connected: true });
             if (view.active) show(view.active);
             else if (room) { patch({ room: null }); toast('That table has closed.'); }
           }

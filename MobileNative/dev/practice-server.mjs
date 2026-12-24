@@ -2,6 +2,7 @@
 // It copies the API's shapes and checks (cookie, CSRF, version, whose turn), NOT the full rules: the hand is always the
 // same, one card short of a win, and only that winning hand can be declared. Any username and password signs in.
 //   POST /dev/fail {"times":3} makes the next moves fail; /dev/say {"text":"Hi"} speaks as a bot; /dev/invite sends an invite;
+//   /dev/declare makes the next player declare, so you can arrange and submit your cards;
 //   /dev/join seats a friend, and a friends table deals when it is full.
 //   http://localhost:3177/dev/caller opens a second player in a browser, who joins the table and its voice call.
 //   WAIT=800 adds a delay to every reply; TURN=900000 gives long turns.
@@ -43,14 +44,15 @@ const need = (ok, message, status) => { if (!ok) throw new Refused(message, stat
 const player = (id, name, bot) => ({ id, name, bot, hand: [], dropped: false, penalty: 0, total: 0, turns: 0, spectator: false, eliminated: 0, sitOut: false });
 const next = () => { do room.turn = (room.turn + 1) % room.players.length; while (room.players[room.turn].dropped); room.phase = 'draw'; room.drawnOpen = null; room.deadline = Date.now() + TURN; room.botAt = Date.now() + 1500; };
 const finish = (winner, reason) => {
-  const scores = room.players.map(p => { p.penalty = p === winner ? 0 : p.dropped ? p.penalty : 42; p.total += p.penalty; return { id: p.id, name: p.name, penalty: p.penalty, total: p.total, dropped: p.dropped, hand: p.hand }; });
+  const scores = room.players.map(p => { p.penalty = p === winner ? 0 : p.dropped ? p.penalty : room.submitted ?? 42; p.total += p.penalty; return { id: p.id, name: p.name, penalty: p.penalty, total: p.total, dropped: p.dropped, hand: p.hand }; });
   room.history.unshift({ round: room.round, winner: winner.name, scores: scores.map(({ name, penalty, total }) => ({ name, penalty, total })) }); log(`${winner.name} won round ${room.round}.`);
   if (room.quick) room.quickStartAt = Date.now() + 15000;
-  Object.assign(room, { status: 'finished', deadline: 0, result: { winner: winner.id, winnerName: winner.name, reason, scores, pointsAward: { winner: winner.id, amount: 0, eligible: false, pointValue: 1, deltas: {} }, groups: reason === 'declaration' ? groups.map(([type, cards]) => ({ type, ids: cards.map(c => c.id) })) : [] } });
+  Object.assign(room, { showdown: null, status: 'finished', deadline: 0, result: { winner: winner.id, winnerName: winner.name, reason, scores, pointsAward: { winner: winner.id, amount: 0, eligible: false, pointValue: 1, deltas: {} }, groups: reason === 'declaration' ? groups.map(([type, cards]) => ({ type, ids: cards.map(c => c.id) })) : [] } });
 };
 const tick = () => {
   if (room?.quick && room.status !== 'playing' && room.quickStartAt && Date.now() > room.quickStartAt) { while (room.players.length < 3) actions.addBot(); actions.start(); room.quickStartAt = null; room.version++; }
   if (room?.status !== 'playing') return;
+  if (room.showdown) { if (Date.now() > room.deadline) { finish(room.players[1], 'declaration'); room.version++; } return; }
   const p = room.players[room.turn];
   if (p.bot && Date.now() > room.botAt) { room.discard.push(room.stock.pop()); p.turns++; next(); log(`${p.name} discarded a card.`); room.version++; }
   else if (!p.bot && Date.now() > room.deadline) { p.dropped = true; p.penalty = p.turns ? 40 : 20; finish(room.players.find(q => !q.dropped), 'last-player'); room.version++; }
@@ -61,7 +63,7 @@ const view = id => {
   return { code: room.code, host: room.host, status: room.status, round: room.round, version: room.version, me: id, hand: me.hand, handValue: me.hand.length === 13 ? 10 : null,
     players: room.players.map(({ hand, ...p }) => ({ ...p, count: hand.length, presence: p.bot ? 'bot' : 'online', avatar: null })), stockCount: room.stock.length, topDiscard: room.discard.at(-1) ?? null,
     indicator: room.indicator, wildRank: room.indicator?.rank ?? 0, turn, phase: room.phase, deadline: room.deadline, serverTime: Date.now(), drawnOpen: turn === id ? room.drawnOpen : null,
-    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value, voiceEnabled: true, voice: callers() };
+    result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value, showdown: room.showdown, voiceEnabled: true, voice: callers() };
 };
 const actions = {
   addBot(me, { level = 'medium' } = {}) { need(room.players.length < 6, 'This table is full.'); room.players.push({ ...player(`bot-${hex(8)}`, `Bot ${room.players.length}`, true), level }); },
@@ -71,7 +73,7 @@ const actions = {
     need(room.players.length > 1, 'At least 2 players are needed.');
     const rest = deck(); room.players.forEach(p => { p.hand = p.bot ? rest.splice(0, 13) : [...winning.filter(c => c !== wanted), rest.pop()].sort(() => Math.random() - 0.5); Object.assign(p, { dropped: false, penalty: 0, turns: 0 }); });
     const indicator = rest.splice(rest.findIndex(c => c.rank === 1), 1)[0];
-    Object.assign(room, { status: 'playing', round: room.round + 1, result: null, indicator, turn: 0, phase: 'draw', drawnOpen: null, deadline: Date.now() + TURN, discard: [rest.splice(rest.findIndex(c => c.rank !== 1), 1)[0]], stock: [...rest, wanted] });
+    Object.assign(room, { status: 'playing', round: room.round + 1, result: null, showdown: null, submitted: undefined, indicator, turn: 0, phase: 'draw', drawnOpen: null, deadline: Date.now() + TURN, discard: [rest.splice(rest.findIndex(c => c.rank !== 1), 1)[0]], stock: [...rest, wanted] });
   },
   draw(me, { source }) {
     need(room.phase === 'draw', 'Discard a card to finish your turn.');
@@ -90,15 +92,18 @@ const actions = {
     need(rest.length === 13 && winning.every(w => rest.some(c => c.id === w.id)), 'Not a valid declaration: all 13 cards need valid groups, including two sequences and one pure sequence.');
     me.hand = rest; finish(me, 'declaration');
   },
+  /** The real server checks the groups; here ungrouped cards cost 5 each. */
+  submit(me, { groups: sent }) { need(room.showdown, 'There is nothing to submit now.'); room.submitted = 5 * (13 - sent.filter(g => g.length > 2).flat().length); finish(room.players.find(p => p.id === room.showdown.id), 'declaration'); },
   drop(me) { need(room.phase === 'draw', 'Discard before dropping.'); me.dropped = true; me.penalty = me.turns ? 40 : 20; finish(room.players.find(p => !p.dropped), 'last-player'); },
 };
-const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 3, account: s.name ? { name: s.name, username: s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
+const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 1, account: s.name ? { name: s.name, username: s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
 async function handle(request, response, body) {
   const url = new URL(request.url, 'http://x'), route = url.pathname.replace('/api/', '');
   if (url.pathname === '/dev/code') return { code: room?.code };
   if (url.pathname === '/dev/fail') { failures = body.times ?? 1; return { ok: true }; }
   if (url.pathname === '/dev/say') { say(room.players.find(p => p.bot), body.text); return { ok: true }; }
   if (url.pathname === '/dev/join') { room.players.push(player(`friend-${hex(4)}`, ['Priya', 'Ravi', 'Meena'][room.players.length - 1] || 'Friend', false)); if (room.seats === room.players.length) actions.start(); room.version++; return { ok: true }; }
+  if (url.pathname === '/dev/declare') { const p = room.players[1]; Object.assign(room, { phase: 'arrange', deadline: Date.now() + (body.ms ?? 60000), showdown: { id: p.id, name: p.name, waiting: [room.players[0].id] } }); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/invite') { invite(); return { ok: true }; }
   let token = /mr_session=(\w+)/.exec(request.headers.cookie || '')?.[1], session = sessions.get(token);
   const open = data => { sessions.delete(token); token = hex(32); session = { csrf: hex(24), ...data }; sessions.set(token, session); response.setHeader('Set-Cookie', `mr_session=${token}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict`); return sessionView(session); };
@@ -116,7 +121,7 @@ async function handle(request, response, body) {
     need(/^[a-f0-9]{32}$/.test(url.searchParams.get('client')), 'Invalid presence update.');
     const ack = Number(url.searchParams.get('voiceAck')); signals = signals.filter(s => s.to !== session.id || s.seq > ack);
     return { ...(url.searchParams.has('voice') && { voice: { code: room?.code, members: callers(), signals: signals.filter(s => s.to === session.id) } }), tables: mine ? [{ code: room.code, status: room.status, round: room.round, yourTurn: room.players[room.turn]?.id === session.id && room.status === 'playing', deadline: room.deadline, dropped: mine.dropped, playerCount: room.players.length, mode: room.mode, target: room.target, quick: room.quick }] : [],
-      active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), tableLimit: 3, serverTime: Date.now() };
+      active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), tableLimit: 1, serverTime: Date.now() };
   }
   if (route === 'bonus') { need(bonus.available, 'You already claimed today’s bonus. Come back tomorrow.'); points += bonus.amount; Object.assign(bonus, { available: false, streak: 3 }); return { claimed: bonus.amount, streak: 3, account: account(session) }; }
   if (route === 'profile') { avatar = body.avatar; return account(session); }

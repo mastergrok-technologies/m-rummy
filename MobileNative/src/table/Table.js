@@ -3,7 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { arrangedGroups, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance } from '../../../public/board-state.js';
+import { arrangedGroups, arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance } from '../../../public/board-state.js';
 import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
 import { Button, IconButton, Text, useBack, useNow } from '../ui.js';
@@ -28,6 +28,12 @@ function TurnAlarm({ room, offset }) {
   return null;
 }
 
+/** Sends your groups as they stand just before the time to arrange runs out. */
+function LastCall({ room, offset, onTime }) {
+  const late = room.deadline - offset - useNow(250) < 2000;
+  useEffect(() => { if (late) onTime(); }, [late]);
+  return null;
+}
 export function Table({ game }) {
   useKeepAwake();
   const { room, busy, clockOffset } = game, insets = useSafeAreaInsets(), { width, height } = useWindowDimensions();
@@ -40,7 +46,7 @@ export function Table({ game }) {
   const close = useCallback(() => setOpen(null), []);
   const hover = useSharedValue(0);
 
-  const playing = room.status === 'playing', me = room.players.find(player => player.id === room.me), myTurn = playing && room.turn === room.me && !me.dropped;
+  const playing = room.status === 'playing', me = room.players.find(player => player.id === room.me), mustSubmit = arranging(room), myTurn = playing && room.turn === room.me && !me.dropped && !room.showdown;
   const chosen = useMemo(() => new Set(room.hand.filter(card => selected.has(card.id)).map(card => card.id)), [room.hand, selected]);
   const guide = gameplayGuidance(room, chosen), canDraw = myTurn && room.phase === 'draw' && !busy;
   const isWild = card => !!card && (card.rank === 0 || card.rank === room.wildRank);
@@ -95,6 +101,8 @@ export function Table({ game }) {
     if (source === 'discard' && isWild(room.topDiscard)) return refuse('Jokers cannot be picked from the open deck.');
     drewFrom.current = source; feel.draw(); game.act('draw', { source });
   };
+  // After a declaration in Points you are scored on the groups you made.
+  const submit = () => game.act('submit', { groups: arrangement.groups.map(group => group.ids) });
   const autoArrange = async () => {
     const result = await game.arrange(); if (!result) return;
     const { groups, message } = arrangedGroups(result, room.hand, room.wildRank);
@@ -126,12 +134,13 @@ export function Table({ game }) {
   const finishing = myTurn && room.phase === 'discard';
   return <View style={StyleSheet.absoluteFill}>
     <View style={[styles.felt, { left: table.felt.x, top: table.felt.y, width: table.felt.width, height: table.felt.height }]} />
-    {myTurn && <TurnAlarm room={room} offset={clockOffset} />}
+    {(myTurn || mustSubmit) && <TurnAlarm room={room} offset={clockOffset} />}
+    {mustSubmit && !busy && <LastCall room={room} offset={clockOffset} onTime={submit} />}
     <View style={[styles.row, { left: table.bar.x, top: table.bar.y, width: table.bar.width, height: table.bar.height }]}>
       <IconButton icon="back" label="Back to your tables" onPress={game.minimise} />
       <TableTabs tables={game.tables} code={room.code} onOpen={game.enter} />
-      <View style={styles.seats}>{others.map(player => <Seat key={player.id} player={player} seat={room.players.indexOf(player)} compact={others.length > 3 && width < 900} turn={playing && room.turn === player.id} deadline={room.deadline} offset={clockOffset} mark={voiceMark(room, player.id)} />)}</View>
-      <View accessible accessibilityLabel={`You, ${me.total} points${hand === null ? '' : `. Your hand counts ${hand}`}`} style={[styles.mine, myTurn && { borderColor: color.marigold }]}><View><Text strong maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{hand === null ? 'You' : `Hand ${hand}`}</Text><Text maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{me.total} pts</Text></View>{myTurn && <Clock deadline={room.deadline} offset={clockOffset} />}</View>
+      <View style={styles.seats}>{others.map(player => <Seat key={player.id} player={player} seat={room.players.indexOf(player)} compact={others.length > 3 && width < 900} turn={playing && !room.showdown && room.turn === player.id} deadline={room.deadline} offset={clockOffset} mark={voiceMark(room, player.id)} />)}</View>
+      <View accessible accessibilityLabel={`You, ${me.total} points${hand === null ? '' : `. Your hand counts ${hand}`}`} style={[styles.mine, (myTurn || mustSubmit) && { borderColor: color.marigold }]}><View><Text strong maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{hand === null ? 'You' : `Hand ${hand}`}</Text><Text maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{me.total} pts</Text></View>{(myTurn || mustSubmit) && <Clock deadline={room.deadline} offset={clockOffset} />}</View>
       <VoiceButton game={game} />
       <IconButton icon="chat" label="Table talk" count={game.unread} onPress={() => setOpen('chat')} />
       <IconButton icon="menu" label="Scores and settings" onPress={() => setOpen('menu')} />
@@ -149,7 +158,7 @@ export function Table({ game }) {
       <Button small kind="secondary" title="Arrange" disabled={!room.hand.length || busy} onPress={autoArrange} />
       <Button small kind="secondary" title="Group" disabled={chosen.size < 2} onPress={() => { feel.tick(); arrange(groupCards(arrangement, chosen)); setSelected(new Set()); }} />
       <View style={{ flex: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} accessibilityLiveRegion="polite" style={[styles.guide, !game.connected && { color: color.danger }]}>{game.connected ? guide.title : 'Reconnecting…'}</Text>{!!latestNews && <Text soft numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ textAlign: 'center', fontSize: 12 }}>{latestNews}</Text>}</View>
-      <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy} onPress={() => setOpen('drop')} />
+      {mustSubmit ? <Button small title="Submit cards" busy={busy} onPress={submit} /> : <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy || !!room.showdown} onPress={() => setOpen('drop')} />}
     </View>
     <GroupLabels sections={layout.sections} types={types} top={table.hand.y - 19} onUngroup={index => { feel.tick(); arrange(ungroup(arrangement, index)); }} />
     {[...room.hand].sort((a, b) => a.id < b.id ? -1 : 1).map(card => <HandCard key={card.id} card={card} table={table} slot={slots.get(card.id)?.x ?? table.open.x} order={slots.get(card.id)?.order ?? 0}

@@ -23,12 +23,12 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
 
 - Sign in or create an account, stay signed in, sign out.
 - **Play**: Quick Play, private tables (points, pool, deals, password), joining by code, link or invite, practice against a
-  bot, daily bonus. **Tables**: up to three at once. **Friends**: add, accept, remove, who is online, table invites.
+  bot, daily bonus. **Tables**: your table (one game at a time). **Friends**: add, accept, remove, who is online, table invites.
   **You**: picture, sound, vibration, how to play.
 - **Waiting room**: seats, bots and their level, game choice, invites, Quick Play countdown.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
   and then the place. Sort, Arrange, Group (tap a group's name to break it up), Drop, group names, live hand score, the
-  just-drawn card, turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
+  just-drawn card, 60 seconds to arrange and submit your cards after someone declares (Points), turn rings, last move, chat, scores, past rounds, sounds and a ten-second warning, round results.
 
 - **Voice**: join, mute and leave from the waiting room or the table, on the loudspeaker. It runs the website's call code
   (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the

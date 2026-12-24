@@ -10,7 +10,7 @@ import { TableRow } from './Tables.js';
 
 const fan = [{ suit: 'S', rank: 1 }, { suit: 'H', rank: 13 }, { suit: 'C', rank: 12 }];
 export function Play({ game, onTab, onCreate, onJoin }) {
-  const choice = useSettings(), { account, tables, busy } = game, full = tables.length >= 3, turn = tables.find(table => table.yourTurn);
+  const choice = useSettings(), { account, tables, busy } = game, full = tables.length >= game.tableLimit, turn = tables.find(table => table.yourTurn);
   // Quick Play deals two rounds; a private Deals table can be longer.
   const pick = key => saveSettings(key === 'deals' ? { mode: 'deals', target: 2 } : fromKey(key));
   return <Page>
