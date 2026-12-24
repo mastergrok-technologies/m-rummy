@@ -52,11 +52,23 @@ function rummy_log(array &$room, string $text): void {
 function rummy_hand_value(array $hand, int $wild): ?int {
     return count($hand) === 13 ? rummy_analyze($hand, $wild)['penalty'] : null;
 }
+/** New tables get five digits. Twelve-character codes from before stay valid until those tables close. */
+const RUMMY_CODE_PATTERN = '/^(?:[0-9]{5}|[A-Fa-f0-9]{12})$/D';
+function rummy_code(): string {
+    return (string)random_int(10000, 99999);
+}
+/** A code no open table uses and no live invite still names: an old invite must never open somebody else's new table. */
+function rummy_free_code(array $store): string {
+    $taken = $store['rooms'] ?? [];
+    foreach ($store['users'] ?? [] as $user) foreach ($user['tableInvites'] ?? [] as $invite) $taken[$invite['code']] = true;
+    do $code = rummy_code(); while (isset($taken[$code]));
+    return $code;
+}
 function rummy_create(string $id, mixed $name, mixed $password = '', mixed $mode = null, mixed $target = null): array {
     rummy_require(is_string($password) && strlen($password) <= 200, 'Room password is too long.');
     [$mode, $target] = rummy_mode($mode, $target);
     return ['mode' => $mode, 'target' => $target, 'game' => null,
-        'code' => strtoupper(bin2hex(random_bytes(6))), 'host' => $id, 'status' => 'lobby', 'round' => 0, 'version' => 0,
+        'code' => rummy_code(), 'host' => $id, 'status' => 'lobby', 'round' => 0, 'version' => 0,
         'createdAt' => rummy_now(), 'updatedAt' => rummy_now(),
         'passwordHash' => $password !== '' ? password_hash(hash('sha256', $password), PASSWORD_DEFAULT) : '',
         'players' => [rummy_player($id, rummy_name($name))], 'activity' => [], 'messages' => [], 'history' => [],

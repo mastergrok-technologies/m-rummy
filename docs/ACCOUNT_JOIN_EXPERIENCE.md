@@ -10,7 +10,7 @@ The account tabs now implement arrow/Home/End navigation, selected-tab focus and
 
 ## Join Friends
 
-The existing join dialog accepts a 12-character code or a full invite URL from this site's origin and root path. Parsing happens locally; URLs are not fetched and query-string passwords are ignored. Codes are trimmed and uppercased before the API call. Invalid or unrelated links are rejected inline before a request. Server errors retain the invite and room-password draft. Inputs and mode changes are blocked while a request is pending. Hidden server access codes are omitted from join requests, and room/access passwords are cleared on dialog close. Existing memberships and the table cap remain intact.
+The existing join dialog accepts a 5-digit code (or a 12-character one from a table opened before the change) or a full invite URL from this site's origin and root path. Parsing happens locally; URLs are not fetched and query-string passwords are ignored. Codes are trimmed and uppercased before the API call. Invalid or unrelated links are rejected inline before a request. Server errors retain the invite and room-password draft. Inputs and mode changes are blocked while a request is pending. Hidden server access codes are omitted from join requests, and room/access passwords are cleared on dialog close. Existing memberships and the table cap remain intact.
 
 `public/ui/invite.js` owns the small pure invite parser. Account markup and validation stay in `public/ui/account.js`; requests, focus, drafts and pending state remain in the app controller. No server routes or game rules change.
 

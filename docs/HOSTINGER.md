@@ -120,7 +120,7 @@ You can also create a fresh table and add a practice bot. Every actual move and 
 | Table storage error / HTTP 503 | `data/` location, ownership, free disk space, and write permission. The app refuses storage inside the public document root. A damaged save needs a backup restore, not deletion during a live game. |
 | Request verification failed | Exact `app_origin`, HTTPS, consistent `www`/non-`www`, no API caching, browser cookies enabled. |
 | Session expired immediately | SSL must be active; production cookies are Secure. Do not disable cookie security to work around HTTP. |
-| Friend gets room not found | Full 12-character code, same site/origin, table not expired after 24 hours of inactivity. |
+| Friend gets room not found | All 5 digits of the code, same site/origin, table not expired after 24 hours of inactivity. |
 | Friend cannot join after deal | Join between rounds; the table accepts no new seats during a round. |
 | Timer waited while everyone was offline | Expected for shared hosting. The next connected request resolves the overdue turn and starts the next timer. |
 | Player cannot leave during a round | Drop to watch; leave after the round. Players with a drawn card must discard first. |

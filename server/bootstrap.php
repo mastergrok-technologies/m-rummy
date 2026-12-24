@@ -165,12 +165,12 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if ($accountPage !== null) return $accountPage;
     if ($route === 'tables' && $method === 'GET') {
         $selected = $_GET['code'] ?? '';
-        rummy_require(is_string($selected) && ($selected === '' || preg_match('/^[A-Fa-f0-9]{12}$/D', $selected)), 'Invalid selected table.');
+        rummy_require(is_string($selected) && ($selected === '' || preg_match(RUMMY_CODE_PATTERN, $selected)), 'Invalid selected table.');
         $presence = rummy_presence_input($_GET);
         if ($presence !== null) rummy_record_presence($store['sessions'][$token], $presence, $now);
         if (!isset($_GET['voice'])) return rummy_tables_view($store, $id, strtoupper($selected), $config);
         $call = $_GET['voice'];
-        rummy_require(is_string($call) && preg_match('/^[A-Fa-f0-9]{12}$/D', $call) === 1, 'Invalid voice table.');
+        rummy_require(is_string($call) && preg_match(RUMMY_CODE_PATTERN, $call) === 1, 'Invalid voice table.');
         $ack = filter_var($_GET['voiceAck'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         rummy_require($ack !== false, 'Invalid voice acknowledgement.');
         $call = strtoupper($call); $voice = null;
@@ -193,13 +193,20 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         rummy_require(count(rummy_joined_codes($store, $id)) < RUMMY_TABLE_LIMIT, 'You can join up to 3 tables. Leave a table between rounds before adding another.');
         rummy_require(count($store['rooms']) < $config['max_rooms'], 'Server is full. Please try later.');
         $room = rummy_create($id, $store['users'][$id]['name'], $input['password'] ?? '', $input['mode'] ?? null, $input['target'] ?? null);
+        $room['code'] = rummy_free_code($store);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
         return rummy_room_view($store, $room, $id, $config);
     }
     $code = $method === 'GET' ? ($_GET['code'] ?? '') : ($input['code'] ?? '');
     $code = is_string($code) ? strtoupper($code) : '';
-    if (!preg_match('/^[A-F0-9]{12}$/', $code) || !isset($store['rooms'][$code])) throw new RummyApiError('Room not found or expired. Check the invite code.', 404);
+    $found = preg_match(RUMMY_CODE_PATTERN, $code) === 1 && isset($store['rooms'][$code]);
+    // Five digits can be guessed, so trying codes for tables you do not sit at is slow, found or not.
+    if (!$found || rummy_find($store['rooms'][$code], $id) === null) {
+        rummy_limit($store, "code:$id", 20, 600000);
+        rummy_limit($store, 'code-ip:' . hash('sha256', $ip), 60, 600000);
+    }
+    if (!$found) throw new RummyApiError('Room not found or expired. Check the invite code.', 404);
     $room = &$store['rooms'][$code];
     if ($route === 'join' && $method === 'POST') {
         rummy_limit($store, "join:$id", 10);

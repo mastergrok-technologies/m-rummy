@@ -80,7 +80,7 @@ function rummy_friend_invite(array &$store, string $id, mixed $username, mixed $
     $now ??= rummy_now();
     $friend = rummy_friend_lookup($store, $username);
     rummy_require($friend !== null && rummy_are_friends($store, $id, $friend), 'You can invite players on your friends list.');
-    rummy_require(is_string($code) && preg_match('/^[A-Fa-f0-9]{12}$/D', $code) === 1, 'Choose one of your tables.');
+    rummy_require(is_string($code) && preg_match(RUMMY_CODE_PATTERN, $code) === 1, 'Choose one of your tables.');
     $code = strtoupper($code); $room = $store['rooms'][$code] ?? null;
     rummy_require($room !== null && rummy_find($room, $id) !== null, 'Choose one of your tables.');
     rummy_require(rummy_find($room, $friend) === null, 'Your friend is already at this table.');

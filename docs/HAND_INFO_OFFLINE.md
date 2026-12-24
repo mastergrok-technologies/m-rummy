@@ -10,7 +10,7 @@ Topic shortcuts focus and scroll to table details, declaration guidance or joker
 
 ## Offline Recovery
 
-The fallback now gives concrete reconnection steps and explains that turns continue and seats may expire. Browser online/offline events update an advisory message; they never imply the server was reached or automatically redirect. The Return link keeps only a validated 12-hex room code, discarding arbitrary destinations and other query fields. Recovery makes no API calls, stores no credentials and replays no actions.
+The fallback now gives concrete reconnection steps and explains that turns continue and seats may expire. Browser online/offline events update an advisory message; they never imply the server was reached or automatically redirect. The Return link keeps only a validated room code (5 digits, or 12 hex characters from an older table), discarding arbitrary destinations and other query fields. Recovery makes no API calls, stores no credentials and replays no actions.
 
 The service-worker cache version is incremented. Its fixed asset list contains offline HTML, its small recovery script and CSS. API/game requests and the application shell continue to use the network. Recovery assets use network-first fallback and same-origin paths. The PHP development router explicitly serves the new script.
 

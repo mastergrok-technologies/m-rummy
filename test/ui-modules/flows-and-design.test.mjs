@@ -39,9 +39,10 @@ test('account forms expose keyboard tabs and password controls without rendering
 test('invite codes accept same-site links and reject unrelated or malformed URLs',async()=>{
   const {inviteCode}=await import('../../public/ui/invite.js');
   const origin='https://rummy.example';
+  assert.equal(inviteCode(' 48213 ',origin),'48213');assert.equal(inviteCode(`${origin}/?room=48213`,origin),'48213');
   assert.equal(inviteCode(' abcdef123456 ',origin),'ABCDEF123456');
   assert.equal(inviteCode(`${origin}/?room=abcdef123456&password=ignored`,origin),'ABCDEF123456');
-  for(const value of ['', 'short','abcdef12345g','https://other.example/?room=abcdef123456',`${origin}/other?room=abcdef123456`,'javascript:alert(1)','https://user:secret@rummy.example/?room=abcdef123456','//rummy.example/?room=abcdef123456']) assert.equal(inviteCode(value,origin),'',value);
+  for(const value of ['', 'short','4821','482135','4821a','abcdef12345g','https://other.example/?room=abcdef123456',`${origin}/other?room=abcdef123456`,'javascript:alert(1)','https://user:secret@rummy.example/?room=abcdef123456','//rummy.example/?room=abcdef123456']) assert.equal(inviteCode(value,origin),'',value);
 });
 
 test('table setup and invite summaries disclose access without revealing passwords',async()=>{
