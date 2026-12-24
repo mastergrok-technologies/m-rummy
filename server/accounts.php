@@ -4,6 +4,7 @@ require_once __DIR__ . '/game.php';
 require_once __DIR__ . '/round-log.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/friends.php';
+require_once __DIR__ . '/stats.php';
 
 const RUMMY_SCHEMA_VERSION = 2;
 const RUMMY_SIGNUP_POINTS = 10000;
@@ -16,6 +17,8 @@ function rummy_migrate(array $store): array {
     $store['usernames'] ??= [];
     $store['pointEvents'] ??= [];
     $store['roundLog'] ??= [];
+    // Stats start from each existing player's wins and rounds (no schema bump: defaults only).
+    foreach ($store['users'] as $uid => $user) if (!isset($user['stats'])) $store['users'][$uid]['stats'] = rummy_stats_of($user, true);
     // Rooms saved before game modes play Points rummy. No schema bump: defaults only.
     foreach ($store['rooms'] as &$room) if (is_array($room)) rummy_room_upgrade($room);
     unset($room);
@@ -149,12 +152,14 @@ function rummy_claim_bonus(array &$store, string $id, ?int $now = null): array {
     $today = rummy_ist_day($now);
     rummy_credit($store, $id, "daily:$id:$today", $status['amount'], 'daily', ['streak' => $status['day']]);
     $store['users'][$id]['bonusDay'] = $today; $store['users'][$id]['bonusStreak'] = $status['day'];
+    rummy_check_badges($store, $id);
     return ['claimed' => $status['amount'], 'streak' => $status['day'], 'account' => rummy_account_summary($store, $id)];
 }
 function rummy_profile(array $store, string $id, int $offset = 0, string $filter = 'all'): ?array {
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');
-    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak'], $p['friends'], $p['friendIn'], $p['tableInvites']);
+    $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak'], $p['friends'], $p['friendIn'], $p['tableInvites'], $p['stats'], $p['badges']);
+    $p['stats'] = rummy_stats_view($store['users'][$id]);
     $p['social'] = rummy_social_summary($store, $id);
     $p['bonus'] = rummy_bonus_status($store['users'][$id]);
     $p['avatar'] = isset($p['avatar']) && is_int($p['avatar']) && $p['avatar'] >= 1 && $p['avatar'] <= 5 ? $p['avatar'] : null;

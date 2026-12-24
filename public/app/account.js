@@ -56,7 +56,7 @@ export function openProfile(view = 'account') {
 export function syncProfileHead() {
   const dialog = document.querySelector('#profile-dialog');
   dialog.dataset.view = S.profileView;
-  document.querySelector('#profile-page-title').textContent = S.profileView === 'history' ? 'Points history' : 'My Account';
+  document.querySelector('#profile-page-title').textContent = S.profileView === 'history' ? 'Points history' : S.profileView === 'stats' ? 'Stats & badges' : 'My Account';
 }
 export function openAvatarSheet() {
   const profile = S.profileData || S.account; if (!profile || S.profileBusy || S.busy) return;
@@ -173,9 +173,9 @@ export function install() {
     if (target.hasAttribute('data-profile-retry')) return loadProfile(S.profileOffset, S.profileFilter);
     if (target.dataset.historyFilter) return loadProfile(0, target.dataset.historyFilter);
     if (target.dataset.profileView) {
-      const next = target.dataset.profileView === 'history' ? 'history' : 'account';
+      const from = S.profileView, next = ['history', 'stats'].includes(target.dataset.profileView) ? target.dataset.profileView : 'account';
       await loadProfile(next === 'history' ? 0 : S.profileOffset, S.profileFilter, next);
-      document.querySelector(next === 'history' ? '#profile-dialog [data-profile-view="account"]' : '#profile-content [data-profile-view="history"]')?.focus();
+      document.querySelector(next !== 'account' ? '#profile-dialog [data-profile-view="account"]' : `#profile-content [data-profile-view="${from === 'stats' ? 'stats' : 'history'}"]`)?.focus();
       return;
     }
     if (target.hasAttribute('data-avatar-sheet')) return openAvatarSheet();
@@ -242,6 +242,7 @@ export function install() {
     menuDialog.close();
     if (item === 'account') openProfile('account');
     else if (item === 'history') openProfile('history');
+    else if (item === 'stats') openProfile('stats');
     else if (item === 'leaderboard') openLeaderboard('week');
     else if (item === 'friends') openFriends();
     else if (item === 'rounds') openRounds();

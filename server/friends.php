@@ -37,6 +37,7 @@ function rummy_befriend(array &$store, string $a, string $b, int $now): void {
         $store['users'][$x]['friends'][$y] = $now;
         unset($store['users'][$x]['friendIn'][$y]);
     }
+    rummy_check_badges($store, $a); rummy_check_badges($store, $b);
 }
 /** Ask to be friends. Unknown names, yourself and existing friends all get the same quiet success. */
 function rummy_friend_request(array &$store, string $id, mixed $username, ?int $now = null): array {

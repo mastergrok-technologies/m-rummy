@@ -141,7 +141,7 @@ dialog.fg-page, #profile-dialog.fg-page {
 .page-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--hm-navy); }
 .page-back:hover { background: var(--hm-pill); }
 .fg-page .page-title, .fg-page .page-head > h2 { flex: 1; min-width: 0; margin: 0; font-family: var(--ui-font); font-size: 19px; font-weight: 600; line-height: 1.2; text-align: left; color: var(--hm-navy); }
-#profile-dialog[data-view=account] [data-profile-view=account], #profile-dialog[data-view=history] [data-close=profile-dialog] { display: none; }
+#profile-dialog[data-view=account] [data-profile-view=account], #profile-dialog[data-view=history] [data-close=profile-dialog], #profile-dialog[data-view=stats] [data-close=profile-dialog] { display: none; }
 #profile-content { display: grid; gap: 8px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 #profile-content > [role=status], #profile-content > [role=alert] { padding: 20px 16px; }
 @media (max-width: 640px) {

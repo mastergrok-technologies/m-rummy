@@ -298,7 +298,7 @@ test('side menu lists only real features, escapes identity and wires sign out', 
   const html = menuMarkup({ name: '<Me>', username: 'me"x', avatar: 2 }, esc);
   assert.match(html, /&lt;Me>/); assert.doesNotMatch(html, /<Me>/); assert.match(html, /@me&quot;x/);
   assert.match(html, /src="\/assets\/figma\/avatar-2.svg"/);
-  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'friends', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
+  assert.deepEqual([...html.matchAll(/data-menu="([a-z-]+)"/g)].map(m => m[1]), ['account', 'friends', 'stats', 'history', 'rounds', 'leaderboard', 'learn', 'rules', 'feedback', 'phone', 'sign-out']);
   assert.match(html, /data-menu="leaderboard"><svg[^]*?<span>Leaderboard<\/span>/);
   assert.match(html, /data-close="menu-dialog" aria-label="Close menu"/);
   assert.doesNotMatch(html, /₹|Refer|Premium|Wallet|KYC|Responsible/i);
