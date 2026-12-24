@@ -46,11 +46,11 @@ const next = () => { do room.turn = (room.turn + 1) % room.players.length; while
 const finish = (winner, reason) => {
   const scores = room.players.map(p => { p.penalty = p === winner ? 0 : p.dropped ? p.penalty : room.submitted ?? 42; p.total += p.penalty; return { id: p.id, name: p.name, penalty: p.penalty, total: p.total, dropped: p.dropped, hand: p.hand }; });
   room.history.unshift({ round: room.round, winner: winner.name, scores: scores.map(({ name, penalty, total }) => ({ name, penalty, total })) }); log(`${winner.name} won round ${room.round}.`);
-  if (room.quick) room.quickStartAt = Date.now() + 15000;
+  if (room.quick || room.mode === 'points') room.quickStartAt = Date.now() + 20000;
   Object.assign(room, { showdown: null, status: 'finished', deadline: 0, result: { winner: winner.id, winnerName: winner.name, reason, scores, pointsAward: { winner: winner.id, amount: 0, eligible: false, pointValue: 1, deltas: {} }, groups: reason === 'declaration' ? groups.map(([type, cards]) => ({ type, ids: cards.map(c => c.id) })) : [] } });
 };
 const tick = () => {
-  if (room?.quick && room.status !== 'playing' && room.quickStartAt && Date.now() > room.quickStartAt) { while (room.players.length < 3) actions.addBot(); actions.start(); room.quickStartAt = null; room.version++; }
+  if (room && room.status !== 'playing' && room.quickStartAt && Date.now() > room.quickStartAt) { while (room.quick && room.players.length < 3) actions.addBot(); actions.start(); room.quickStartAt = null; room.version++; }
   if (room?.status !== 'playing') return;
   if (room.showdown) { if (Date.now() > room.deadline) { finish(room.players[1], 'declaration'); room.version++; } return; }
   const p = room.players[room.turn];

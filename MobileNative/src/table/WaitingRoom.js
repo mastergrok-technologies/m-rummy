@@ -10,10 +10,10 @@ import { VoiceMark } from './Places.js';
 import { VoiceBar, voiceMark } from './Voice.js';
 import { color } from '../theme.js';
 
-/** "First deal in 12 s" on Quick Play tables, which deal themselves. */
+/** "Next deal in 12 s" on tables that deal themselves: Quick Play, and Points between rounds. */
 export function Countdown({ room, offset, style }) {
-  const now = useNow(500, !!room.quick) + offset;
-  if (!room.quick || room.status === 'playing') return null;
+  const own = !!(room.quick || room.quickStartAt), now = useNow(500, own) + offset;
+  if (!own || room.status === 'playing') return null;
   const what = room.status === 'lobby' ? 'First deal' : 'Next deal', seconds = Math.max(0, Math.ceil((room.quickStartAt - now) / 1000));
   return <Text strong style={[{ color: color.marigold }, style]}>{room.quickStartAt ? `${what} in ${seconds}s` : `${what} starts when the table is ready`}</Text>;
 }

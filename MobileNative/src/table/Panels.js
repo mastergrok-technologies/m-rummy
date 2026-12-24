@@ -31,7 +31,7 @@ export function Results({ game, insets, onChat, onMenu }) {
   const points = pointsLine(room, text => text, number).replace(/<[^>]+>/g, '');
   const title = over ? room.game.winner ? `${room.game.winner === room.me ? 'You' : room.game.winnerName} won the game` : 'Game over' : outcome?.won ? 'You won the round' : `${result.winnerName} won the round`;
   return <Panel insets={insets} actions={<><Countdown room={room} offset={game.clockOffset} style={{ flex: 1 }} /><VoiceButton game={game} /><Button kind="plain" title="Leave" disabled={busy} onPress={game.leave} /><Button kind="plain" title="Scores" onPress={onMenu} /><Button kind="secondary" title={unread ? `Chat (${unread})` : 'Chat'} onPress={onChat} />
-    {host ? <Button title={over ? 'New game' : 'Deal next round'} busy={busy} onPress={() => game.act(over ? 'newGame' : 'start')} /> : !room.quick && <Text soft>Your host deals next.</Text>}</>}>
+    {host ? <Button title={over ? 'New game' : 'Deal next round'} busy={busy} onPress={() => game.act(over ? 'newGame' : 'start')} /> : !room.quick && !room.quickStartAt && <Text soft>Your host deals next.</Text>}</>}>
     <Text display style={styles.title}>{title}</Text>
     <Text>{result.reason === 'last-player' ? 'Everyone else dropped.' : 'The declaration was valid.'}{room.mode !== 'points' ? ` ${modeLabel(room.mode, room.target)}: ${modeProgress(room)}.` : ''}</Text>
     {scores.map(score => {
