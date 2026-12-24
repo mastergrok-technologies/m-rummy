@@ -40,3 +40,6 @@ html #app.gameplay-page .felt-table::after { content: ""; position: absolute; bo
 .badge.earned .badge-icon path { fill: var(--marigold); stroke: var(--brass); }
 /* Corner sizes by role: sheets 20px, cards 12px, chips round. */
 .leaderboard-list, .round-list, .friends-list, .stats-figures, .stats-modes, .friend-add, .round-history-state, .friends-state { border-radius: 12px; }
+
+/* ---------- Step 4, the game table: colours come from the palette (05/06 files); scores use Rozha One ---------- */
+html #app.gameplay-page :is(.seat-score, .seat-plate .seat-score) { font-family: var(--ui-display); font-weight: 400; letter-spacing: 0; }
