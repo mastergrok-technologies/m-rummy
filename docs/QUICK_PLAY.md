@@ -27,6 +27,8 @@ One tap from the home screen seats a signed-in player at a table in their chosen
 
 When the deal is due: a finished Pool or Deals game starts a new game; a player alone gets two Medium bots (up to 3 seats); then the host's deal runs with the configured point value. A deal that cannot start never fails the poll.
 
+Other new tables wait for their host, with one exception: a player alone in the waiting room for 2 minutes (`RUMMY_ALONE_MS`, counted from the last thing that happened there) gets one Medium bot and the first round is dealt.
+
 The room view and table list carry `quick`, and the room view `quickStartAt` (server time). The client counts down with the server clock offset.
 
 ## Route

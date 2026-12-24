@@ -10,6 +10,8 @@ declare(strict_types=1);
 const RUMMY_QUICK_FILL_MS = 20000;
 const RUMMY_QUICK_GATHER_MS = 8000;
 const RUMMY_QUICK_NEXT_MS = 15000;
+/** Alone at any other new table this long, with nothing happening there: a medium bot sits down and the first round starts. */
+const RUMMY_ALONE_MS = 120000;
 
 /** An open quick table a player can join now: same mode, no password, seats left, between rounds. */
 function rummy_quick_open(array $room, string $mode, int $target): bool {
@@ -61,8 +63,14 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
  * per result and deals when it is due. Never throws: a deal that cannot start just waits.
  */
 function rummy_quick_tick(array &$store, array &$room, array $config, ?int $now = null): void {
-    if (empty($room['quick']) || $room['status'] === 'playing') return;
     $now ??= rummy_now();
+    if (empty($room['quick'])) {
+        if ($room['status'] !== 'lobby' || count($room['players']) !== 1 || $now - $room['updatedAt'] < RUMMY_ALONE_MS) return;
+        rummy_bot($room, $room['host'], 'medium');
+        rummy_start($room, $room['host'], array_keys($store['users']), (int)($config['point_value'] ?? 1));
+        return;
+    }
+    if ($room['status'] === 'playing') return;
     $humans = array_values(array_filter($room['players'], fn($p) => !$p['bot']));
     if (!$humans) return;
     if ($room['status'] === 'finished' && ($room['quickAfter'] ?? null) !== ($room['roundId'] ?? null)) {

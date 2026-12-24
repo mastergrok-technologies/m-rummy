@@ -99,6 +99,16 @@ test('Quick Play respects the table cap and a host access code', function() {
     rejects(fn() => rummy_quick_play($s, quick_config(['create_room_key' => 'host-only']), 'b', 'points', null, QT0), 'No Quick Play table is open');
 });
 
+test('Alone at a private table for 2 minutes, a bot joins and the round starts; with a friend the host decides', function() {
+    $s = quick_store(['a', 'b']);
+    $alone = rummy_create('a', 'Player a'); $since = $alone['updatedAt'];
+    rummy_quick_tick($s, $alone, quick_config(), $since + RUMMY_ALONE_MS - 1); same([$alone['status'], count($alone['players'])], ['lobby', 1]);
+    rummy_quick_tick($s, $alone, quick_config(), $since + RUMMY_ALONE_MS);
+    same([$alone['status'], $alone['round'], count($alone['players']), $alone['players'][1]['bot']], ['playing', 1, 2, true]);
+    $friends = rummy_create('a', 'Player a'); rummy_join($friends, 'b', 'Player b', '');
+    rummy_quick_tick($s, $friends, quick_config(), $friends['updatedAt'] + 10 * RUMMY_ALONE_MS); same([$friends['status'], count($friends['players'])], ['lobby', 2]);
+});
+
 test('The quickplay route needs a signed-in POST and returns the table view', function() {
     $s = quick_store(['a']);
     $s['sessions']['tq'] = ['id' => 'a', 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => 'a'];
