@@ -13,7 +13,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 - Talk with your table by voice (optional; needs a relay server, see [Voice chat](docs/VOICE_CHAT.md)).
 - Join up to three independent tables; switch without losing groups, selections or chat drafts. Inactive table timers keep running.
 - Draw, select cards, sort, group by tapping or dragging cards, discard, drop, and declare.
-- Drag cards to reorder them within a group or Ungrouped, move them between groups, or drop one on the open pile to discard it on your turn (touch: hold a card briefly, then drag).
+- Drag cards to reorder them within a group or Ungrouped, move them between groups, or drop one on Discard (right) or Declare (left) on your turn.
 - Hear short table sounds (your turn, draw, discard, mistakes, wins, the last 10 seconds) and feel a vibration when your turn starts, where the phone supports it; turn either off in the table's Settings.
 - Play timed turns with server-side validation and automatic missed-turn handling.
 - See round scores, cumulative penalty points, winning groups, and previous rounds.
@@ -116,7 +116,7 @@ Do not enable HTML/page caching or CDN caching for `/api/*`. The included servic
 
 ## Mobile browsers
 
-Open the same hosted HTTPS link in Android Chrome or iPhone/iPad Safari. Touch-select cards, hold one to drag it to another group, and swipe the hand sideways to reach additional groups. Portrait and landscape layouts are supported, including safe-area spacing and form text sized to prevent Safari's input zoom. The footer has **Add to your home screen** instructions. Browser menus and installation wording vary by OS/browser version; no app-store build is necessary.
+Open the same hosted HTTPS link in Android Chrome or iPhone/iPad Safari. Touch-select cards, drag one to another group, and swipe the hand sideways to reach additional groups. Portrait and landscape layouts are supported, including safe-area spacing and form text sized to prevent Safari's input zoom. The footer has **Add to your home screen** instructions. Browser menus and installation wording vary by OS/browser version; no app-store build is necessary.
 
 Sign in with the same account in your browser or home-screen app to restore your profile and seat: mobile installations may use separate cookie storage. After locking your phone, changing networks, or backgrounding the page, return to it to reconnect. Server timers may still expire while you're away. This repository was tested with desktop Chrome and narrow phone/tablet browser frames; physical Android and iOS devices still need a smoke test after hosting.
 

@@ -9,6 +9,7 @@ import { sendChat, showGamePanel, showTutorial } from './panels.js';
 import { authError, changeAuthMode, openProfile, syncAuthControls } from './account.js';
 import { confirm, renderRoom, restoreTables, syncFlowControls } from './table.js';
 import { accept, landing, setAccount } from './home.js';
+import { discardCard, drawCard } from './card-motion.js';
 import { loadInviteFriends } from './social.js';
 
 // Invite, How to play, Learn rummy, My account and Leave: from the table chrome between rounds, from the Settings sheet during play.
@@ -31,7 +32,7 @@ export function confirmDeclare() {
   const cardId = [...S.selected][0];
   confirm('Ready to show your hand?', 'Your selected card is the final discard. We’ll check the other 13 for two sequences, one pure, and valid groups throughout.', () => action('declare', { cardId }), 'declare', cardId);
 }
-// A card dropped on SHOW HERE becomes your one selected card, then the usual declaration confirm opens.
+// A card dropped on Declare becomes your one selected card, then the usual declaration confirm opens.
 export function showFromDrop(cardId) {
   S.selected = new Set([cardId]); renderRoom();
   const zone = app.querySelector('.show-zone[data-action="show"]');
@@ -72,7 +73,7 @@ export function install() {
     if (target.dataset.remove) return action('removeBot', { playerId: target.dataset.remove });
     if (target.dataset.roomMode) return action('setMode', modeFromKey(target.dataset.roomMode, { mode: S.state.mode, target: S.state.target }));
     if (target.dataset.roomDeals) return action('setMode', normalizeMode('deals', target.dataset.roomDeals));
-    if (target.dataset.draw) return action('draw', { source: target.dataset.draw });
+    if (target.dataset.draw) return drawCard(target);
     switch (target.dataset.action) {
       case 'invite': case 'rules': case 'tutorial': case 'leave': tableTool(target.dataset.action); break;
       case 'show-results': document.querySelector('.results')?.scrollIntoView({block:'start',behavior:'auto'}); document.querySelector('#round-results-title')?.focus({preventScroll:true}); break;
@@ -93,11 +94,14 @@ export function install() {
         break;
       case 'refresh': if (!S.polling && !S.busy) poll(); break;
       case 'show':
-        // SHOW HERE is inert until you can declare; tapping it then says why.
+        // The Declare place is inert until you can declare; tapping it then says why.
         if (target.getAttribute('aria-disabled') === 'true') { toast(target.title, true); break; }
         // falls through: the same declaration flow as the Declare button.
       case 'declare': confirmDeclare(); break;
-      case 'discard': await action('discard', { cardId: [...S.selected][0] }); break;
+      case 'discard-zone':
+        if (target.getAttribute('aria-disabled') === 'true') { toast(target.title, true); break; }
+        // falls through: the same discard as the Discard button.
+      case 'discard': await discardCard([...S.selected][0]); break;
       case 'arrange': await action('arrange'); break;
       case 'newGame': await action('newGame'); break;
       case 'start': enterTableFullscreen(); await action('start'); break;

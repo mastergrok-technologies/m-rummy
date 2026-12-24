@@ -93,9 +93,11 @@ for (const [width, height] of [[360, 740], [390, 844], [412, 915], [667, 375], [
       for (const box of [header, refresh]) assert.ok(Math.abs((box.y + box.height / 2) - (home.y + home.height / 2)) <= 2, `top row is one line: ${JSON.stringify(box)}`);
       const felt = await page.locator('.felt-table').boundingBox();
       assert.ok(felt.y > home.y + home.height, 'the felt starts under the top row');
-      // The decks, View cards and SHOW HERE share one centre row.
+      // Declare is on the left and Discard on the right, in one row under the decks and clear of your hand.
       const stock = await page.locator('.deck-area [data-draw="stock"]').boundingBox(), zone = await page.locator('.show-zone').boundingBox();
-      assert.ok(Math.abs((stock.y + stock.height / 2) - (zone.y + zone.height / 2)) < 30, 'SHOW HERE beside the decks');
+      const discardPlace = await page.locator('.discard-zone').boundingBox(), tools = await page.locator('.hand-tools').boundingBox();
+      assert.ok(zone.y >= stock.y + stock.height, 'Declare under the decks'); assert.ok(zone.x + zone.width < discardPlace.x, 'Declare left of Discard');
+      assert.ok(Math.abs(zone.y - discardPlace.y) < 1 && discardPlace.y + discardPlace.height <= tools.y, 'Declare and Discard share a row above your hand');
       // Play buttons never sit under the SHOW HERE zone.
       const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
       for (const action of ['discard', 'declare', 'drop']) assert.equal(overlap(await page.locator(`[data-action="${action}"]`).boundingBox(), zone), false, `${action} clear of SHOW HERE`);
@@ -194,7 +196,7 @@ for (const [width, height] of [[1280, 720], [844, 390], [390, 844]]) {
     assert.match(await bar.locator('.player-pill[data-player-seat="me"]').innerText(), /Current : 0[\s\S]*Total : 98/);
     assert.match(await bar.locator('.timer-ring[data-timer="me"]').innerText(), /^\d+s$/);
     assert.match(await bar.locator('[data-table-ring="ABCDEF123456"]').textContent(), /^\d+s$/);
-    assert.deepEqual(await bar.locator('.bar-actions .button').evaluateAll(els => els.map(el => el.dataset.action)), ['drop', 'discard', 'declare']);
+    assert.deepEqual(await bar.locator('.bar-actions .button').evaluateAll(els => els.map(el => el.dataset.action)), ['drop', 'declare', 'discard']);
     // Same legality as before: Discard and Declare wait for a drawn card and one selection.
     assert.equal(await bar.locator('[data-action="discard"]').isDisabled(), true);
     assert.equal(await bar.locator('[data-action="declare"]').isDisabled(), true);

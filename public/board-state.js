@@ -68,6 +68,14 @@ export function gameplayGuidance(room, selected) {
   if (card.id === room.drawnOpen) return { ...base, step: 'blocked', title: 'Choose a different discard', detail: 'You just picked this card from the open deck. It cannot be your discard on this turn.' };
   return { ...base, canDiscard: true, step: 'ready', title: `Selected: ${cardDescription(card)}`, detail: 'Discard this card to end your turn, or declare if the remaining 13 cards form a valid hand.' };
 }
+/** Why the selected card cannot be discarded now, in the player's words; '' when it can. */
+export function discardBlocker(room, selected) {
+  const guide = gameplayGuidance(room, selected);
+  if (guide.canDiscard) return '';
+  if (['finished', 'watching', 'waiting'].includes(guide.step)) return 'You can discard on your turn.';
+  if (guide.step === 'draw') return 'Draw a card before you discard.';
+  return guide.step === 'blocked' ? guide.detail : 'Drag a card here, or select one card first.';
+}
 
 export function recentChatState(previous, messages, me, read = false) {
   const keys=messages.map((m,i)=>m.id || `${m.time}:${m.playerId || m.name}:${i}`);

@@ -189,13 +189,6 @@
   html #app.gameplay-page .card-back::before { content: "Stars"; font-family: var(--ui-font); font-weight: 700; font-size: max(13px, calc(30 * var(--s))); color: #111; }
   html #app.gameplay-page .open-pile { display: flex; }
   html #app.gameplay-page .view-cards-slot { width: max(40px, calc(90 * var(--s))); height: max(54px, calc(120 * var(--s))); margin-left: calc(-1 * max(6px, calc(30 * var(--s)))); }
-  html #app.gameplay-page .show-zone {
-    display: grid; place-content: center; gap: max(2px, calc(10 * var(--s))); width: max(62px, calc(172 * var(--s))); height: max(66px, calc(208 * var(--s)));
-    margin-left: max(16px, calc(100 * var(--s))); border: max(2px, calc(3 * var(--s))) solid #fff; border-radius: max(8px, calc(16 * var(--s)));
-    color: #fff; background: #ffffff0a; font-size: max(12px, calc(30 * var(--s))); font-weight: 400; letter-spacing: .02em; line-height: 1.1;
-  }
-  html #app.gameplay-page .show-zone[aria-disabled="true"] { opacity: .6; cursor: default; }
-  html #app.gameplay-page .show-zone:not([aria-disabled]) { border-color: #ffd54a; background: #ffd54a24; box-shadow: 0 0 0 4px #ffd54a40; animation: pile-invite 1.6s ease-in-out infinite alternate; }
 
   /* --- Cards: white faces, rank and suit at the top left, a large suit at the bottom right --- */
   html #app.gameplay-page .card:not(.card-back) { border-radius: max(5px, calc(10 * var(--s))); border: 1px solid var(--night-muted); background: #fff; box-shadow: -2px 0 6px #0000002e; }

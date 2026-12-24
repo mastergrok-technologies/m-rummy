@@ -9,7 +9,7 @@ import { remainingSeconds } from '../board-state.js';
 import { joinedTablesMarkup, tablePickerMarkup } from '../ui/tables.js';
 import { action, poll, setConnection, syncControls, syncVoice } from './sync.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, label, number, ranks, request, saveGroups, tableUi, toast, turnWarnings } from './core.js';
-import { dragDiscardLegal, endCardDrag, scheduleDragFrame } from './drag.js';
+import { dragDiscardLegal, endCardDrag, markDropPlaces, markHandFit, scheduleDragFrame } from './drag.js';
 import { accept, landing, refreshHomeTables, refreshOpenProfile, setAccount, showHome } from './home.js';
 
 export function confirm(title, text, action, kind, cardId) {
@@ -176,7 +176,7 @@ export function renderRoom() {
   const freshHand = keepHand && app.querySelector('#player-hand-panel');
   if (freshHand) {
     freshHand.replaceWith(keepHand); S.cardDrag.stale = true;
-    if (S.cardDrag.mode === 'drag') { S.cardDrag.discard = dragDiscardLegal(S.cardDrag.cardId); app.querySelector('.open-pile')?.classList.toggle('discard-ready', S.cardDrag.discard); scheduleDragFrame(); }
+    if (S.cardDrag.mode === 'drag') { S.cardDrag.discard = dragDiscardLegal(S.cardDrag.cardId); markDropPlaces(S.cardDrag.discard); scheduleDragFrame(); }
   } else if (keepHand) endCardDrag(false);
   restoreSidebarChat(chatPosition);
   app.dataset.gameView = `${S.state.code}:${S.state.round}`;
@@ -186,6 +186,7 @@ export function renderRoom() {
     if (focus === 'chat-input') document.querySelector('#chat-input').setSelectionRange(selectionStart, selectionEnd ?? selectionStart);
   }
   const hand = document.querySelector('.hand-scroll'); if (hand) hand.scrollLeft = handScroll;
+  markHandFit();
   renderTableSwitcher(); updateClock(); syncControls(true); syncVoice();
   restoreVoiceFocus(voiceControl);
   // Restore the page position only after the table switcher has its height back.

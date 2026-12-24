@@ -164,12 +164,6 @@
   html #app.gameplay-page .card-back::before { content: "Stars"; font-family: var(--ui-font); font-weight: 700; font-size: 13px; color: #111; }
   html #app.gameplay-page .open-pile { display: flex; }
   html #app.gameplay-page .view-cards-slot { display: block; width: 36px; height: var(--h); margin-left: -6px; }
-  html #app.gameplay-page .show-zone {
-    display: grid; place-content: center; gap: 2px; width: calc(var(--w) + 6px); height: var(--h); margin-left: 2px;
-    border: 2px solid #fff; border-radius: 8px; color: #fff; background: #ffffff0a; font-size: 11px; font-weight: 400; letter-spacing: .02em; line-height: 1.1;
-  }
-  html #app.gameplay-page .show-zone[aria-disabled="true"] { opacity: .6; cursor: default; }
-  html #app.gameplay-page .show-zone:not([aria-disabled]) { border-color: #ffd54a; background: #ffd54a24; box-shadow: 0 0 0 3px #ffd54a40; animation: pile-invite 1.6s ease-in-out infinite alternate; }
   @supports (anchor-name: --view-cards) {
     html #app.gameplay-page .view-cards-slot { anchor-name: --view-cards; }
     html #app.gameplay-page .board-toolbar .tool-view-cards {
@@ -302,9 +296,6 @@
   html.roomy-cards #app.gameplay-page .hand-scroll { flex-wrap: nowrap; overflow-x: auto; }
 }
 
-/* SHOW HERE: a drop target while a card is dragged over it, and quiet while an action is pending. */
-html #app.gameplay-page .show-zone.drop-target { border-color: #ffd54a; background: #ffd54a3d; box-shadow: 0 0 0 3px #ffd54a80; outline: 2px dashed #ffd54a; outline-offset: 2px; }
-html #app.gameplay-page .show-zone:disabled { opacity: .6; cursor: default; animation: none; }
 /* Phone voice bar outside the Figma table (waiting room, round results): one line of full-size (44px)
    touch targets under the toolbar. The Figma table places it below. */
 @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) {

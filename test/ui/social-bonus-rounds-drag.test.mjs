@@ -3,7 +3,7 @@
 //      npm run test:ui
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountFixture, cardPoint, center, dragShot, fixture, groupEnd, groupIds, liftCard, lobby, makeGroup, modeShot, nextPoll, noOverflow, open, touchDrag } from './helpers.mjs';
+import { cardTap, accountFixture, cardPoint, center, dragShot, fixture, groupEnd, groupIds, liftCard, lobby, makeGroup, modeShot, nextPoll, noOverflow, open, touchDrag } from './helpers.mjs';
 
 // ---------- Friends, requests and table invites (server/friends.php) ----------
 for (const [width, height] of [[390, 844], [844, 390]]) {
@@ -271,17 +271,20 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
   });
 }
 
-test('a touch tap selects without dragging, and an early touch move scrolls instead of lifting the card', async t => {
+test('a touch tap selects without dragging, and a sideways swipe scrolls a hand wider than the screen', async t => {
   const { page, requests, errors } = await fixture(t, { width: 390, height: 844 }, false, {}, { touch: true });
   await page.touchscreen.tap(...Object.values(await cardPoint(page, 'card-3')));
   await page.locator('[data-card="card-3"][aria-pressed="true"]').waitFor();
   assert.equal(await page.locator('#player-hand-panel.dragging').count(), 0);
-  // Moving at once (no hold) never lifts the card.
-  const from = await cardPoint(page, 'card-6');
+  // With roomy cards the hand is wider than the screen, so a quick sideways swipe stays a scroll.
+  await page.evaluate(() => { document.documentElement.classList.add('roomy-cards'); dispatchEvent(new Event('resize')); });
+  assert.equal(await page.locator('.hand-scroll.fits').count(), 0);
+  const from = await cardPoint(page, 'card-4');
   const swipe = await touchDrag(page, from, { x: from.x - 60, y: from.y }, { hold: 20 });
   assert.equal(await page.locator('#player-hand-panel.dragging, .drag-ghost').count(), 0);
   await swipe.end();
-  assert.equal(await page.locator('[data-card="card-6"]').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('[data-card="card-4"]').getAttribute('aria-pressed'), 'false');
+  await page.evaluate(() => { document.documentElement.classList.remove('roomy-cards'); dispatchEvent(new Event('resize')); });
   // A hold released without moving is a tap.
   const hold = await touchDrag(page, await cardPoint(page, 'card-7'), null, { hold: 300 });
   assert.equal(await page.locator('[data-card="card-7"].drag-armed').count(), 1);
@@ -344,4 +347,44 @@ test('a drag to the open pile when discarding is not legal sends nothing and the
   await drag.end();
   assert.deepEqual(await page.locator('.hand-scroll [data-card]').evaluateAll(els => els.map(el => el.dataset.card)), room.hand.map(c => c.id));
   assert.deepEqual(requests, []); assert.deepEqual(errors, []);
+});
+
+for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
+  test(`a quick flick with no hold drags a card to Discard on the right, and it never jumps back, at ${width}x${height}`, async t => {
+    const f = await fixture(t, { width, height }, false, {}, { touch: true }), { page, requests, errors } = f;
+    await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').waitFor();
+    const declare = await page.locator('.show-zone').boundingBox(), discard = await page.locator('.discard-zone').boundingBox();
+    assert.ok(declare.x + declare.width < discard.x, 'Declare left, Discard right');
+    // Let go 20px outside the place: it still catches the card.
+    const drag = await touchDrag(page, await cardPoint(page, 'card-5'), { x: discard.x + discard.width / 2, y: discard.y - 20 }, { hold: 0 });
+    assert.equal(await page.locator('.discard-zone.discard-ready.drop-target').count(), 1);
+    f.hold(); await drag.end();
+    // While the server is still answering, the card is out of the hand, not back in it.
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-card="card-5"]').evaluate(el => getComputedStyle(el).opacity), '0');
+    f.release(); await page.waitForFunction(() => !document.querySelector('[data-card="card-5"], .drag-settle, .drag-ghost'));
+    assert.deepEqual(requests.map(r => r.action), ['draw', 'discard']); assert.equal(requests[1].cardId, 'card-5'); assert.deepEqual(errors, []);
+  });
+}
+
+test('Discard takes a tap with one card selected, and a card it cannot take comes back with the reason', async t => {
+  const { page, requests, errors } = await fixture(t, { width: 1280, height: 800 });
+  await liftCard(page, 'card-2'); const place = await center(page.locator('.discard-zone'));
+  await page.mouse.move(place.x, place.y, { steps: 6 });
+  assert.equal(await page.locator('.discard-zone.drop-target, .discard-zone.discard-ready').count(), 0);
+  await page.mouse.up();
+  assert.match(await page.locator('#toast').innerText(), /Draw a card before you discard/); assert.deepEqual(requests, []);
+  await page.locator('[data-draw="stock"]').click(); await page.locator('[data-card="drawn"]').click(cardTap);
+  await page.locator('.discard-zone').click();
+  await page.waitForFunction(() => !document.querySelector('[data-card="drawn"], .drag-settle'));
+  assert.deepEqual(requests.map(r => r.action), ['draw', 'discard']); assert.deepEqual(errors, []);
+});
+
+test('a refused discard puts the card back in the hand', async t => {
+  const { page, errors } = await fixture(t, { width: 1280, height: 800 }, false, { phase: 'discard' });
+  await page.route('http://rummy.test/api/action', route => route.fulfill({ status: 400, json: { error: 'Not now.' } }));
+  await page.locator('[data-card="card-3"]').click(cardTap); await page.locator('.bar-actions [data-action="discard"]').click();
+  await page.locator('#toast', { hasText: 'Not now.' }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('.in-flight, .drag-settle, .drag-return, .drag-ghost'));
+  assert.equal(await page.locator('[data-card="card-3"]').evaluate(el => getComputedStyle(el).opacity), '1'); assert.deepEqual(errors, []);
 });
