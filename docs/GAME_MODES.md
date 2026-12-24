@@ -105,6 +105,9 @@ deal is cleared. The host deals again to replay that deal.
 set, the table holds exactly that many people, takes no bots, and the first round is dealt when the last one joins
 (`rummy_table_terms`, the join route). After that the host deals each round.
 
+If voice is set up (docs/VOICE_CHAT.md), everyone at a friends table joins the call by themselves when the cards are dealt,
+muted, with only a Mute/Unmute button (`voiceCommand('auto')` in `public/app/sync.js`).
+
 ## Play points
 
 | Mode | When points are paid | Amount |
