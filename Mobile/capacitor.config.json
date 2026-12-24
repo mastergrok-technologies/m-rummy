@@ -1,0 +1,25 @@
+{
+  "appId": "com.mastergrok.mrummy",
+  "appName": "M Rummy",
+  "webDir": "web",
+  "backgroundColor": "#151a3b",
+  "appendUserAgent": "MRummyApp",
+  "zoomEnabled": false,
+  "server": {
+    "url": "https://m.trecx.us",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable",
+      "style": "DARK"
+    }
+  }
+}

@@ -116,6 +116,8 @@ Do not enable HTML/page caching or CDN caching for `/api/*`. The included servic
 
 ## Mobile browsers
 
+To build installable Android and iPhone apps, see [Mobile/README.md](Mobile/README.md) (`npm run build:mobile`).
+
 Open the same hosted HTTPS link in Android Chrome or iPhone/iPad Safari. Touch-select cards, drag one to another group, and swipe the hand sideways to reach additional groups. Portrait and landscape layouts are supported, including safe-area spacing and form text sized to prevent Safari's input zoom. The footer has **Add to your home screen** instructions. Browser menus and installation wording vary by OS/browser version; no app-store build is necessary.
 
 Sign in with the same account in your browser or home-screen app to restore your profile and seat: mobile installations may use separate cookie storage. After locking your phone, changing networks, or backgrounding the page, return to it to reconnect. Server timers may still expire while you're away. This repository was tested with desktop Chrome and narrow phone/tablet browser frames; physical Android and iOS devices still need a smoke test after hosting.
