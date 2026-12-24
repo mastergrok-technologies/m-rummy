@@ -9,8 +9,9 @@ declare(strict_types=1);
  * users[id].tableInvites  [inviteId => invite]         invites to a table, 15 minutes each
  *
  * A request names a username. The reply is the same whether or not that username
- * exists, so requests cannot be used to discover accounts. Only accepted friends
- * see each other's username, avatar and online status.
+ * exists. The Players list shows every account's display name and avatar with a
+ * stand-in key, never the username people sign in with. Only accepted friends see
+ * each other's username and online status.
  */
 const RUMMY_FRIENDS_MAX = 100;
 const RUMMY_FRIEND_REQUESTS_MAX = 50;
@@ -24,6 +25,24 @@ function rummy_friend_lookup(array $store, mixed $username): ?string {
     if (!preg_match('/^[a-z0-9_]{3,24}$/', $username)) return null;
     $id = $store['usernames'][$username] ?? null;
     return is_string($id) && isset($store['users'][$id]) ? $id : null;
+}
+/** Stands for an account on the Players list, so its username stays private. */
+function rummy_player_key(string $id): string { return substr(hash('sha256', "player:$id"), 0, 16); }
+/** The username behind a Players list key; an unknown key reads like an unknown username. */
+function rummy_player_username(array $store, mixed $key): string {
+    foreach ($store['users'] as $id => $user) if (rummy_player_key((string)$id) === $key) return $user['username'];
+    throw new RuntimeException('That player is no longer here.');
+}
+/** Everyone you could still add, by name; `asked` when your request is waiting. */
+function rummy_friend_people(array $store, string $id): array {
+    $people = [];
+    foreach ($store['users'] as $other => $user) {
+        $other = (string)$other;
+        if ($other === $id || rummy_are_friends($store, $id, $other) || isset($store['users'][$id]['friendIn'][$other])) continue;
+        $people[] = ['key' => rummy_player_key($other), 'name' => $user['name'], 'avatar' => rummy_public_avatar($user), 'asked' => isset($user['friendIn'][$id])];
+    }
+    usort($people, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+    return $people;
 }
 function rummy_friend_username(mixed $username): void {
     rummy_require(is_string($username) && preg_match('/^@?[a-z0-9_]{3,24}$/i', trim($username)) === 1, 'Enter your friend’s username: 3–24 letters, numbers or underscores.');
@@ -130,5 +149,5 @@ function rummy_friends_view(array $store, string $id, ?int $now = null): array {
     usort($friends, fn($a, $b) => [$order[$a['presence']], strtolower($a['name'])] <=> [$order[$b['presence']], strtolower($b['name'])]);
     $requests = [];
     foreach ($user['friendIn'] ?? [] as $from => $time) if (isset($store['users'][(string)$from])) $requests[] = $card((string)$from) + ['time' => $time];
-    return ['friends' => $friends, 'requests' => $requests] + rummy_social_summary($store, $id, $now);
+    return ['friends' => $friends, 'people' => rummy_friend_people($store, $id), 'requests' => $requests] + rummy_social_summary($store, $id, $now);
 }

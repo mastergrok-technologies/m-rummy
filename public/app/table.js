@@ -174,7 +174,7 @@ export function renderRoom() {
   const voiceControl = sameView && focusInApp ? focusedVoiceControl(focused) : null;
   const chatPosition = sidebarChatPosition();
   app.className = `room-page ${S.state.status === 'playing' ? 'gameplay-page' : ''}`;
-  app.innerHTML = gameplayMarkup(S.state, S.groups, S.selected, S.chatDraft, roomChrome(S.state.status === 'playing'), { esc, number, card, seatAvatar, botLevel: S.botLevel, now: Date.now() + S.clockOffset, turnText, ranks, looseOrder: S.looseOrder, wrongDeclare: S.wrongDeclare === `${S.state.code}:${S.state.round}` ? S.state.me : '' });
+  app.innerHTML = gameplayMarkup(S.state, S.groups, S.selected, S.chatDraft, roomChrome(S.state.status === 'playing'), { esc, number, card, seatAvatar, botLevel: S.botLevel, now: Date.now() + S.clockOffset, turnText, ranks, looseOrder: S.looseOrder, watching: S.watching, wrongDeclare: S.wrongDeclare === `${S.state.code}:${S.state.round}` ? S.state.me : '' });
   const freshHand = keepHand && app.querySelector('#player-hand-panel');
   if (freshHand) {
     freshHand.replaceWith(keepHand); S.cardDrag.stale = true;

@@ -15,8 +15,9 @@ Players add each other by username, see which friends are online, and invite a f
 
 ## Privacy
 
-- Sending a request always answers "Request sent", whether or not the username exists, and whether or not you are already friends. Requests cannot be used to discover accounts.
-- Only accepted friends see each other's username, avatar and presence. A pending request shows the requester's name and username to the person asked (they need it to decide).
+- Sending a request always answers "Request sent", whether or not the username exists, and whether or not you are already friends.
+- The **Players** list on the Friends page shows every account's display name and avatar, so anyone can be asked. It carries a stand-in key, never the username (people sign in with it).
+- Only accepted friends see each other's username and presence. A pending request shows the requester's name and username to the person asked (they need it to decide).
 - Invites name the sender by display name only; account IDs are never sent.
 - Profiles never return the raw `friends`, `friendIn` or `tableInvites` fields.
 
@@ -36,8 +37,8 @@ Players add each other by username, see which friends are online, and invite a f
 
 ### Routes
 
-- `GET /api/friends` → `{ friends, requests, invites }` (60 a minute).
-- `POST /api/friends` with `op`: `request` (`username`; 20 per 10 minutes), `accept` / `decline` / `remove` (`username`), `invite` (`username`, `code`), `dismiss` (`invite`). Replies with the fresh page.
+- `GET /api/friends` → `{ friends, people, requests, invites }`; `people` is `{ key, name, avatar, asked }` (60 a minute).
+- `POST /api/friends` with `op`: `request` (`username`, or `player` with a key from `people`; 20 per 10 minutes), `accept` / `decline` / `remove` (`username`), `invite` (`username`, `code`), `dismiss` (`invite`). Replies with the fresh page.
 - `POST /api/join` accepts `invite` instead of a password: the invite must be yours, live and for that table.
 
 ## Tests

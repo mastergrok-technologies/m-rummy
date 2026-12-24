@@ -106,6 +106,9 @@ set, the table holds exactly that many people, takes no bots, and the first roun
 (`rummy_table_terms`, the join route). After that a Points table deals the next round 20 seconds after each result (the host can deal sooner);
 in Pool and Deals the host deals each round.
 
+A player who dropped or is out can watch the friends still playing: the Watch button steps through their hands (`rummy_watch`,
+sent only to that player; never at Quick Play tables, and bots are left out).
+
 If voice is set up (docs/VOICE_CHAT.md), everyone at a friends table joins the call by themselves when the cards are dealt,
 muted, with only a Mute/Unmute button (`voiceCommand('auto')` in `public/app/sync.js`).
 
