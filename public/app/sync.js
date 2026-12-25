@@ -1,4 +1,5 @@
 /** Presence, control state, table actions, voice chat wiring and the polling loop. */
+import { showNotice } from './notice.js';
 import { avatarSource } from '../ui/avatars.js';
 import { watching, arrangedGroups, gameplayGuidance, presencePresentation } from '../board-state.js';
 import { declarationStatus } from '../ui/panels/declaration.js';
@@ -197,7 +198,7 @@ export async function poll() {
     const result = await request(`/api/tables${query ? `?${query.slice(1)}` : ''}`);
     if (voiceParams) S.voice.accept(result.voice ?? null);
     if (S.busy || epoch !== S.tableEpoch || code !== S.state?.code) return;
-    S.failures = 0; acceptTableList(result);
+    S.failures = 0; acceptTableList(result); showNotice(result.notice);
     if (result.active) accept(result.active);
     else if (S.state) { stashTableUi(); tableUi.delete(code); tablePicker(); toast('Your selected table closed. Choose another table.', true); }
     else if (!S.tables.length && !document.querySelector('.home-page')) tablePicker();

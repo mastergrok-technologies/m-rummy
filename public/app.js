@@ -11,6 +11,7 @@ import { install as installHome } from './app/home.js';
 import { install as installAccount } from './app/account.js';
 import { install as installSocial } from './app/social.js';
 import { install as installDialogs } from './app/dialogs.js';
+import { install as installNotice } from './app/notice.js';
 import { pollDelay } from './board-state.js';
 import { createVoice } from './voice.js';
 import { S, app, request, toast } from './app/core.js';
@@ -19,7 +20,7 @@ import { setAccount } from './app/home.js';
 import { restoreTables, updateClock } from './app/table.js';
 
 // Listener order matters where two handlers share a target (dialog close focus, document clicks): keep it.
-for (const install of [installCore, installTable, installEvents, installDrag, installPanels, installHome, installAccount, installSocial, installDialogs]) install();
+for (const install of [installCore, installTable, installEvents, installDrag, installPanels, installHome, installAccount, installSocial, installDialogs, installNotice]) install();
 
 async function boot() {
   app.setAttribute('aria-busy', 'true');
