@@ -5,6 +5,7 @@ require_once __DIR__ . '/feedback.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/account-routes.php';
 require_once __DIR__ . '/quickplay.php';
+require_once __DIR__ . '/push.php';
 
 final class RummyApiError extends RuntimeException {
     public function __construct(string $message, public int $status = 400, public ?array $state = null) { parent::__construct($message); }
@@ -180,6 +181,11 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         }
         return rummy_tables_view($store, $id, strtoupper($selected), $config) + ['voice' => $voice];
     }
+    if ($route === 'push') {
+        if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
+        if (empty($session['accountId'])) throw new RummyApiError('Sign in to get alerts.', 401);
+        return rummy_push_route($store, $id, $input, $now);
+    }
     if (in_array($route, ['create', 'join', 'quickplay'], true) && empty($session['accountId'])) throw new RummyApiError('Create an account or sign in to play.', 401);
     if ($route === 'quickplay') {
         if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
@@ -291,11 +297,11 @@ function rummy_api(): void {
     }
     // Explicit dev flag is used only by the local CLI server, never hPanel.
     if (PHP_SAPI === 'cli-server' && getenv('RUMMY_DEV') === '1') $config['secure_cookies'] = false;
-    $lock = null; $status = 200; $result = []; $store = null;
+    $lock = null; $status = 200; $result = []; $store = null; $alerts = [];
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay', 'push'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
@@ -342,9 +348,13 @@ function rummy_api(): void {
         $encoded = json_encode($store, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $temp = $dir . '/state.tmp';
         if (file_put_contents($temp, $encoded) !== strlen($encoded) || !chmod($temp, 0600) || !rename($temp, $path)) throw new LogicException('Cannot save game state.');
+        $alerts = rummy_push_news($before, $store, rummy_now());
     } catch (RummyApiError $e) { $status = $e->status; $result = ['error' => $e->getMessage()]; }
     catch (RuntimeException $e) { $status = 400; $result = ['error' => $e->getMessage()]; }
     catch (Throwable $e) { error_log('M Rummy: ' . $e->getMessage()); $status = 503; $result = ['error' => 'The server could not load or save your table. Please try again shortly.']; }
     finally { if (is_resource($lock)) { flock($lock, LOCK_UN); fclose($lock); } }
     http_response_code($status); echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if (!$alerts) return;
+    if (function_exists('litespeed_finish_request')) litespeed_finish_request(); elseif (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    rummy_push_send($config, $alerts);
 }
