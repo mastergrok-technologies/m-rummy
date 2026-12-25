@@ -18,7 +18,7 @@ export function samplePage(route, query, name) {
   if (route === 'profile') { const kind = query.get('filter') || 'all', found = history.filter(e => kind === 'all' || e.type === kind || (kind === 'signup' && e.type === 'daily')); return { stats, history: found.slice(offset, offset + 20), historyTotal: found.length, historyOffset: offset, historyFilter: kind }; }
   if (route === 'rounds') return query.has('id') ? detail(rounds.find(r => r.id === query.get('id'))) : { rounds: rounds.slice(offset, offset + 20), total: rounds.length, offset };
   const me = { rank: null, name, avatar: null, earned: 0, wins: 0, you: true };
-  if (query.get('period') === 'week') return { period: 'week', entries: [['Priya', 2, 420, 6], ['Ravi Kumar', 4, 310, 5]].map(([who, avatar, earned, wins], i) => ({ rank: i + 1, name: who, avatar, earned, wins, you: false })), me, ranked: 2 };
+  if (query.get('period') === 'week') return { period: 'week', entries: [['Priya', 2, 420, 6], ['Ravi Kumar', 4, 310, 5]].slice(0, query.get('friends') ? 1 : 2).map(([who, avatar, earned, wins], i) => ({ rank: i + 1, name: who, avatar, earned, wins, you: false })), me, ranked: 2 };
   const mine = { ...me, rank: 2, earned: 486, wins: 9 };
   return { period: 'all', entries: [{ rank: 1, name: 'Priya', avatar: 2, earned: 1240, wins: 21, you: false }, mine], me: mine, ranked: 2 };
 }

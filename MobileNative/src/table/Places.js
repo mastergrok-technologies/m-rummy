@@ -63,14 +63,15 @@ export function TableTabs({ tables, code, onOpen }) {
     style={[styles.tab, table.code === code && { backgroundColor: color.text }, table.yourTurn && table.code !== code && { borderColor: color.marigold }]}><Text strong maxFontSizeMultiplier={1} style={table.code === code && { color: color.night }}>{i + 1}</Text></Pressable>)}</View>;
 }
 const labels = { pure: 'Pure sequence', sequence: 'Sequence', set: 'Set' };
-/** The name over each group in your hand. Tap a group's name to break it up. */
-export function GroupLabels({ sections, types, top, onUngroup }) {
+/** Over each group in your hand: what it is, and the points it would cost you now. Tap a group's to break it up. */
+export function GroupLabels({ sections, costs, top, onUngroup }) {
   return sections.map((section, i) => {
-    const type = types[i], loose = section.key === 'loose';
-    if (section.ids.length < 2 || (loose && !type)) return null;
-    const words = <Text strong numberOfLines={1} maxFontSizeMultiplier={1} style={{ fontSize: 11.5, color: type ? '#7fd9b4' : color.muted }}>{section.width < 90 && type === 'pure' ? 'Pure' : labels[type] || 'Group'}{loose ? '' : '  ×'}</Text>;
+    const { type, points } = costs[i], loose = section.key === 'loose' || section.ids.length < 2;
+    if (section.ids.length < 2 && !points) return null;
+    const name = type === 'pure' && section.width < 100 ? 'Pure' : type === 'sequence' && section.width < 130 ? 'Seq.' : labels[type] || '', cost = points ? `${points} pts` : '';
+    const words = <Text strong numberOfLines={1} maxFontSizeMultiplier={1} style={{ fontSize: 11.5, color: type && !points ? color.good : color.muted }}>{[name, cost].filter(Boolean).join(' ') || 'Group'}{loose ? '' : '  ×'}</Text>;
     const place = { position: 'absolute', left: section.x, top, width: section.width, height: 18, alignItems: 'center' };
-    return loose ? <View key="loose" pointerEvents="none" style={place}>{words}</View> : <Pressable key={section.key} accessibilityRole="button" accessibilityLabel={`${labels[type] || 'Group'}. Ungroup`} hitSlop={{ top: 4, bottom: 6 }} onPress={() => onUngroup(section.key)} style={place}>{words}</Pressable>;
+    return loose ? <View key={section.key} pointerEvents="none" style={place}>{words}</View> : <Pressable key={section.key} accessibilityRole="button" accessibilityLabel={`${labels[type] || 'Group'}, ${points} points. Ungroup`} hitSlop={{ top: 4, bottom: 6 }} onPress={() => onUngroup(section.key)} style={place}>{words}</Pressable>;
   });
 }
 const styles = StyleSheet.create({

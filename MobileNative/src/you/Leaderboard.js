@@ -12,13 +12,14 @@ function Row({ entry }) {
     <Text strong style={{ fontSize: 16, fontVariant: ['tabular-nums'] }}>{number(entry.earned)}</Text></View>;
 }
 export function Leaderboard({ game, onClose }) {
-  const [period, setPeriod] = useState('week'), page = useLoaded(period, () => game.read.leaderboard(period));
+  const [period, setPeriod] = useState('week'), [who, setWho] = useState('all'), page = useLoaded(`${period} ${who}`, () => game.read.leaderboard(period, who === 'friends'));
   return <Sheet title="Leaderboard" onClose={onClose}>
+    <Choice label="Players" choices={[['all', 'Everyone'], ['friends', 'Friends']]} value={who} onChange={setWho} />
     <Choice label="Period" choices={leaderboardPeriods} value={period} onChange={setPeriod} />
     <Text soft>{period === 'week' ? 'Play points won in the last 7 days.' : 'Play points won since the tables opened.'} Bonuses don’t count.</Text>
     <Loaded page={page}>{({ entries, me }) => <View style={{ gap: 4 }}>
       {entries.map((entry, index) => <Row key={index} entry={entry} />)}
-      {!entries.length && <Text>No wins yet. Win a round against friends to be the first.</Text>}
+      {!entries.length && <Text>{who === 'friends' ? 'You and your friends have no wins here yet.' : 'No wins yet. Win a round against friends to be the first.'}</Text>}
       {me && !entries.some(entry => entry.you) && <Row entry={me} />}</View>}</Loaded>
   </Sheet>;
 }

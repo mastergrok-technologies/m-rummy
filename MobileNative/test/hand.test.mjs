@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../src/game/hand.js';
+import { dropTarget, groupCards, groupCosts, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../src/game/hand.js';
 import { tableLayout } from '../src/game/layout.js';
 
 const card = id => ({ id, suit: id[0], rank: Number(id.slice(1)) });
@@ -68,4 +68,11 @@ test('groups spread out to use the whole row', () => {
     const { sections } = layoutHand(sortBySuit(hand), { width, cardWidth: 90 }), last = sections.at(-1);
     assert.ok(last.x + last.width - sections[0].x > width - 1, `row of ${width}`);
   }
+});
+test('each group shows what it would cost: everything until there is a pure sequence, then only the unsafe groups', () => {
+  const costs = (...groups) => groupCosts(groups.map(group => group.split(' ').map(card)), 6).map(group => group.points);
+  const pure = 'S3 S4 S5', withJoker = 'H7 H8 J0', set = 'C9 D9 S9', rest = 'H1 D13 C6';
+  assert.deepEqual(costs(withJoker, set, rest), [15, 27, 20]);
+  assert.deepEqual(costs(pure, set, rest), [0, 27, 20]);
+  assert.deepEqual(costs(pure, withJoker, set, rest), [0, 0, 0, 20]);
 });

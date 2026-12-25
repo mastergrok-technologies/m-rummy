@@ -40,6 +40,16 @@ export function meldType(cards, wildRank) {
   const alike = natural.length && natural.every(card => card.rank === natural[0].rank) && new Set(natural.map(card => card.suit)).size === natural.length;
   return alike && cards.length <= 4 ? 'set' : null;
 }
+const cardPoints = (card, wildRank) => !card.rank || card.rank === wildRank ? 0 : card.rank === 1 ? 10 : Math.min(10, card.rank);
+/**
+ * What each group would cost you if someone declared now: the rules of rummy_grouped_penalty in server/showdown.php.
+ * A pure sequence is always safe; every other set and sequence only beside a pure one and a second sequence.
+ */
+export function groupCosts(lists, wildRank) {
+  const groups = lists.map(cards => ({ type: meldType(cards, wildRank), points: cards.reduce((sum, card) => sum + cardPoints(card, wildRank), 0) }));
+  const allSafe = groups.some(group => group.type === 'pure') && groups.filter(group => group.type && group.type !== 'set').length >= 2;
+  return groups.map(group => ({ ...group, points: group.type === 'pure' || (group.type && allSafe) ? 0 : group.points }));
+}
 export const moveCard = (arrangement, id, drop) => (drop && moveCardInHand(arrangement.groups, arrangement.loose, id, drop)) || arrangement;
 
 const GAP = 14, MIN_STEP = 20;

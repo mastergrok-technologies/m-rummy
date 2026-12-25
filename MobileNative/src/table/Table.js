@@ -4,7 +4,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance, leaveConsequence, watching } from '../../../public/board-state.js';
-import { emptyArrangement, dropTarget, groupCards, layoutHand, meldType, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
+import { emptyArrangement, dropTarget, groupCards, groupCosts, layoutHand, moveCard, sortBySuit, syncArrangement, ungroup } from '../game/hand.js';
 import { tableLayout } from '../game/layout.js';
 import { Button, IconButton, Text, useBack, useNow } from '../ui.js';
 import { ChatSheet } from '../social/ChatSheet.js';
@@ -132,7 +132,7 @@ export function Table({ game }) {
   const on = useMemo(() => Object.fromEntries(['lift', 'reach', 'hover', 'drop', 'tap'].map(name => [name, (...args) => latest.current[name](...args)])), []);
 
   const others = room.players.filter(player => player.id !== room.me), hand = playing && !me.dropped && Number.isFinite(room.handValue) ? room.handValue : null;
-  const byId = new Map(room.hand.map(card => [card.id, card])), types = layout.sections.map(section => meldType(section.ids.map(id => byId.get(id)).filter(Boolean), room.wildRank));
+  const byId = new Map(room.hand.map(card => [card.id, card])), costs = groupCosts(layout.sections.map(section => section.ids.map(id => byId.get(id)).filter(Boolean)), room.wildRank);
   const latestNews = room.activity[0]?.text;
   const finishing = myTurn && room.phase === 'discard';
   return <View style={StyleSheet.absoluteFill}>
@@ -163,7 +163,7 @@ export function Table({ game }) {
       {mustSubmit ? <Button small title="Submit cards" busy={busy} onPress={submit} /> : canWatch ? <Button small title={nextFriend ? `Watch ${nextFriend.name}` : 'My cards'} onPress={() => { feel.tick(); setSelected(new Set()); setWatched(nextFriend?.id || ''); }} /> : <Button small kind="secondary" title={`Drop (${dropCost(room, me.turns)})`} disabled={!playing || me.dropped || finishing || busy || !!room.showdown} onPress={() => setOpen('drop')} />}
     </View>
     {friend ? <FriendHand friend={friend} table={table} isWild={isWild} /> : <>
-    <GroupLabels sections={layout.sections} types={types} top={table.hand.y - 19} onUngroup={index => { feel.tick(); arrange(ungroup(arrangement, index)); }} />
+    <GroupLabels sections={layout.sections} costs={costs} top={table.hand.y - 19} onUngroup={index => { feel.tick(); arrange(ungroup(arrangement, index)); }} />
     {[...room.hand].sort((a, b) => a.id < b.id ? -1 : 1).map(card => <HandCard key={card.id} card={card} table={table} slot={slots.get(card.id)?.x ?? table.open.x} order={slots.get(card.id)?.order ?? 0}
       mode={flying === card.id ? 'flying' : held?.id === card.id ? 'held' : 'rest'} drops={drops} selected={chosen.has(card.id)} wild={isWild(card)} drawn={finishing && card.id === newest.current} from={seen.current.from.get(card.id)} hover={hover} on={on} />)}</>}
 

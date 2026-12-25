@@ -51,7 +51,7 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newId(
     sendFeedback: message => send('/api/feedback', message),
     /** Pages that only show something. */
     read: {
-      leaderboard: period => send(`/api/leaderboard?${query({ period })}`),
+      leaderboard: (period, friends) => send(`/api/leaderboard?${query({ period, ...(friends && { friends: '1' }) })}`),
       profile: (offset = 0, filter = 'all') => send(`/api/profile?${query({ offset, filter })}`),
       rounds: offset => send(`/api/rounds?${query({ offset })}`),
       round: id => send(`/api/rounds?${query({ id })}`),

@@ -57,6 +57,7 @@ test('the You pages, a new username and feedback', async () => {
   const api = createClient({ server, fetch: phoneFetch });
   await api.session();
   assert.equal((await api.read.leaderboard('week')).me.you, true);
+  assert.ok((await api.read.leaderboard('week', true)).entries.length < (await api.read.leaderboard('week')).entries.length);
   const first = await api.read.rounds(0), last = await api.read.rounds(20);
   assert.deepEqual([first.rounds.length, last.rounds.length, first.total], [20, 7, 27]);
   assert.equal((await api.read.round(first.rounds[0].id)).scores.length, 3);
