@@ -211,6 +211,16 @@ html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: graysca
 .invite-friends h3 { margin: 0; font-size: 15px; }
 .invite-friends-note { margin: 0; font-size: 13px; color: var(--ui-muted, var(--ink-soft)); }
 .invite-friends .friends-list { max-height: 240px; overflow-y: auto; box-shadow: 0 0 0 1px var(--hm-line, var(--line)); }
+.waiting-friends h3 { font-size: 18px; }
+.waiting-friends .invite-friends-note { font-size: 14px; color: var(--night-muted); }
+.waiting-friends .text-button { color: var(--ui-accent); }
+#tables-dialog fieldset.invite-friends { margin: 16px 0 0; padding: 0; border: 0; }
+#tables-dialog .invite-friends legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 600; }
+#tables-dialog label.friend-row { display: grid; margin: 0; cursor: pointer; }
+.invite-friends input[type=checkbox] { width: 24px; height: 24px; min-height: 0; margin: 0 6px; accent-color: var(--hm-green-button); }
+#invited-dialog { text-align: center; }
+#invited-dialog h2 { margin: 24px 0 8px; }
+#invited-dialog .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
 .menu-list button > .menu-badge { flex: none; margin-left: 0; }
 
 /* Quick Play (home Play tab) and the countdown banner on quick tables (docs/QUICK_PLAY.md). */
@@ -250,3 +260,8 @@ html #app.gameplay-page .seat:is(.out, .sitting-out) > .avatar { filter: graysca
 .badge em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--hm-green-button); }
 .badge em.badge-locked { color: var(--hm-muted); }
 @media (max-width: 360px) { .stats-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stats-badges ul { grid-template-columns: 1fr; } }
+/* A message to every player from the admin page (app/notice.js). Never over a table. */
+.notice { display: flex; align-items: center; gap: 16px; width: min(720px, calc(100% - 32px)); margin: 12px auto 0; padding: 14px 16px; border-radius: 16px; background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px var(--marigold); }
+.notice > div { flex: 1; min-width: 0; }
+.notice p { color: var(--ink-soft); font-size: 15px; }
+body:has(#app.room-page) .notice { display: none; }

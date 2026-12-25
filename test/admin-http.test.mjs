@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const PHP = process.env.PHP_BIN || 'php';
+test('admin sign-in, settings, messages and password over HTTP', async t => {
+  const data = await mkdtemp(join(tmpdir(), 'mr-admin-')), spare = createServer(), port = await new Promise(done => spare.listen(0, '127.0.0.1', () => done(spare.address().port))); await new Promise(done => spare.close(done));
+  await writeFile(join(data, 'admin.json'), JSON.stringify({ username: 'Boss@Example.test', passwordHash: execFileSync(PHP, ['-r', 'echo password_hash("first-pass", PASSWORD_BCRYPT);']).toString() }));
+  const php = spawn(PHP, ['-S', `127.0.0.1:${port}`, '-t', 'public', 'public/router.php'], { cwd: resolve('.'), env: { ...process.env, RUMMY_DEV: '1', RUMMY_TEST_DATA_DIR: data }, stdio: 'ignore' });
+  t.after(async () => { php.kill(); await rm(data, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 80; i++) { try { if ((await fetch(base)).ok) break; } catch { /* Starting. */ } await delay(50); }
+  const visitor = () => { const me = { cookie: '', csrf: '' }; return async (input, { origin = base, csrf = me.csrf, route = 'admin' } = {}) => {
+    const response = await fetch(`${base}/api/${route}`, { method: input ? 'POST' : 'GET', headers: { Cookie: me.cookie, Origin: origin, ...(input && { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }) }, body: input && JSON.stringify(input) });
+    const set = response.headers.get('set-cookie'); if (set) me.cookie = set.split(';')[0]; const body = await response.json(); if (body.csrf) me.csrf = body.csrf; return { status: response.status, body, set };
+  }; };
+  for (const path of ['/admin', '/admin.js', '/admin.css']) assert.equal((await fetch(base + path)).status, 200, path);
+  const admin = visitor(), other = visitor(), login = password => ({ action: 'login', username: 'boss@example.test', password });
+  assert.deepEqual((await admin()).body, { signedIn: false });
+  assert.equal((await admin({ action: 'notify', title: 'Hi', body: 'All' })).status, 401);
+  assert.equal((await admin(login('wrong-pass'))).status, 401);
+  assert.equal((await admin(login('first-pass'), { origin: 'https://evil.test' })).status, 403);
+  const signed = await admin(login('first-pass')); assert.equal(signed.status, 200); assert.equal(signed.body.signedIn, true);
+  assert.match(signed.set, /mr_admin=[a-f0-9]{64};.*path=\/api\/admin.*HttpOnly.*SameSite=Strict/i);
+  assert.equal((await admin({ action: 'notify', title: 'Hi', body: 'All' }, { csrf: 'x' })).status, 403);
+  const settings = { signups: false, newTables: true, quickPlay: true, pointValue: 3, maxRooms: 20, turnSeconds: 45, arrangeSeconds: 60, signupPoints: 10000, dailyBonus: 100 };
+  assert.deepEqual((await admin({ action: 'settings', settings })).body.settings, settings);
+  const player = visitor(); await player(null, { route: 'session' });
+  assert.match((await player({ name: 'Asha', username: 'asha', password: 'long-enough-pw' }, { route: 'register' })).body.error, /closed/);
+  await admin({ action: 'settings', settings: { ...settings, signups: true } });
+  assert.equal((await player({ name: 'Asha', username: 'asha', password: 'long-enough-pw' }, { route: 'register' })).status, 200);
+  assert.equal((await player()).body.players, undefined); assert.equal((await player(null, { route: 'admin?view=players' })).body.players, undefined, 'Lists need the admin sign-in.');
+  assert.deepEqual((await admin(null, { route: 'admin?view=players&q=ash' })).body.players.map(one => [one.username, one.points]), [['asha', 10000]]);
+  await admin({ action: 'block', username: 'asha' }); assert.equal((await player(null, { route: 'tables' })).status, 401);
+  await player(null, { route: 'session' }); assert.match((await player({ username: 'asha', password: 'long-enough-pw' }, { route: 'login' })).body.error, /blocked/);
+  await admin({ action: 'unblock', username: 'asha' }); await admin({ action: 'resetPassword', username: 'asha', password: 'brand-new-pass' });
+  assert.equal((await player({ username: 'asha', password: 'brand-new-pass' }, { route: 'login' })).status, 200);
+  await admin({ action: 'notify', title: 'Tonight', body: 'Table at 8' });
+  assert.equal((await player(null, { route: 'tables' })).body.notice.title, 'Tonight');
+  assert.equal((await admin({ action: 'removeNotice' })).body.showing, null); assert.equal((await player(null, { route: 'tables' })).body.notice, null);
+  assert.equal((await player()).body.signedIn, false, 'A player is never an admin.');
+  await other(login('first-pass')); assert.equal((await other()).body.signedIn, true);
+  assert.equal((await admin({ action: 'password', password: 'first-pass', newPassword: 'short' })).status, 400);
+  assert.equal((await admin({ action: 'password', password: 'first-pass', newPassword: 'second-password' })).status, 200);
+  assert.equal((await admin()).body.signedIn, true); assert.equal((await other()).body.signedIn, false);
+  const saved = await readFile(join(data, 'state.json'), 'utf8'); assert.doesNotMatch(saved, /second-password|first-pass/);
+  assert.equal((await other(login('first-pass'))).status, 401); assert.equal((await other(login('second-password'))).status, 200);
+  await admin({ action: 'logout' }); assert.equal((await admin()).body.signedIn, false);
+  for (let i = 0; i < 6; i++) await other(login('guess-guess'));
+  assert.equal((await other(login('second-password'))).status, 429, 'Guessing is stopped.');
+});

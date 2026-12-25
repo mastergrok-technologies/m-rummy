@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 // Points rummy: after a valid declaration, everyone still in the round gets time to group their own cards.
 // The room stays 'playing' in the 'arrange' phase until all have submitted or the time is up. Loaded by game.php.
-const RUMMY_ARRANGE_MS = 60000;
 
 /** What a hand costs as its owner grouped it. Melds count only beside a pure sequence, and all of them only with a second sequence. */
 function rummy_grouped_penalty(array $hand, mixed $groups, int $wild): int {
@@ -39,7 +38,7 @@ function rummy_arranging(array $room): array {
 }
 function rummy_showdown(array &$room, int $winner, array $groups): void {
     $room['showdown'] = ['id' => $room['players'][$winner]['id'], 'groups' => $groups, 'penalties' => []];
-    $room['phase'] = 'arrange'; $room['drawnOpen'] = null; $room['deadline'] = rummy_now() + RUMMY_ARRANGE_MS;
+    $room['phase'] = 'arrange'; $room['drawnOpen'] = null; $room['deadline'] = rummy_now() + rummy_rule('arrange_seconds') * 1000;
     if (!rummy_arranging($room)) { rummy_showdown_end($room); return; }
     rummy_log($room, $room['players'][$winner]['name'] . ' declared. Everyone else: arrange your cards and submit them.');
 }

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin · M Rummy</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/design-system.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <main class="admin">
+    <header><h1>M Rummy admin</h1><button type="button" class="quiet" id="logout" hidden>Sign out</button></header>
+    <p id="status" class="status" role="status" hidden></p>
+    <form id="login" class="panel" hidden>
+      <h2>Sign in</h2>
+      <label>Username<input name="username" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+    </form>
+    <div id="portal" hidden>
+      <dl id="counts" class="counts">
+        <div><dt>Players</dt><dd data-count="players"></dd></div><div><dt>Open tables</dt><dd data-count="tables"></dd></div>
+        <div><dt>Playing now</dt><dd data-count="playing"></dd></div><div><dt>Phones with alerts</dt><dd data-count="phones"></dd></div>
+      </dl>
+      <nav class="pages" aria-label="Admin pages">
+        <button type="button" data-tab="messages">Messages</button><button type="button" data-tab="players">Players</button><button type="button" data-tab="tables">Tables</button>
+        <button type="button" data-tab="settings">Settings</button><button type="button" data-tab="suggestions">Suggestions</button><button type="button" data-tab="log">Log</button>
+      </nav>
+      <section data-page="messages">
+      <form id="notify" class="panel">
+        <h2>Send a message to all players</h2>
+        <p id="reach"></p>
+        <label>Title<input name="title" maxlength="60" required></label>
+        <label>Message<textarea name="body" maxlength="240" rows="3" required></textarea></label>
+        <button>Send to everyone</button>
+        <div id="sent" hidden><h3>Sent before</h3><ul id="notices"></ul></div>
+      </form>
+      </section>
+      <section data-page="players" hidden>
+        <div id="players-all">
+          <form id="players-search" class="search"><label>Name or username<input name="q" type="search" autocomplete="off"></label><button>Search</button></form>
+          <p id="players-found"></p><ul id="players-list" class="list"></ul>
+          <div class="buttons"><button type="button" class="plain" id="players-newer">Previous</button><button type="button" class="plain" id="players-older">Next</button></div>
+        </div>
+        <div id="player" hidden></div>
+      </section>
+      <section data-page="tables" id="tables-list" hidden></section>
+      <section data-page="suggestions" hidden><div id="suggestions-list"></div><div class="buttons"><button type="button" class="plain" id="suggestions-newer">Previous</button><button type="button" class="plain" id="suggestions-older">Next</button></div></section>
+      <section data-page="log" hidden><p>The last 200 things done on this page.</p><ul id="log-list" class="list lines"></ul></section>
+      <section data-page="settings" hidden>
+      <form id="settings" class="panel">
+        <h2>Settings</h2>
+        <label class="switch"><input type="checkbox" name="newTables"><span><strong>New tables</strong>Players can create tables. Games already running continue either way.</span></label>
+        <label class="switch"><input type="checkbox" name="quickPlay"><span><strong>Quick Play</strong>Players can join a game with anyone online. Needs new tables on.</span></label>
+        <label class="switch"><input type="checkbox" name="signups"><span><strong>New accounts</strong>People can create an account.</span></label>
+        <label>Usual points value<small>Play points for each card point, 1 to 100. Used when the host has not chosen one, from the next round or game.</small><input name="pointValue" type="number" min="1" max="100" step="1" required></label>
+        <label>Seconds for each turn<small>20 to 180. Usually 60.</small><input name="turnSeconds" type="number" min="20" max="180" step="1" required></label>
+        <label>Seconds to arrange cards after a declaration<small>20 to 180. Usually 60.</small><input name="arrangeSeconds" type="number" min="20" max="180" step="1" required></label>
+        <label>Welcome points for a new player<small>0 to 100,000. Usually 10,000.</small><input name="signupPoints" type="number" min="0" max="100000" step="1" required></label>
+        <label>Daily bonus on the first day<small>10 to 1,000. It grows by the same amount each day in a row, up to day 7.</small><input name="dailyBonus" type="number" min="10" max="1000" step="1" required></label>
+        <label>Most tables open at once<small>1 to 500.</small><input name="maxRooms" type="number" min="1" max="500" step="1" required></label>
+        <button>Save settings</button>
+      </form>
+      <form id="password" class="panel">
+        <h2>Change the admin password</h2>
+        <input type="text" name="username" autocomplete="username" hidden>
+        <label>Current password<input name="password" type="password" autocomplete="current-password" required></label>
+        <label>New password<small>10 characters or more.</small><input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>
+        <button>Change password</button>
+      </form>
+      </section>
+    </div>
+  </main>
+  <dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text"><form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="buttons"><button class="plain" value="no">Cancel</button><button class="danger" id="ask-yes" value="yes"></button></div></form></dialog>
+</body>
+</html>

@@ -33,6 +33,10 @@ function rummy_push_waiting(?array $room): array {
 function rummy_push_news(array $before, array $store, int $now): array {
     if (empty($store['push'])) return [];
     $news = [];
+    $notice = $store['notices'][0] ?? null;
+    if ($notice !== null && $notice['id'] !== ($before['notices'][0]['id'] ?? null)) foreach (array_unique(array_column($store['push'], 'user')) as $id) {
+        if (isset($store['users'][$id])) $news[] = ['user' => (string)$id, 'title' => $notice['title'], 'body' => $notice['body'], 'code' => '', 'ttl' => 86400, 'tag' => 'news'];
+    }
     foreach ($store['rooms'] as $code => $room) {
         $old = $before['rooms'][$code] ?? null;
         if ($old !== null && $old['version'] === $room['version']) continue;
@@ -57,7 +61,8 @@ function rummy_push_news(array $before, array $store, int $now): array {
     $presence = rummy_player_presence($store, array_map(fn($one) => ['id' => $one['user'], 'bot' => false], $news), $now);
     $messages = [];
     foreach ($news as $one) {
-        if ($presence[$one['user']] === 'online') continue;
+        // A message to everyone also reaches a player whose browser is open: the phone app hides it while in use.
+        if ($presence[$one['user']] === 'online' && !isset($one['tag'])) continue;
         foreach (rummy_push_phones($store, $one['user']) as $token) $messages[] = ['token' => $token] + $one;
     }
     return $messages;
@@ -66,6 +71,7 @@ function rummy_push_news(array $before, array $store, int $now): array {
 function rummy_push_send(array $config, array $messages): void {
     $file = $config['data_dir'] . '/firebase.json';
     if (!$messages || !is_file($file) || !function_exists('curl_init')) return;
+    set_time_limit(300);
     try {
         $account = json_decode((string)file_get_contents($file), true, 8, JSON_THROW_ON_ERROR);
         // HTTP tests only, like RUMMY_TEST_VOICE.
@@ -73,7 +79,7 @@ function rummy_push_send(array $config, array $messages): void {
         $access = rummy_push_access($config['data_dir'] . '/firebase-access.json', $account);
         foreach ($messages as $one) {
             $message = ['token' => $one['token'], 'notification' => ['title' => $one['title'], 'body' => $one['body']], 'data' => ['code' => $one['code']],
-                'android' => ['priority' => 'HIGH', 'ttl' => $one['ttl'] . 's', 'notification' => ['channel_id' => 'game', 'tag' => $one['code'] ?: 'friends']]];
+                'android' => ['priority' => 'HIGH', 'ttl' => $one['ttl'] . 's', 'notification' => ['channel_id' => 'game', 'tag' => $one['tag'] ?? ($one['code'] ?: 'friends')]]];
             rummy_push_post("$base/v1/projects/{$account['project_id']}/messages:send", json_encode(['message' => $message], JSON_THROW_ON_ERROR), ['Content-Type: application/json', "Authorization: Bearer $access"]);
         }
     } catch (Throwable $e) { error_log('M Rummy alerts: ' . $e->getMessage()); }
@@ -94,8 +100,9 @@ function rummy_push_access(string $cache, array $account): string {
     return $reply['access_token'];
 }
 function rummy_push_post(string $url, string $body, array $headers): string {
-    $curl = curl_init($url);
-    curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 5]);
+    // One connection for a whole batch.
+    static $curl = null; $curl ??= curl_init();
+    curl_setopt_array($curl, [CURLOPT_URL => $url, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 5]);
     $reply = curl_exec($curl); $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     // A phone that removed the app answers 404 for good; everything else is worth a line in the log.
     if ($status !== 200 && $status !== 404) error_log("M Rummy alerts: HTTP $status");

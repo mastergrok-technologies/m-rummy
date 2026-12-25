@@ -73,11 +73,11 @@ test('the table Invite dialog lists friends and invites one in a tap', async t =
   const posts = [];
   await page.route('http://rummy.test/api/friends', async route => {
     if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); await new Promise(r => setTimeout(r, 60)); }
-    return route.fulfill({ json: { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online' }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'away' }], requests: [], invites: [], ...(posts.length ? { invited: true } : {}) } });
+    return route.fulfill({ json: { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online', invited: posts.length ? [room.code] : [] }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'away' }], requests: [], invites: [], ...(posts.length ? { invited: true } : {}) } });
   });
   await page.locator('[data-action="invite"]').first().click();
   await page.locator('#invite-friends-list [data-friend-invite="priya"]').waitFor();
-  assert.match(await page.locator('.invite-friends').innerText(), /Invite a friend[^]*Priya Sharma[^]*Online[^]*Ravi[^]*Away/);
+  assert.match(await page.locator('#invite-content .invite-friends').innerText(), /Invite a friend[^]*Priya Sharma[^]*Online[^]*Ravi[^]*Away/);
   await page.locator('#invite-friends-list [data-friend-invite="priya"]').click();
   await page.locator('#invite-friends-list [data-friend-invite="priya"]:disabled', { hasText: 'Invited' }).waitFor();
   assert.match(await page.locator('#invite-status').innerText(), /Invite sent/);

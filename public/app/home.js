@@ -10,6 +10,7 @@ import { chatIsRead, connectionNotice, markChatRead, rememberTable, renderRoom, 
 import { poll, setConnection, syncControls, syncVoice, voiceCommand } from './sync.js';
 import { renderGamePanel, showGamePanel } from './panels.js';
 import { loadFeedbackReceipt, loadProfile, openLearn, openMenu, openProfile, renderAuth, showAccountPage } from './account.js';
+import { pickedFriends, startPicking } from './invites.js';
 import { dismissInvite, joinFromInvite, syncSocial } from './social.js';
 import { quickModes } from '../ui/quick-play.js';
 
@@ -114,7 +115,7 @@ export function openTableEntry(entryMode = 'create', code = '') {
   document.querySelector('#new-table-code').value = code.toUpperCase();
   document.querySelector('#table-entry-error').textContent = '';
   document.querySelector('#new-table-code').removeAttribute('aria-invalid');
-  updateInvitePreview();
+  updateInvitePreview(); startPicking();
   document.querySelector('#new-table-password').type = 'password';
   document.querySelector('#table-password-toggle').textContent = 'Show password'; document.querySelector('#table-password-toggle').setAttribute('aria-pressed','false');
   document.querySelector('#tables-dialog').showModal();
@@ -286,7 +287,7 @@ export function install() {
         document.querySelector('#new-table-code').setAttribute('aria-invalid','true'); document.querySelector('#new-table-code').focus(); return;
       }
       data.code = code; document.querySelector('#new-table-code').value = code;
-    } else { delete data.code; data.mode = createChoice.mode; data.target = createChoice.target; }
+    } else { delete data.code; data.mode = createChoice.mode; data.target = createChoice.target; if (pickedFriends().length) data.invite = pickedFriends(); }
     if (tableEntryMode === 'join') { delete data.accessKey; delete data.seats; delete data.value; enterTableFullscreen(); }
     else S.fullscreenOffered = false;
     stashTableUi(); S.tableEpoch++; S.busy = true; syncControls();

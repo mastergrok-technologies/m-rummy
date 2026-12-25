@@ -1,4 +1,5 @@
 /** Sign-in forms, My Account, avatar, sign out, Learn Rummy, the side menu and the account pages (username, suggestions). */
+import { forgetInvites } from './invites.js';
 import { accountFormMarkup } from '../ui/account.js';
 import { avatarSheetMarkup, profileMarkup } from '../ui/profile.js';
 import { avatarSource } from '../ui/avatars.js';
@@ -100,7 +101,7 @@ export async function signOut(target) {
     S.tableEpoch++; S.busy = true; target.disabled = true;
     try {
       await S.voice?.leave(); // Hangs up at once locally; its leave request goes out while the session is still signed in.
-      S.session = await request('/api/logout', { logout: true });
+      S.session = await request('/api/logout', { logout: true }); forgetInvites();
       for (const id of ['profile-dialog', 'menu-dialog']) document.getElementById(id).close();
       S.state = null; S.lastCode = ''; S.selected.clear(); S.groups = []; S.looseOrder = []; S.chatDraft = ''; S.tables = []; tableUi.clear(); chatAttention.clear();
       authIdentity.name = ''; authIdentity.username = '';

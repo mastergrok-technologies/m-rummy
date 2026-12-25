@@ -5,7 +5,14 @@ require_once __DIR__ . '/bots.php';
 require_once __DIR__ . '/voice.php';
 require_once __DIR__ . '/showdown.php';
 require_once __DIR__ . '/late-join.php';
-const RUMMY_TURN_MS = 60000;
+/** Rules the admin page can change (docs/ADMIN.md), with their usual values. */
+const RUMMY_RULES = ['turn_seconds' => 60, 'arrange_seconds' => 60, 'signup_points' => 10000, 'daily_bonus' => 100];
+/** $saved: the admin's choices, set once for each request. */
+function rummy_rule(string $name, ?array $saved = null): int {
+    static $own = [];
+    if ($saved !== null) $own = $saved;
+    return $own[$name] ?? RUMMY_RULES[$name];
+}
 function rummy_now(): int { return (int) floor(microtime(true) * 1000); }
 function rummy_require(bool $condition, string $message): void { if (!$condition) throw new RuntimeException($message); }
 function rummy_name(mixed $value): string {
@@ -153,7 +160,7 @@ function rummy_start(array &$room, string $id, array $accountIds = [], int $poin
     $room['turn'] = ($room['round'] - 1) % count($room['players']);
     while ($room['players'][$room['turn']]['spectator']) $room['turn'] = ($room['turn'] + 1) % count($room['players']);
     $room['phase'] = 'draw'; $room['result'] = null; $room['drawnOpen'] = null;
-    $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? 1800 : RUMMY_TURN_MS);
+    $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? 1800 : rummy_rule('turn_seconds') * 1000);
     if ($mode !== 'points') $room['game']['deal']++;
     $label = $mode === 'points' ? 'Round ' . $room['round'] : ($mode === 'deals' ? 'Deal ' . $room['game']['deal'] . ($room['game']['tiebreak'] ? ' (tie-break)' : ' of ' . $room['target']) : rummy_mode_label($mode, $room['target']) . ' deal ' . $room['game']['deal']);
     rummy_log($room, $label . ' dealt. ' . $room['players'][$room['turn']]['name'] . ' plays first.');
@@ -168,7 +175,7 @@ function rummy_actor(array $room, string $id, string $phase): int {
 function rummy_next(array &$room): void {
     do { $room['turn'] = ($room['turn'] + 1) % count($room['players']); } while ($room['players'][$room['turn']]['dropped']);
     $room['phase'] = 'draw'; $room['drawnOpen'] = null;
-    $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? 1800 : RUMMY_TURN_MS);
+    $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? 1800 : rummy_rule('turn_seconds') * 1000);
 }
 function rummy_draw(array &$room, string $id, mixed $source): void {
     $i = rummy_actor($room, $id, 'draw');
@@ -368,7 +375,7 @@ function rummy_public(array $room, string $id): array {
         'phase' => $room['phase'], 'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'drawnOpen' => $turnId === $id ? $room['drawnOpen'] : null,
         'result' => $room['result'], 'history' => $room['history'], 'activity' => array_slice($room['activity'], 0, 15),
         'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
-        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => RUMMY_DROP_PENALTIES,
+        'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'dropPenalties' => RUMMY_DROP_PENALTIES, 'turnSeconds' => rummy_rule('turn_seconds'),
         'game' => rummy_game_public($room['game'] ?? null),
         'watch' => rummy_watch($room, $id), 'showdown' => rummy_showdown_public($room), 'seats' => $room['seats'] ?? 0, 'value' => $room['value'] ?? null,
         'quick' => !empty($room['quick']), 'quickStartAt' => $room['quickStartAt'] ?? null,

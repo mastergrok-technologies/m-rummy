@@ -6,6 +6,7 @@ require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/account-routes.php';
 require_once __DIR__ . '/quickplay.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/admin.php';
 
 final class RummyApiError extends RuntimeException {
     public function __construct(string $message, public int $status = 400, public ?array $state = null) { parent::__construct($message); }
@@ -45,7 +46,7 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
     // Every client polls this, on every page: the balance must follow wins
     // settled at any table, including ones that are not open on screen.
     return ['tables' => $tables, 'active' => $active, 'account' => rummy_account_summary($store, $id),
-        'tableLimit' => rummy_table_limit($config), 'serverTime' => rummy_now()];
+        'tableLimit' => rummy_table_limit($config), 'serverTime' => rummy_now(), 'notice' => rummy_notice($store, rummy_now())];
 }
 function rummy_session_cookie(string $token, array $session, array $config): void {
     setcookie('mr_session', $token, ['expires' => (int)($session['expires'] / 1000), 'path' => '/', 'secure' => $config['secure_cookies'], 'httponly' => true, 'samesite' => 'Strict']);
@@ -108,6 +109,7 @@ function rummy_voice_action(array &$store, array $config, string $code, string $
 function rummy_handle(array &$store, array $config, string $route, string $method, array $input): array {
     $now = rummy_now(); $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     rummy_limit($store, 'ip:' . hash('sha256', $ip), 1800);
+    if ($route === 'admin') return rummy_admin_route($store, $config, $method, $input, $ip, $now);
     $token = $_COOKIE['mr_session'] ?? '';
     $session = is_string($token) ? ($store['sessions'][$token] ?? null) : null;
     if ($session && $session['expires'] < $now) $session = null;
@@ -136,6 +138,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         if ($route === 'logout') return rummy_rotate_session($store, $token, bin2hex(random_bytes(16)), false, $config);
         rummy_require(empty($session['accountId']), 'Sign out before switching accounts.');
         if ($route === 'register') {
+            rummy_require($config['signups'] ?? true, 'New accounts are closed for now. Please try again later.');
             rummy_limit($store, 'signup:' . hash('sha256', $ip), 30, 3600000);
             rummy_register($store, $id, $input['username'] ?? null, $input['name'] ?? null, $input['password'] ?? null);
             foreach ($store['rooms'] as &$existingRoom) {
@@ -149,6 +152,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         }
         rummy_require(rummy_current($store, $id) === null, 'Leave your guest table first, or create an account to keep that seat.');
         $accountId = rummy_verify_login($store, $input['username'] ?? null, $input['password'] ?? null);
+        if (!empty($store['users'][$accountId]['blocked'])) throw new RummyApiError('This account is blocked. Contact the person who runs this game.', 403);
         return rummy_rotate_session($store, $token, $accountId, true, $config);
     }
     if (in_array($route, ['username', 'feedback'], true)) {
@@ -189,11 +193,13 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
     if (in_array($route, ['create', 'join', 'quickplay'], true) && empty($session['accountId'])) throw new RummyApiError('Create an account or sign in to play.', 401);
     if ($route === 'quickplay') {
         if ($method !== 'POST') throw new RummyApiError('Method not allowed.', 405);
+        rummy_require(($config['quick_play'] ?? true) && ($config['new_tables'] ?? true), 'Quick Play is closed for now. Please try again later.');
         rummy_limit($store, "quickplay:$id", 10);
         $code = rummy_quick_play($store, $config, $id, $input['mode'] ?? null, $input['target'] ?? null);
         return rummy_room_view($store, $store['rooms'][$code], $id, $config);
     }
     if ($route === 'create' && $method === 'POST') {
+        rummy_require($config['new_tables'] ?? true, 'New tables are closed for now. Please try again later.');
         $key = $config['create_room_key'];
         if ($key !== '' && (!is_string($input['accessKey'] ?? null) || !hash_equals($key, $input['accessKey']))) throw new RummyApiError('Enter the host access code to create a table.', 403);
         rummy_require(count(rummy_joined_codes($store, $id)) < rummy_table_limit($config), 'Leave your current table before you start or join another game.');
@@ -203,6 +209,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         $room['code'] = rummy_free_code($store);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
+        rummy_invite_all($store, $id, $input['invite'] ?? null, $room['code']);
         return rummy_room_view($store, $room, $id, $config);
     }
     $code = $method === 'GET' ? ($_GET['code'] ?? '') : ($input['code'] ?? '');
@@ -301,7 +308,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay', 'push'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay', 'push', 'admin'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];
@@ -330,6 +337,7 @@ function rummy_api(): void {
             if (!copy($path, $backup) || !chmod($backup, 0600)) throw new LogicException('Cannot back up existing data for upgrade.');
         }
         $store = rummy_migrate($store);
+        $config = rummy_admin_config($config, $store);
         if (rummy_now() - ($store['cleanedAt'] ?? 0) > 60000) {
             $time = rummy_now();
             foreach ($store['sessions'] as $key => $s) if ($s['expires'] < $time) unset($store['sessions'][$key]);

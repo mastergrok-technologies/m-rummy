@@ -7,7 +7,6 @@ require_once __DIR__ . '/friends.php';
 require_once __DIR__ . '/stats.php';
 
 const RUMMY_SCHEMA_VERSION = 2;
-const RUMMY_SIGNUP_POINTS = 10000;
 
 /** Non-destructive, idempotent upgrade from the original guest-only store. */
 function rummy_migrate(array $store): array {
@@ -80,7 +79,7 @@ function rummy_register(array &$store, string $id, mixed $username, mixed $name,
         'points' => 0, 'wins' => 0, 'roundsPlayed' => 0, 'createdAt' => rummy_now(),
     ];
     $store['usernames'][$username] = $id;
-    rummy_credit($store, $id, "signup:$id", RUMMY_SIGNUP_POINTS, 'signup');
+    rummy_credit($store, $id, "signup:$id", rummy_rule('signup_points'), 'signup');
     return $id;
 }
 function rummy_verify_login(array &$store, mixed $username, mixed $password): string {
@@ -127,14 +126,13 @@ function rummy_account_summary(array $store, string $id): ?array {
 }
 /*
  * Daily bonus: one claim per India calendar day (midnight IST). Day n of an
- * unbroken streak pays RUMMY_DAILY_STEP x n, capped from day RUMMY_DAILY_CAP_DAY
+ * unbroken streak pays the daily_bonus rule x n, capped from day RUMMY_DAILY_CAP_DAY
  * on; missing a whole day starts again at day 1.
  */
-const RUMMY_DAILY_STEP = 100;
 const RUMMY_DAILY_CAP_DAY = 7;
 const RUMMY_IST_OFFSET_MS = 19800000;
 function rummy_ist_day(int $ms): string { return gmdate('Y-m-d', intdiv($ms + RUMMY_IST_OFFSET_MS, 1000)); }
-function rummy_bonus_amount(int $day): int { return RUMMY_DAILY_STEP * max(1, min($day, RUMMY_DAILY_CAP_DAY)); }
+function rummy_bonus_amount(int $day): int { return rummy_rule('daily_bonus') * max(1, min($day, RUMMY_DAILY_CAP_DAY)); }
 /** What the home card shows: claimable today, the streak, today's and tomorrow's amounts, and the next reset. */
 function rummy_bonus_status(array $user, ?int $now = null): array {
     $now ??= rummy_now();
