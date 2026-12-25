@@ -97,7 +97,7 @@ test('The friends page shows names, usernames and presence only for friends', fu
     $s['sessions']['tb'] = ['id' => 'b', 'csrf' => 'x', 'expires' => T0 + 60000, 'accountId' => 'b', 'presenceSeen' => true,
         'presenceClients' => [str_repeat('1', 32) => ['seenAt' => T0 - 1000, 'visible' => true, 'sequence' => 1]]];
     $view = rummy_friends_view($s, 'a', T0);
-    same($view['friends'], [['username' => 'user_b', 'name' => 'Player b', 'avatar' => null, 'presence' => 'online', 'since' => $s['users', 'seated' => [], 'invited' => []]['a']['friends']['b']]]);
+    same($view['friends'], [['username' => 'user_b', 'name' => 'Player b', 'avatar' => null, 'presence' => 'online', 'since' => $s['users']['a']['friends']['b'], 'seated' => [], 'invited' => []]]);
     same(array_column($view['requests'], 'username'), ['user_c']);
     same(rummy_friends_view($s, 'a', T0 + 30000)['friends'][0]['presence'], 'away');
     same(rummy_friends_view($s, 'a', T0 + 600000)['friends'][0]['presence'], 'offline');
