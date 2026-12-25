@@ -160,7 +160,7 @@ Payments never take a balance below zero, and the winner receives exactly what w
 
 ## Leaderboard
 
-- `GET /api/leaderboard?period=week|all`. This is a new route in the
+- `GET /api/leaderboard?period=week|all`, with `&friends=1` for only you and your friends (used by the phone app). This is a new route in the
   `rummy_api()` allowlist, the `.htaccess` RewriteRule and `rummy_handle()`. It
   needs a signed-in account (401 otherwise), accepts GET only (405) and is rate
   limited to 30 per minute.
