@@ -97,7 +97,7 @@ test('The friends page shows names, usernames and presence only for friends', fu
     $s['sessions']['tb'] = ['id' => 'b', 'csrf' => 'x', 'expires' => T0 + 60000, 'accountId' => 'b', 'presenceSeen' => true,
         'presenceClients' => [str_repeat('1', 32) => ['seenAt' => T0 - 1000, 'visible' => true, 'sequence' => 1]]];
     $view = rummy_friends_view($s, 'a', T0);
-    same($view['friends'], [['username' => 'user_b', 'name' => 'Player b', 'avatar' => null, 'presence' => 'online', 'since' => $s['users']['a']['friends']['b']]]);
+    same($view['friends'], [['username' => 'user_b', 'name' => 'Player b', 'avatar' => null, 'presence' => 'online', 'since' => $s['users']['a']['friends']['b'], 'seated' => [], 'invited' => []]]);
     same(array_column($view['requests'], 'username'), ['user_c']);
     same(rummy_friends_view($s, 'a', T0 + 30000)['friends'][0]['presence'], 'away');
     same(rummy_friends_view($s, 'a', T0 + 600000)['friends'][0]['presence'], 'offline');
@@ -157,7 +157,7 @@ test('Friends picked in Create table are asked at once, and the list says who is
     $s = befriended(); $config = ['create_room_key' => '', 'max_tables' => 1, 'max_rooms' => 100, 'app_origin' => '', 'point_value' => 1];
     $as = function(string $id) use (&$s) { $s['sessions']["t-$id"] = ['id' => $id, 'csrf' => 'c', 'expires' => rummy_now() + 60000, 'accountId' => $id]; $_COOKIE['mr_session'] = "t-$id"; $_SERVER['HTTP_X_CSRF_TOKEN'] = 'c'; $_SERVER['HTTP_ORIGIN'] = ''; $_GET = []; };
     $as('a'); $code = rummy_handle($s, $config, 'create', 'POST', ['password' => 'secret-pass', 'seats' => 3, 'invite' => ['user_b', 'user_c', 'nobody', 7]])['code'];
-    $friend = fn() => array_column(rummy_friends_view($s, 'a')['friends'], null, 'username')['user_b'];
+    $friend = function() use (&$s) { return array_column(rummy_friends_view($s, 'a')['friends'], null, 'username')['user_b']; };
     same([$friend()['invited'], $friend()['seated']], [[$code], []]); same(rummy_social_summary($s, 'c')['invites'], [], 'Only friends are asked.');
     $as('b'); $invite = rummy_social_summary($s, 'b')['invites'][0]; rummy_handle($s, $config, 'join', 'POST', ['code' => $code, 'invite' => $invite['id']]);
     same([$friend()['invited'], $friend()['seated']], [[], [$code]]);
@@ -166,7 +166,7 @@ test('Friends picked in Create table are asked at once, and the list says who is
 
 test('An invite hides while its table is closed or full, or once you sit there', function() {
     $s = befriended(); $code = friends_table($s); $s['rooms'][$code]['seats'] = 2; rummy_friend_invite($s, 'a', 'user_b', $code, T0);
-    $seen = fn() => count(rummy_social_summary($s, 'b', T0)['invites']); same($seen(), 1);
+    $seen = function() use (&$s) { return count(rummy_social_summary($s, 'b', T0)['invites']); }; same($seen(), 1);
     rummy_join($s['rooms'][$code], 'c', 'Player c', ''); same($seen(), 0); rummy_leave($s['rooms'][$code], 'c'); same($seen(), 1);
     rummy_join($s['rooms'][$code], 'b', 'Player b', ''); same($seen(), 0); rummy_leave($s['rooms'][$code], 'b'); unset($s['rooms'][$code]); same($seen(), 0);
 });
