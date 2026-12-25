@@ -152,6 +152,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         }
         rummy_require(rummy_current($store, $id) === null, 'Leave your guest table first, or create an account to keep that seat.');
         $accountId = rummy_verify_login($store, $input['username'] ?? null, $input['password'] ?? null);
+        if (!empty($store['users'][$accountId]['blocked'])) throw new RummyApiError('This account is blocked. Contact the person who runs this game.', 403);
         return rummy_rotate_session($store, $token, $accountId, true, $config);
     }
     if (in_array($route, ['username', 'feedback'], true)) {

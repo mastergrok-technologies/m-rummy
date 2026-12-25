@@ -152,7 +152,7 @@ export function install() {
         for (const input of event.target.querySelectorAll('[name=password], [name=confirmPassword]')) { input.value = ''; input.type = 'password'; }
         setAccount(S.session.account); S.lastCode = ''; S.state = null; S.selected.clear(); S.groups = []; S.looseOrder = [];
         S.tables = []; tableUi.clear(); chatAttention.clear(); await restoreTables(); setConnection('connected');
-        toast(submittedMode === 'register' ? 'Welcome! 10,000 play points are saved to your profile.' : 'Welcome back. Your profile and points are restored.');
+        toast(submittedMode === 'register' ? 'Welcome! Your free play points are saved to your profile.' : 'Welcome back. Your profile and points are restored.');
       } catch (e) {
         if (document.querySelector('#auth-form') === event.target) {
           authError(e.message);

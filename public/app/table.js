@@ -204,7 +204,7 @@ export function updateClock() {
   for (const ring of document.querySelectorAll('[data-timer]')) {
     const current = S.state.status === 'playing' && ring.dataset.timer === S.state.turn, text = current ? `${seconds}s` : '';
     if (ring.textContent !== text) ring.textContent = text;
-    ring.style.setProperty('--progress', current ? String(Math.min(1, seconds / 60)) : '0');
+    ring.style.setProperty('--progress', current ? String(Math.min(1, seconds / (S.state.turnSeconds || 60))) : '0');
     ring.classList.toggle('urgent', current && seconds <= 15);
   }
   // Time is nearly up after a declaration: send the groups as they stand.
