@@ -73,6 +73,7 @@ export function gameplayGuidance(room, selected) {
     if (arranging(room)) return { ...base, step: 'arrange', title: `${room.showdown.name} declared. Arrange your cards`, detail: 'Group your sequences and sets, then submit. Cards outside a valid group count against you.' };
     return { ...base, step: 'waiting', title: room.showdown.id === room.me ? 'You declared! Waiting for the others' : 'Waiting for the others', detail: 'The round is scored when everyone has submitted their cards.' };
   }
+  if (me?.dropped && me.late) return { ...base, step: 'watching', title: 'You join at the next deal', detail: 'You start with the highest total at the table.' };
   if (me?.dropped) return { ...base, step: 'watching', title: 'You are watching this round', detail: 'You will rejoin when the next round starts.' };
   if (room.turn !== room.me) return { ...base, step: 'waiting', title: `${room.players.find(player => player.id === room.turn)?.name || 'Another player'} is playing`, detail: 'You can select and arrange your cards while you wait.' };
   if (room.phase === 'draw') return { ...base, step: 'draw', title: 'Your turn · Draw one card', detail: 'Choose the closed deck or an eligible card from the open deck.' };
