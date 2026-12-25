@@ -33,9 +33,11 @@ export function startPicking() { picked.clear(); loadInviteFriends(); }
 /** After every waiting-room render: show the list, and fetch it again when the table or its players change. */
 export function syncWaitingFriends() {
   if (!document.querySelector('.waiting-friends')) return;
-  renderInviteFriends();
-  const key = `${S.state.code}:${S.state.players.length}`;
-  if (key !== waitingKey) { waitingKey = key; loadInviteFriends(); }
+  const key = `${S.state.code}:${S.state.players.length}`, fresh = key !== waitingKey;
+  // Another table: what the friends list said before does not tell who is asked to this one.
+  if (!waitingKey.startsWith(`${S.state.code}:`)) view = { status: 'loading', data: null, error: '' };
+  waitingKey = key; renderInviteFriends();
+  if (fresh) loadInviteFriends();
 }
 async function invite(button) {
   const status = button.closest('#invite-dialog')?.querySelector('#invite-status'), username = button.dataset.friendInvite, code = S.state.code;
