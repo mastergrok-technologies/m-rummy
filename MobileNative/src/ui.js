@@ -65,9 +65,9 @@ export function Sheet({ title, onClose, children, footer, scroll = true, wide, p
         {footer && <View style={[styles.sheetFoot, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>}
       </Animated.View></KeyboardAvoidingView></View>;
 }
-/** One message at a time; it leaves by itself. */
+/** One message at a time; it leaves by itself, a long one later. */
 export function Toast({ toast, onDone, place }) {
-  useEffect(() => { if (!toast) return; const timer = setTimeout(onDone, toast.bad ? 4500 : 2800); return () => clearTimeout(timer); }, [toast?.id]);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(onDone, Math.max(toast.bad ? 4500 : 2800, toast.text.length * 65)); return () => clearTimeout(timer); }, [toast?.id]);
   if (!toast) return null;
   return <Animated.View key={toast.id} entering={FadeInDown.duration(160)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[styles.toastPlace, place]}>
     <Pressable onPress={onDone} accessibilityLiveRegion="polite" style={[styles.toast, toast.bad && { borderColor: color.danger }]}><Text>{toast.text}</Text></Pressable>
