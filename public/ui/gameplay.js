@@ -9,6 +9,7 @@ export function currentScore(state, me) {
 }
 export function seatStatus(p, number = n => String(n)) {
   if (p.eliminated) return { key: 'out', label: `Out · ${number(p.total ?? 0)}` };
+  if (p.late) return { key: 'sitting-out', label: 'Next deal' };
   if (p.sitOut) return { key: 'sitting-out', label: 'Sitting out' };
   return { key: 'dropped', label: 'Dropped' };
 }

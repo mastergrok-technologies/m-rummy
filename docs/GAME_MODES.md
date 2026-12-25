@@ -106,6 +106,12 @@ set, the table holds exactly that many people, takes no bots, and the first roun
 (`rummy_table_terms`, the join route). After that a Points table deals the next round 20 seconds after each result (the host can deal sooner);
 in Pool and Deals the host deals each round.
 
+**Late friends (Pool only, `server/late-join.php`).** The host can start with two or more players instead of waiting for every
+seat. A friend who joins while the game is on is seated as `late`, watches the current deal and plays from the next one,
+starting with the highest total of the players still in the game at that moment. They win or pay play points like everyone else
+once dealt in; if the game ends first, they were never in it. Someone who left the game cannot rejoin it, so leaving never
+lowers a score.
+
 A player who dropped or is out can watch the friends still playing: the Watch button steps through their hands (`rummy_watch`,
 sent only to that player; never at Quick Play tables, and bots are left out).
 

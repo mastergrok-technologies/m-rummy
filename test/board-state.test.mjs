@@ -37,6 +37,7 @@ test('turn guidance follows draw, selection, forbidden open pick and real turn o
   assert.equal(gameplayGuidance(room,new Set(['b','missing'])).canDiscard,true);
   room.turn='other'; assert.equal(gameplayGuidance(room,new Set(['b'])).step,'waiting');
   room.players[0].dropped=true; assert.equal(gameplayGuidance(room,new Set(['b'])).step,'watching');
+  room.players[0].late=true; assert.match(gameplayGuidance(room,new Set()).title,/join at the next deal/);
   room.status='finished'; assert.equal(gameplayGuidance(room,new Set()).step,'finished');
 });
 
