@@ -32,8 +32,8 @@ test('Leaderboard ranks earned win points, week window, own rank outside the top
 
 test('The friends leaderboard ranks only you and your friends', function() {
     $s = leaderboard_store();
-    rummy_friend_request($s, 'me', 'secret_u05'); rummy_friend_answer($s, 'u05', 'secret_me', true);
-    rummy_friend_request($s, 'me', 'secret_u06');   // Not accepted yet.
+    rummy_befriend($s, 'me', 'u05', rummy_now());
+    $s['users']['u06']['friendIn']['me'] = rummy_now();   // Asked, not accepted yet.
     $board = rummy_leaderboard($s, 'me', 'week', null, true);
     same(array_column($board['entries'], 'name'), ['Player 5', 'Me']); same(array_column($board['entries'], 'rank'), [1, 2]);
     same([$board['ranked'], $board['me']['rank']], [2, 2]);
