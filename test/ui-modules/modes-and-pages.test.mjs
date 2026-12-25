@@ -311,6 +311,11 @@ test('play-point deltas: signed for every player, older awards pay only the winn
   assert.equal(currentScore({ status: 'finished', handValue: 37 }, { ...me, penalty: 52 }), 52);
 });
 
+test('passbook names a daily bonus, with no round details', async () => {
+  const { passbookMarkup } = await import('../../public/ui/profile.js');
+  const html = passbookMarkup({ history: [{ id: 'daily:me:1', type: 'daily', amount: 300, balance: 10300, time: 1798000000000 }], historyTotal: 1 }, 0, String, String);
+  assert.match(html, /profile-event-signup.*<strong>Daily bonus<\/strong>/); assert.match(html, /Your daily bonus\./); assert.doesNotMatch(html, /Round 0|Round undefined|Not recorded/);
+});
 test('passbook and round history show payments as a red minus', async () => {
   const { passbookAmount } = await import('../../public/ui/profile.js');
   assert.match(passbookAmount(-45, String), /event-amount debit">−45/);
