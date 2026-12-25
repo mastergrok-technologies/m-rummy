@@ -6,25 +6,25 @@ const PUSH_NOW = 1798000300000;
 function push_store(): array {
     $s = rummy_migrate(['sessions' => [], 'rooms' => [], 'limits' => []]);
     foreach (['a', 'b', 'c'] as $id) { rummy_register($s, $id, "user_$id", "Player $id", 'test-password-long'); rummy_push_route($s, $id, ['token' => "phone-of-$id-0123456789", 'on' => true], PUSH_NOW); }
-    $room = rummy_create('a', 'Asha', '', 'points', 0); rummy_join($room, 'b', 'Bala', ''); rummy_join($room, 'c', 'Chitra', '');
-    rummy_start($room, 'a', ['a', 'b', 'c'], 1); $room['turn'] = 0; $s['rooms']['12345'] = $room;
+    $made = rummy_create('a', 'Asha', '', 'points', 0); rummy_join($made, 'b', 'Bala', ''); rummy_join($made, 'c', 'Chitra', '');
+    rummy_start($made, 'a', ['a', 'b', 'c'], 1); $made['turn'] = 0; $s['rooms']['12345'] = $made;
     return $s;
 }
 function push_to(array $messages): array { return array_map(fn($m) => [$m['token'], $m['title']], $messages); }
 test('Your turn alerts only you, once, and only while you are not looking', function() {
-    $before = push_store(); $s = $before; $room = &$s['rooms']['12345'];
-    rummy_draw($room, 'a', 'stock'); same(rummy_push_news($before, $s, PUSH_NOW), []);
-    $drawn = $s; rummy_discard($room, 'a', $room['players'][0]['hand'][13]['id']);
+    $before = push_store(); $s = $before;
+    rummy_draw($s['rooms']['12345'], 'a', 'stock'); same(rummy_push_news($before, $s, PUSH_NOW), []);
+    $drawn = $s; rummy_discard($s['rooms']['12345'], 'a', $s['rooms']['12345']['players'][0]['hand'][13]['id']);
     $news = rummy_push_news($drawn, $s, PUSH_NOW); same(push_to($news), [['phone-of-b-0123456789', 'It’s your turn']]);
     check($news[0]['code'] === '12345' && !str_contains(json_encode($news), 'hand'));
-    $chat = $s; $room['version']++; same(rummy_push_news($chat, $s, PUSH_NOW), []);
+    $chat = $s; $s['rooms']['12345']['version']++; same(rummy_push_news($chat, $s, PUSH_NOW), []);
     $s['sessions']['t'] = ['id' => 'b', 'expires' => PUSH_NOW + 1, 'presenceSeen' => true, 'presenceClients' => [['seenAt' => PUSH_NOW, 'visible' => true, 'sequence' => 1]]];
     same(rummy_push_news($drawn, $s, PUSH_NOW), []);
     $s['sessions']['t']['presenceClients'][0]['visible'] = false; same(count(rummy_push_news($drawn, $s, PUSH_NOW)), 1);
 });
 test('A declaration alerts everyone who must submit their cards', function() {
-    $before = push_store(); $s = $before; $room = &$s['rooms']['12345'];
-    $room['phase'] = 'arrange'; $room['version']++; $room['showdown'] = ['id' => 'a', 'groups' => [], 'penalties' => []];
+    $before = push_store(); $s = $before;
+    $s['rooms']['12345']['phase'] = 'arrange'; $s['rooms']['12345']['version']++; $s['rooms']['12345']['showdown'] = ['id' => 'a', 'groups' => [], 'penalties' => []];
     same(push_to(rummy_push_news($before, $s, PUSH_NOW)), [['phone-of-b-0123456789', 'Asha declared'], ['phone-of-c-0123456789', 'Asha declared']]);
 });
 test('Friend requests and table invites alert the friend', function() {
