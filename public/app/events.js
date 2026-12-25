@@ -11,7 +11,7 @@ import { authError, changeAuthMode, openProfile, syncAuthControls } from './acco
 import { confirm, renderRoom, restoreTables, syncFlowControls } from './table.js';
 import { accept, landing, setAccount } from './home.js';
 import { discardCard, drawCard } from './card-motion.js';
-import { loadInviteFriends } from './social.js';
+import { loadInviteFriends } from './invites.js';
 
 /** The device's own share sheet (WhatsApp, Messages…); browsers without one copy the text instead. */
 async function shareScores() {
@@ -25,7 +25,7 @@ async function shareScores() {
 export function tableTool(name) {
   if (!S.state) return;
   if (name === 'invite') {
-    S.inviteEpoch++; document.querySelector('#invite-content').innerHTML = (S.account ? '<section class="invite-friends" aria-labelledby="invite-friends-title"><h3 id="invite-friends-title">Invite a friend</h3><div id="invite-friends-list"></div></section>' : '') + inviteMarkup(S.state,location.origin,esc);
+    S.inviteEpoch++; document.querySelector('#invite-content').innerHTML = (S.account ? '<section class="invite-friends" aria-labelledby="invite-friends-title"><h3 id="invite-friends-title">Invite a friend</h3><div id="invite-friends-list" data-invite-friends="table"></div></section>' : '') + inviteMarkup(S.state,location.origin,esc);
     if (S.account) loadInviteFriends();
     document.querySelector('#invite-dialog').showModal(); syncFlowControls();
   } else if (name === 'rules') document.querySelector('#rules-dialog').showModal();

@@ -10,7 +10,10 @@ Players add each other by username, see which friends are online, and invite a f
   - *Friend requests*: Accept or Decline.
   - *Friends*: online first, with a dot for Online / Away / Offline. Invite (when you have a table open) and Remove (tap twice to confirm).
 - **Home screen.** Live invites appear at the top of both tabs with Join and Not now.
-- **Table Invite dialog.** "Invite a friend" lists your friends first, each with Invite; it changes to "Invited" once sent.
+- **Create table.** Tick up to five friends; they are asked as soon as the table is made. "Start when" grows to fit them.
+- **Waiting room and Invite dialog.** Your friends, online first, each with Invite, "Invited" or "At the table". Refreshed every 15 seconds.
+- **Popup.** A new invite pops up over any page (`public/app/invites.js`). At a table it is only a short message, because you can
+  sit at one table at a time. Invites already waiting when the page opens stay in the home banner.
 - **Joining from an invite** needs no table password. The invite is used up; it lasts 15 minutes.
 
 ## Privacy
@@ -30,6 +33,7 @@ Players add each other by username, see which friends are online, and invite a f
 | `tableInvites` | `[inviteId => {id, from, code, mode, target, time}]`, at most 20, 15 minutes each |
 
 - Asking someone who already asked you makes you friends at once. Friend lists hold up to 100.
+- An invite is not shown while its table is closed or full, or once you sit there.
 - An invite needs a friend and a table you sit at; it is refused if they are already seated or the table is full. Inviting again to the same table refreshes it.
 - Removing a friend works both ways and clears invites between you.
 - Presence reuses the table presence heartbeats (`rummy_player_presence`): Online within 15 s, Away within 45 s, else Offline.
@@ -39,6 +43,8 @@ Players add each other by username, see which friends are online, and invite a f
 
 - `GET /api/friends` → `{ friends, people, requests, invites }`; `people` is `{ key, name, avatar, asked }` (60 a minute).
 - `POST /api/friends` with `op`: `request` (`username`, or `player` with a key from `people`; 20 per 10 minutes), `accept` / `decline` / `remove` (`username`), `invite` (`username`, `code`), `dismiss` (`invite`). Replies with the fresh page.
+- `POST /api/create` accepts `invite: [usernames]` (first five). One who is no longer a friend is skipped.
+- Each friend carries `invited` and `seated`: codes of your own tables where they hold your live invite, or sit.
 - `POST /api/join` accepts `invite` instead of a password: the invite must be yours, live and for that table.
 
 ## Tests

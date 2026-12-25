@@ -111,6 +111,12 @@ function rummy_friend_invite(array &$store, string $id, mixed $username, mixed $
     $store['users'][$friend]['tableInvites'] = $invites;
     return ['invited' => true, 'expiresAt' => $now + RUMMY_TABLE_INVITE_MS];
 }
+/** The friends picked while creating a table. One who cannot be asked any more never stops the table. */
+function rummy_invite_all(array &$store, string $id, mixed $usernames, string $code): void {
+    foreach (is_array($usernames) ? array_slice($usernames, 0, 5) : [] as $username) {
+        try { rummy_friend_invite($store, $id, $username, $code); } catch (RuntimeException) { /* No longer a friend. */ }
+    }
+}
 function rummy_live_invites(array $user, int $now): array {
     return array_filter($user['tableInvites'] ?? [], fn($invite) => $now - $invite['time'] < RUMMY_TABLE_INVITE_MS);
 }
@@ -132,6 +138,9 @@ function rummy_social_summary(array $store, string $id, ?int $now = null): array
     foreach (rummy_live_invites($user, $now) as $invite) {
         $from = $store['users'][$invite['from']] ?? null;
         if ($from === null || !rummy_are_friends($store, $id, $invite['from'])) continue;
+        // Nothing to join once the table is closed or full, or you already sit there.
+        $room = $store['rooms'][$invite['code']] ?? null;
+        if ($room === null || rummy_find($room, $id) !== null || count($room['players']) >= rummy_capacity($room)) continue;
         $invites[] = ['id' => $invite['id'], 'fromName' => $from['name'], 'code' => $invite['code'], 'mode' => $invite['mode'], 'target' => $invite['target'],
             'time' => $invite['time'], 'expiresAt' => $invite['time'] + RUMMY_TABLE_INVITE_MS];
     }
@@ -144,8 +153,12 @@ function rummy_friends_view(array $store, string $id, ?int $now = null): array {
     $card = fn(string $other) => ['username' => $store['users'][$other]['username'], 'name' => $store['users'][$other]['name'], 'avatar' => rummy_public_avatar($store['users'][$other])];
     $ids = array_values(array_filter(array_map('strval', array_keys($user['friends'] ?? [])), fn($other) => isset($store['users'][$other])));
     $presence = rummy_player_presence($store, array_map(fn($other) => ['id' => $other, 'bot' => false], $ids), $now);
+    $mine = rummy_joined_codes($store, $id);
     $order = ['online' => 0, 'away' => 1, 'unknown' => 2, 'offline' => 2];
-    $friends = array_map(fn($other) => $card($other) + ['presence' => $presence[$other] === 'unknown' ? 'offline' : $presence[$other], 'since' => $user['friends'][$other]], $ids);
+    $friends = array_map(fn($other) => $card($other) + ['presence' => $presence[$other] === 'unknown' ? 'offline' : $presence[$other], 'since' => $user['friends'][$other],
+        // Your tables where this friend already sits, or holds a live invite from you.
+        'seated' => array_values(array_filter($mine, fn($code) => rummy_find($store['rooms'][$code], $other) !== null)),
+        'invited' => array_values(array_column(array_filter(rummy_live_invites($store['users'][$other], $now), fn($invite) => $invite['from'] === $id), 'code'))], $ids);
     usort($friends, fn($a, $b) => [$order[$a['presence']], strtolower($a['name'])] <=> [$order[$b['presence']], strtolower($b['name'])]);
     $requests = [];
     foreach ($user['friendIn'] ?? [] as $from => $time) if (isset($store['users'][(string)$from])) $requests[] = $card((string)$from) + ['time' => $time];
