@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../server/bootstrap.php';
 require __DIR__ . '/helpers.php';
-const GOOD = ['signups' => true, 'newTables' => true, 'quickPlay' => false, 'pointValue' => 5, 'maxRooms' => 50];
+const GOOD = ['signups' => true, 'newTables' => true, 'quickPlay' => false, 'pointValue' => 5, 'maxRooms' => 50, 'turnSeconds' => 30, 'arrangeSeconds' => 90, 'signupPoints' => 500, 'dailyBonus' => 50];
 function admin_store(): array {
     $s = rummy_migrate(['sessions' => [], 'rooms' => [], 'limits' => []]);
     foreach (['a', 'b'] as $id) rummy_register($s, $id, "user_$id", "Player $id", 'test-password-long');
@@ -13,7 +13,9 @@ test('Settings are checked, and win over the config file', function() {
     $s = admin_store(); rummy_admin_settings($s, GOOD);
     $config = rummy_admin_config(['point_value' => 1, 'max_rooms' => 100, 'data_dir' => 'x'], $s);
     same([$config['point_value'], $config['max_rooms'], $config['quick_play'], $config['data_dir']], [5, 50, false, 'x']);
-    foreach ([['pointValue' => 0], ['pointValue' => '5'], ['pointValue' => 101], ['maxRooms' => 501], ['signups' => 1]] as $bad) rejects(fn() => rummy_admin_settings($s, $bad + GOOD));
+    same([rummy_rule('turn_seconds'), rummy_rule('arrange_seconds'), rummy_bonus_amount(3)], [30, 90, 150]); rummy_register($s, 'n', 'newcomer', 'New one', 'test-password-long'); same($s['users']['n']['points'], 500);
+    $s['settings'] = ['point_value' => 5]; rummy_admin_config([], $s); same([rummy_rule('turn_seconds'), rummy_rule('signup_points')], [60, 10000]);
+    foreach ([['turnSeconds' => 5], ['pointValue' => 0], ['pointValue' => '5'], ['pointValue' => 101], ['maxRooms' => 501], ['signups' => 1]] as $bad) rejects(fn() => rummy_admin_settings($s, $bad + GOOD));
     rejects(fn() => rummy_admin_settings($s, GOOD + ['data_dir' => '/tmp']), 'every setting'); rejects(fn() => rummy_admin_settings($s, null)); same($s['settings']['point_value'], 5);
 });
 test('Switched-off features refuse players', function() {

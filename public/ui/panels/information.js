@@ -7,7 +7,7 @@ export function informationPanelMarkup(state, helpers) {
     const facts = [
       ['Variant', '13-card Indian rummy'], ['Game mode', modeLabel(state.mode, state.target)], ...(gameMode ? [['Progress', modeProgress(state)], ['Play points', 'Paid to the game winner when the game ends']] : []),
       ['No. of decks', '2 packs'], ['Printed jokers', '1 per deck · 2 total'],
-      ['Human turns', '60 seconds · Server timed'], ['First drop', `${firstDrop} penalty points`], ['Middle drop', `${middleDrop} penalty points`],
+      ['Human turns', `${state.turnSeconds || 60} seconds · Server timed`], ['First drop', `${firstDrop} penalty points`], ['Middle drop', `${middleDrop} penalty points`],
       ['Maximum round penalty', '80 points'], ['Extra time', 'No extra time'], ['Stakes', 'Free play · No money involved'],
       ['Players', `${state.players.length} / 6`], ['Privacy', `Invite only${state.hasPassword ? ' · Password protected' : ''}`], ['Round', state.round ? `Round ${number(state.round)}` : 'Not started'],
     ];
