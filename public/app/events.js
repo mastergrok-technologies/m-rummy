@@ -2,6 +2,7 @@
 import { modeFromKey, normalizeMode } from '../ui/game-modes.js';
 import { dropConsequence, leaveConsequence, gameplayGuidance, watching } from '../board-state.js';
 import { inviteMarkup } from '../ui/table-flows.js';
+import { scoreSummary } from '../ui/score-summary.js';
 import { accountValidation } from '../ui/account.js';
 import { S, app, authIdentity, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, label, request, saveGroups, tableUi, toast } from './core.js';
 import { action, poll, setConnection, submitCards, syncControls, voiceCommand } from './sync.js';
@@ -12,6 +13,14 @@ import { accept, landing, setAccount } from './home.js';
 import { discardCard, drawCard } from './card-motion.js';
 import { loadInviteFriends } from './social.js';
 
+/** The device's own share sheet (WhatsApp, Messages…); browsers without one copy the text instead. */
+async function shareScores() {
+  const text = scoreSummary(S.state);
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast('Points copied. Paste them into any chat.', false, true); }
+  } catch (error) { if (error.name !== 'AbortError') toast('Sharing is not available in this browser.', true); }
+}
 // Invite, How to play, Learn rummy, My account and Leave: from the table chrome between rounds, from the Settings sheet during play.
 export function tableTool(name) {
   if (!S.state) return;
@@ -75,6 +84,7 @@ export function install() {
     if (target.dataset.draw) return drawCard(target);
     switch (target.dataset.action) {
       case 'invite': case 'rules': case 'tutorial': case 'leave': tableTool(target.dataset.action); break;
+      case 'share-scores': return shareScores();
       case 'show-results': document.querySelector('.results')?.scrollIntoView({block:'start',behavior:'auto'}); document.querySelector('#round-results-title')?.focus({preventScroll:true}); break;
       case 'show-hand': document.querySelector('#player-hand-panel')?.scrollIntoView({ block: 'start', behavior: 'auto' }); document.querySelector('#player-hand-title')?.focus({ preventScroll: true }); break;
       case 'sort': {

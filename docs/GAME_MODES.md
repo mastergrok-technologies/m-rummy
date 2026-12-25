@@ -118,6 +118,9 @@ sent only to that player; never at Quick Play tables, and bots are left out).
 If voice is set up (docs/VOICE_CHAT.md), everyone at a friends table joins the call by themselves when the cards are dealt,
 muted, with only a Mute/Unmute button (`voiceCommand('auto')` in `public/app/sync.js`).
 
+**Share points.** After a round, everyone at a friends table can share the points as a plain message
+(`public/ui/score-summary.js`, used by the website and the app). It holds names and points, never cards or the table code.
+
 ## Play points
 
 | Mode | When points are paid | Amount |
