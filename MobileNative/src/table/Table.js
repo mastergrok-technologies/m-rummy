@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
+import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { arranging, discardBlocker, dropConsequence, dropCost, feedbackCues, gameplayGuidance, leaveConsequence, watching } from '../../../public/board-state.js';
@@ -42,6 +43,8 @@ function FriendHand({ friend, table, isWild }) {
 }
 export function Table({ game }) {
   useKeepAwake();
+  // Nobody's cards end up in a chat: screenshots and recordings of the table stay black.
+  usePreventScreenCapture();
   const { room, busy, clockOffset } = game, insets = useSafeAreaInsets(), { width, height } = useWindowDimensions();
   const table = useMemo(() => tableLayout(width, height, insets), [width, height, insets.top, insets.right, insets.bottom, insets.left]);
   const dealKey = `${room.code}:${room.round}`;

@@ -45,7 +45,7 @@ const need = (ok, message, status) => { if (!ok) throw new Refused(message, stat
 const player = (id, name, bot) => ({ id, name, bot, hand: [], dropped: false, penalty: 0, total: 0, turns: 0, spectator: false, eliminated: 0, sitOut: false });
 const next = () => { do room.turn = (room.turn + 1) % room.players.length; while (room.players[room.turn].dropped); room.phase = 'draw'; room.drawnOpen = null; room.deadline = Date.now() + TURN; room.botAt = Date.now() + 1500; };
 const finish = (winner, reason) => {
-  const scores = room.players.map(p => { p.penalty = p === winner ? 0 : p.dropped ? p.penalty : room.submitted ?? 42; p.total += p.penalty; return { id: p.id, name: p.name, penalty: p.penalty, total: p.total, dropped: p.dropped, hand: p.hand }; });
+  const scores = room.players.filter(p => !p.late).map(p => { p.penalty = p === winner ? 0 : p.dropped ? p.penalty : room.submitted ?? 42; p.total += p.penalty; return { id: p.id, name: p.name, penalty: p.penalty, total: p.total, dropped: p.dropped, hand: p.hand }; });
   room.history.unshift({ round: room.round, winner: winner.name, scores: scores.map(({ name, penalty, total }) => ({ name, penalty, total })) }); log(`${winner.name} won round ${room.round}.`);
   if (room.quick || room.mode === 'points') room.quickStartAt = Date.now() + 20000;
   Object.assign(room, { showdown: null, status: 'finished', deadline: 0, result: { winner: winner.id, winnerName: winner.name, reason, scores, pointsAward: { winner: winner.id, amount: 0, eligible: false, pointValue: 1, deltas: {} }, groups: reason === 'declaration' ? groups.map(([type, cards]) => ({ type, ids: cards.map(c => c.id) })) : [] } });
@@ -72,7 +72,7 @@ const actions = {
   setMode(me, { mode, target }) { need(room.status === 'lobby', 'Change the mode in the waiting room, before the first deal.'); Object.assign(room, { mode, target }); },
   start() {
     need(room.players.length > 1, 'At least 2 players are needed.');
-    const rest = deck(); room.players.forEach(p => { p.hand = p.bot ? rest.splice(0, 13) : [...winning.filter(c => c !== wanted), rest.pop()].sort(() => Math.random() - 0.5); Object.assign(p, { dropped: false, penalty: 0, turns: 0 }); });
+    const rest = deck(); room.players.forEach(p => { p.hand = p.bot ? rest.splice(0, 13) : [...winning.filter(c => c !== wanted), rest.pop()].sort(() => Math.random() - 0.5); Object.assign(p, { dropped: false, penalty: 0, turns: 0, late: undefined }); });
     const indicator = rest.splice(rest.findIndex(c => c.rank === 1), 1)[0];
     Object.assign(room, { status: 'playing', round: room.round + 1, result: null, showdown: null, submitted: undefined, indicator, turn: 0, phase: 'draw', drawnOpen: null, deadline: Date.now() + TURN, discard: [rest.splice(rest.findIndex(c => c.rank !== 1), 1)[0]], stock: [...rest, wanted] });
   },
@@ -103,7 +103,7 @@ async function handle(request, response, body) {
   if (url.pathname === '/dev/code') return { code: room?.code };
   if (url.pathname === '/dev/fail') { failures = body.times ?? 1; return { ok: true }; }
   if (url.pathname === '/dev/say') { say(room.players.find(p => p.bot), body.text); return { ok: true }; }
-  if (url.pathname === '/dev/join') { room.players.push(player(`friend-${hex(4)}`, ['Priya', 'Ravi', 'Meena'][room.players.length - 1] || 'Friend', false)); if (room.seats === room.players.length) actions.start(); room.version++; return { ok: true }; }
+  if (url.pathname === '/dev/join') { room.players.push(player(`friend-${hex(4)}`, ['Priya', 'Ravi', 'Meena'][room.players.length - 1] || 'Friend', false)); if (room.round) Object.assign(room.players.at(-1), { late: true, dropped: room.status === 'playing', total: Math.max(...room.players.map(p => p.total)) }); else if (room.seats === room.players.length) actions.start(); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/declare') { const p = room.players[1]; Object.assign(room, { phase: 'arrange', deadline: Date.now() + (body.ms ?? 60000), showdown: { id: p.id, name: p.name, waiting: [room.players[0].id] } }); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/invite') { invite(); return { ok: true }; }
   let token = /mr_session=(\w+)/.exec(request.headers.cookie || '')?.[1], session = sessions.get(token);

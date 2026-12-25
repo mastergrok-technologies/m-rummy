@@ -42,7 +42,7 @@ function TurnRing({ deadline, offset, size }) {
   const left = Math.max(0, deadline - offset - useNow(500)), around = Math.PI * (size - 3), late = left <= 10000;
   return <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}><Circle cx={size / 2} cy={size / 2} r={(size - 3) / 2} fill="none" stroke={late ? color.danger : color.marigold} strokeWidth={3} strokeDasharray={around} strokeDashoffset={around * (1 - Math.min(1, left / 60000))} /></Svg>;
 }
-const seatState = player => player.eliminated ? 'Out' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : ['offline', 'away'].includes(player.presence) ? 'Away' : `${player.total} pts`;
+const seatState = player => player.eliminated ? 'Out' : player.late ? 'Next deal' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : ['offline', 'away'].includes(player.presence) ? 'Away' : `${player.total} pts`;
 /** On a player's picture while they are in the voice call. It lights up while they talk. */
 export function VoiceMark({ mark }) {
   const talking = mark === 'talking';

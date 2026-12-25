@@ -17,7 +17,7 @@ module.exports = {
     allowBackup: false,
     // Voice chat. The phone asks the player the first time they join a call.
     permissions: ['android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'],
-    blockedPermissions: ['android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.CAMERA', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
+    blockedPermissions: ['android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.CAMERA', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'],
   },
   ios: { bundleIdentifier: 'com.mastergrok.mrummy.trial', supportsTablet: true, infoPlist: { NSMicrophoneUsageDescription: 'M Rummy uses the microphone so you can talk to the players at your table.' }, config: { usesNonExemptEncryption: false } },
   plugins: [
