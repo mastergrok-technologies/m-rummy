@@ -1,7 +1,7 @@
 // A stand-in for the PHP server, for trying the app on an emulator without PHP or real accounts: npm run practice
 // It copies the API's shapes and checks (cookie, CSRF, version, whose turn), NOT the full rules: the hand is always the
 // same, one card short of a win, and only that winning hand can be declared. Any username and password signs in.
-//   POST /dev/fail {"times":3} makes the next moves fail; /dev/say {"text":"Hi"} speaks as a bot; /dev/invite sends an invite;
+//   POST /dev/fail {"times":3} makes the next moves fail; /dev/say {"text":"Hi"} speaks as a bot; /dev/invite sends an invite; /dev/notice shows an admin message;
 //   /dev/declare makes the next player declare, so you can arrange and submit your cards;
 //   /dev/join seats a friend, and a friends table deals when it is full.
 //   http://localhost:3177/dev/caller opens a second player in a browser, who joins the table and its voice call.
@@ -41,6 +41,7 @@ const log = text => { room.activity.unshift({ id: hex(8), text, time: Date.now()
 const say = (p, text) => { room.messages.push({ id: hex(8), name: p.name, playerId: p.id, text, time: Date.now() }); room.version++; };
 const account = s => ({ id: s.id, name: s.name, username: s.username || s.name.toLowerCase(), avatar, points, wins: 4, roundsPlayed: 11, bonus, social: { requests: requests.length, invites } });
 const newRoom = (s, options = {}) => { room = { code: String(10000 + Math.floor(Math.random() * 90000)), host: s.id, status: 'lobby', round: 0, version: 0, players: [player(s.id, s.name, false)], stock: [], discard: [], indicator: null, turn: 0, phase: 'draw', deadline: 0, result: null, messages: [], activity: [], history: [], mode: options.mode || 'points', target: options.target || 0, quick: false, quickStartAt: null, seats: Number(options.seats) || 0, value: Number(options.value) || null }; };
+let askedFriends = new Set(), notice = null; const seatedNow = f => !!room?.players.some(p => p.name === f.name);
 const need = (ok, message, status) => { if (!ok) throw new Refused(message, status); };
 const player = (id, name, bot) => ({ id, name, bot, hand: [], dropped: false, penalty: 0, total: 0, turns: 0, spectator: false, eliminated: 0, sitOut: false });
 const next = () => { do room.turn = (room.turn + 1) % room.players.length; while (room.players[room.turn].dropped); room.phase = 'draw'; room.drawnOpen = null; room.deadline = Date.now() + TURN; room.botAt = Date.now() + 1500; };
@@ -106,6 +107,7 @@ async function handle(request, response, body) {
   if (url.pathname === '/dev/join') { room.players.push(player(`friend-${hex(4)}`, ['Priya', 'Ravi', 'Meena'][room.players.length - 1] || 'Friend', false)); if (room.round) Object.assign(room.players.at(-1), { late: true, dropped: room.status === 'playing', total: Math.max(...room.players.map(p => p.total)) }); else if (room.seats === room.players.length) actions.start(); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/declare') { const p = room.players[1]; Object.assign(room, { phase: 'arrange', deadline: Date.now() + (body.ms ?? 60000), showdown: { id: p.id, name: p.name, waiting: [room.players[0].id] } }); room.version++; return { ok: true }; }
   if (url.pathname === '/dev/invite') { invite(); return { ok: true }; }
+  if (url.pathname === '/dev/notice') { notice = { id: hex(8), title: 'Diwali table tonight', body: 'Join us at 8 for a Pool 101 game.', time: Date.now() }; return { ok: true }; }
   let token = /mr_session=(\w+)/.exec(request.headers.cookie || '')?.[1], session = sessions.get(token);
   const open = data => { sessions.delete(token); token = hex(32); session = { csrf: hex(24), ...data }; sessions.set(token, session); response.setHeader('Set-Cookie', `mr_session=${token}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict`); return sessionView(session); };
   if (route === 'session') return session ? sessionView(session) : open({ id: hex(16) });
@@ -122,7 +124,7 @@ async function handle(request, response, body) {
     need(/^[a-f0-9]{32}$/.test(url.searchParams.get('client')), 'Invalid presence update.');
     const ack = Number(url.searchParams.get('voiceAck')); signals = signals.filter(s => s.to !== session.id || s.seq > ack);
     return { ...(url.searchParams.has('voice') && { voice: { code: room?.code, members: callers(), signals: signals.filter(s => s.to === session.id) } }), tables: mine ? [{ code: room.code, status: room.status, round: room.round, yourTurn: room.players[room.turn]?.id === session.id && room.status === 'playing', deadline: room.deadline, dropped: mine.dropped, playerCount: room.players.length, mode: room.mode, target: room.target, quick: room.quick }] : [],
-      active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), tableLimit: 1, serverTime: Date.now() };
+      active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), notice, tableLimit: 1, serverTime: Date.now() };
   }
   if (route === 'bonus') { need(bonus.available, 'You already claimed today’s bonus. Come back tomorrow.'); points += bonus.amount; Object.assign(bonus, { available: false, streak: 3 }); return { claimed: bonus.amount, streak: 3, account: account(session) }; }
   if (request.method === 'GET' && ['profile', 'rounds', 'leaderboard'].includes(route)) return samplePage(route, url.searchParams, session.name);
@@ -137,9 +139,10 @@ async function handle(request, response, body) {
     if (op === 'remove') friends = friends.filter(f => f.username !== username);
     if (op === 'request') people = people.map(p => p.key === body.player ? { ...p, asked: true } : p);
     if (op === 'dismiss') invites = [];
-    return { friends, people, requests, invites };
+    if (op === 'invite') askedFriends.add(username);
+    return { friends: friends.map(f => ({ ...f, invited: room && askedFriends.has(f.username) && !seatedNow(f) ? [room.code] : [], seated: seatedNow(f) ? [room.code] : [] })), people, requests, invites };
   }
-  if (route === 'create') { newRoom(session, body); return view(session.id); }
+  if (route === 'create') { newRoom(session, body); askedFriends = new Set(body.invite); return view(session.id); }
   if (route === 'quickplay') { newRoom(session, body); Object.assign(room, { quick: true, quickStartAt: Date.now() + 8000 }); return view(session.id); }
   if (route === 'join' && body.invite) { need(invites.some(i => i.id === body.invite && i.code === body.code), 'That invite has expired. Ask your friend to invite you again.'); invites = []; newRoom(session); room.players.unshift(player('friend-priya', 'Priya', false)); room.host = 'friend-priya'; return view(session.id); }
   need(room && (body.code || '').toUpperCase() === room.code && mine, 'Room not found or expired. Check the invite code.', 404);

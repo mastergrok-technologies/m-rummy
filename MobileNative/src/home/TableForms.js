@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { inviteCode } from '../../../public/ui/invite.js';
 import { Button, Choice, Input, Sheet, Text } from '../ui.js';
+import { PickFriends } from '../social/InviteFriends.js';
 import { deals, fromKey, modeDescription, modeKey, modes, seatChoices, valueChoices, valueText } from '../modes.js';
 
 const SITE = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
 export function CreateTable({ game, onClose }) {
-  const [mode, setMode] = useState({ mode: 'points', target: 0 }), [seats, setSeats] = useState(2), [value, setValue] = useState(1), [needsKey, setNeedsKey] = useState(false), form = useRef({ password: '', accessKey: '' });
-  const create = async () => { const result = await game.create({ ...mode, seats, value, password: form.current.password, ...(form.current.accessKey && { accessKey: form.current.accessKey }) }); if (result === 'made') onClose(); else if (result === 'key') setNeedsKey(true); };
+  const [mode, setMode] = useState({ mode: 'points', target: 0 }), [seats, setSeats] = useState(2), [value, setValue] = useState(1), [needsKey, setNeedsKey] = useState(false), [picked, setPicked] = useState([]), form = useRef({ password: '', accessKey: '' });
+  const create = async () => { const result = await game.create({ ...mode, seats, value, ...(picked.length && { invite: picked }), password: form.current.password, ...(form.current.accessKey && { accessKey: form.current.accessKey }) }); if (result === 'made') onClose(); else if (result === 'key') setNeedsKey(true); };
+  const pick = names => { setPicked(names); if (seats < names.length + 1) setSeats(names.length + 1); }; // Everyone you ask needs a seat.
   return <Sheet title="Create a table" onClose={onClose} footer={<Button title="Create table" busy={game.busy} onPress={create} />}>
     <Choice label="Game" choices={modes} value={modeKey(mode)} onChange={key => setMode(fromKey(key, mode))} />
     {mode.mode === 'deals' && <Choice label="Number of deals" choices={deals} value={mode.target} onChange={target => setMode({ mode: 'deals', target })} />}
@@ -14,6 +16,8 @@ export function CreateTable({ game, onClose }) {
     <Text strong>How many players, with you?</Text>
     <Choice label="Number of players" choices={seatChoices} value={seats} onChange={setSeats} />
     <Text soft>The cards are dealt when everyone has joined. No bots.</Text>
+    <Text strong>Invite friends (optional)</Text>
+    <PickFriends game={game} picked={picked} onChange={pick} />
     <Text strong>Points value</Text>
     <Choice label="Points value" choices={valueChoices} value={value} onChange={setValue} />
     <Text soft>{valueText(value)}</Text>

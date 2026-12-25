@@ -5,7 +5,8 @@ import { Avatar, Button, Choice, IconButton, Text, useBack, useNow } from '../ui
 import { botLevels, deals, fromKey, modeDescription, modeKey, modeLabel, modes, valueText } from '../modes.js';
 import { saveSettings, useSettings } from '../settings.js';
 import { ChatSheet } from '../social/ChatSheet.js';
-import { InviteSheet } from '../social/InviteSheet.js';
+import { InviteSheet, shareTable } from '../social/InviteSheet.js';
+import { InviteFriends } from '../social/InviteFriends.js';
 import { VoiceMark } from './Places.js';
 import { VoiceBar, voiceMark } from './Voice.js';
 import { color } from '../theme.js';
@@ -31,13 +32,14 @@ export function WaitingRoom({ game }) {
         {host && player.bot && <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${player.name}`} disabled={busy} hitSlop={8} onPress={() => act('removeBot', { playerId: player.id })}><Text style={{ fontSize: 13, color: color.danger }}>Remove</Text></Pressable>}</View>
       : <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Seat ${i + 1} is open. Invite a friend`} onPress={() => setOpen('invite')} style={[styles.seat, styles.empty]}><Text style={{ fontSize: 26, color: color.muted }}>+</Text><Text soft>Invite</Text></Pressable>)}</View>
     <VoiceBar game={game} />
+    {!room.quick && room.players.length < total && <View style={{ gap: 14 }}><Text strong style={styles.heading}>Invite your friends</Text><InviteFriends game={game} /></View>}
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>{host && !room.quick ? 'Game' : modeLabel(room.mode, room.target)}</Text>
       {host && !room.quick && <Choice label="Game" choices={modes} value={modeKey(room)} disabled={busy} onChange={key => setMode(fromKey(key, room))} />}
       {host && !room.quick && room.mode === 'deals' && <Choice label="Number of deals" choices={deals} value={room.target} disabled={busy} onChange={target => setMode({ mode: 'deals', target })} />}
       <Text soft>{modeDescription(room.mode, room.target)}</Text>{!!room.value && <Text soft>Points value {room.value}. {valueText(room.value)}</Text>}</View>
     {host && !room.seats && <View style={{ gap: 10 }}><Text strong style={styles.heading}>Add a bot</Text><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} /><Button kind="secondary" title="Add bot" disabled={busy || room.players.length >= 6} onPress={() => act('addBot', { level: botLevel })} /></View>}
     <View style={{ gap: 10 }}>{missing > 0 && !(early && host) ? null : host ? <Button title={early ? `Start with ${room.players.length} players` : room.players.length < 2 ? 'Waiting for one more player' : 'Deal the cards'} busy={busy} disabled={room.players.length < 2} onPress={() => act('start')} /> : <Text style={{ textAlign: 'center' }}>{room.quick ? 'The cards are dealt automatically.' : 'Your host will deal the cards.'}</Text>}
-      <Button kind="secondary" title="Invite friends" disabled={room.players.length >= total} onPress={() => setOpen('invite')} /><Button kind="plain" title="Leave table" disabled={busy} onPress={game.leave} /></View>
+      <Button kind="secondary" title="Share invite link" disabled={room.players.length >= total} onPress={() => shareTable(room)} /><Button kind="plain" title="Leave table" disabled={busy} onPress={game.leave} /></View>
   </Page>
     {open === 'chat' && <ChatSheet game={game} onClose={() => setOpen(null)} />}{open === 'invite' && <InviteSheet game={game} onClose={() => setOpen(null)} />}</View>;
 }

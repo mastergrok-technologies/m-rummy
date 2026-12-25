@@ -9,6 +9,7 @@ test('points history says what each line was for', () => {
   assert.equal(eventTitle(of('win')), 'Round 27 won'); assert.equal(eventDetail(of('win')), 'Table 48213');
   assert.equal(eventDetail(of('loss')), 'Priya won, you had 20 penalty points');
   assert.equal(eventTitle({ type: 'signup' }), 'Welcome bonus');
+  const gift = { type: 'daily', admin: true, note: 'Diwali prize' }; assert.equal(eventTitle(gift), 'From the M Rummy team'); assert.equal(eventDetail(gift), 'Diwali prize');
   const game = { type: 'loss', room: '1', round: 6, game: { mode: 'pool', target: 101, winner: 'Ravi', totalPenalty: 84 } };
   assert.equal(eventTitle(game), 'Pool 101 game played'); assert.equal(eventDetail(game), 'Ravi won, you had 84 penalty points');
   assert.equal(eventDetail({ type: 'loss', round: 2, match: { winner: 'Ravi', penalty: null, totalPenalty: null } }), 'Ravi won');

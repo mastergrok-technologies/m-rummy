@@ -16,6 +16,7 @@ export function Play({ game, onTab, onCreate, onJoin }) {
   return <Page>
     <View style={styles.head}><Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => onTab('you')}><Avatar person={account} size={48} /></Pressable>
       <View style={{ flex: 1 }}><Text display numberOfLines={1} style={{ fontSize: 26, lineHeight: 34 }}>{account?.name}</Text><Text soft>{number(account?.points)} play points</Text></View></View>
+    <Notice notice={game.notice} />
     <Invites game={game} invites={account?.social?.invites} />
     {turn && <TableRow table={turn} index={tables.indexOf(turn)} onOpen={() => game.enter(turn.code)} />}
     <View style={styles.felt}>
@@ -37,6 +38,12 @@ export function Play({ game, onTab, onCreate, onJoin }) {
     <Text soft style={{ textAlign: 'center', fontSize: 13 }}>Free to play. Points have no cash value.</Text>
   </Page>;
 }
+/** A message to every player from the admin page, until this phone's player closes it. */
+function Notice({ notice }) {
+  const { notice: closed } = useSettings();
+  if (!notice || notice.id === closed) return null;
+  return <View accessibilityLiveRegion="polite" style={styles.notice}><Text strong style={{ fontSize: 16 }}>{notice.title}</Text><Text>{notice.body}</Text><Button small kind="secondary" style={{ alignSelf: 'flex-start' }} title="Got it" label="Close this message" onPress={() => saveSettings({ notice: notice.id })} /></View>;
+}
 function Bonus({ game, bonus }) {
   if (!bonus) return null;
   const cap = bonus.capDay || 7, filled = Math.min(bonus.streak, cap), today = bonus.available ? Math.min(bonus.day, cap) : 0;
@@ -45,6 +52,7 @@ function Bonus({ game, bonus }) {
     {bonus.available ? <Button title={`Claim ${number(bonus.amount)} points`} busy={game.busy} onPress={game.claimBonus} /> : <Text soft>{number(bonus.amount)} claimed today. Come back tomorrow for {number(bonus.nextAmount)}.</Text>}</View>;
 }
 const styles = StyleSheet.create({
+  notice: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: color.raised },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 }, heading: { fontSize: 18 },
   felt: { gap: 12, padding: 18, borderRadius: 22, backgroundColor: color.felt, borderWidth: 1.5, borderColor: color.brass }, fan: { position: 'absolute', right: 20, top: 16, flexDirection: 'row' }, onFelt: { color: '#dcefe6', maxWidth: 420 },
   day: { flex: 1, height: 36, borderRadius: 9, borderWidth: 1.5, borderColor: color.line, alignItems: 'center', justifyContent: 'center' }, record: { flexDirection: 'row', paddingTop: 18, borderTopWidth: 1, borderColor: color.line },

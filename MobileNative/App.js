@@ -13,6 +13,7 @@ import { useAlerts } from './src/alerts.js';
 import { useGame } from './src/useGame.js';
 import { SignIn } from './src/SignIn.js';
 import { Home } from './src/home/Home.js';
+import { InvitePopup } from './src/social/InvitePopup.js';
 import { Table } from './src/table/Table.js';
 import { WaitingRoom } from './src/table/WaitingRoom.js';
 import { Button, Text, Toast } from './src/ui.js';
@@ -31,6 +32,7 @@ function Game() {
     {game.phase === 'loading' ? <ActivityIndicator style={{ flex: 1 }} color={color.marigold} size="large" />
       : game.phase === 'offline' ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}><Text display style={{ fontSize: 30, lineHeight: 40 }}>You’re offline</Text><Text style={{ textAlign: 'center' }}>M Rummy needs the internet to reach your table.</Text><Button title="Try again" onPress={game.open} /></View>
         : game.phase === 'signedOut' ? <SignIn game={game} /> : atTable ? <Table key={game.room.code} game={game} /> : game.room ? <WaitingRoom key={game.room.code} game={game} /> : <Home game={game} tab={tab} onTab={setTab} />}
+    {game.phase === 'ready' && <InvitePopup game={game} />}
     <Toast toast={game.toast} onDone={() => game.say('')} place={atTable ? { top: insets.top + 6 } : { bottom: insets.bottom + 76 }} />
   </View>;
 }

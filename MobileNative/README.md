@@ -26,7 +26,9 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   bot, daily bonus. **Tables**: your table (one game at a time). **Friends**: add, accept, remove, who is online, table invites.
   **You**: picture, leaderboard, stats and badges, points history, past rounds with everyone's
   cards, changing your username, feedback, sound, vibration, how to play.
-- **Waiting room**: seats, bots and their level, game choice, invites, Quick Play countdown. A Pool host can start before everyone is there; late
+- **Inviting friends** without a code: tick them in Create a table, or tap Invite in the waiting room. A new invite pops up over any page
+  (`src/social/InvitePopup.js`); at a table it is a short message. Admin messages show on the Play tab.
+- **Waiting room**: seats, bots and their level, game choice, friends to invite, Quick Play countdown. A Pool host can start before everyone is there; late
   friends join at the next deal.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
   and then the place. Sort, Group (tap a group's name to break it up), Drop, group names, live hand score, the
@@ -64,7 +66,7 @@ Still to come: an iPhone version.
 | `src/feel.js`, `settings.js` | Sounds and vibration, and the choices kept on this phone |
 | `src/table/HandCard.js` | One card: dragging and gliding on the phone's animation thread |
 | `src/table/Table.js` | The table screen and its rules for each touch |
-| `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/round-results.js`, `ui/round-history.js`, `ui/score-summary.js`, `ui/leaderboard.js` | Shared with the website: turn guidance, game names, invite links, results wording, the shared points message |
+| `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/friends.js`, `ui/round-results.js`, `ui/round-history.js`, `ui/score-summary.js`, `ui/leaderboard.js` | Shared with the website: turn guidance, game names, invite links, results wording, the shared points message |
 
 Those shared files are used by both. Changing their exports affects this app too, so run `npm test` here as well.
 The sounds are made by `scripts/make-sounds.mjs`; the pictures are smaller copies of the website's.

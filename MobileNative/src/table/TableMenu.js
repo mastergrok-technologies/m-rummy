@@ -13,7 +13,7 @@ const tabs = [['scores', 'Scores'], ['rounds', 'Rounds'], ['details', 'Details']
 export function TableMenu({ game, onClose, onInvite, onRules, onLeave }) {
   const { room, busy } = game, [tab, setTab] = useState('scores'), me = room.players.find(player => player.id === room.me);
   const [first, middle] = room.dropPenalties || [20, 40];
-  const facts = [['Game', modeLabel(room.mode, room.target)], ['Table', room.code], ['Cards', '13 each, from 2 packs with 2 printed jokers'], ['Points value', `${room.value || 1} for each card point`], ['Turn', '60 seconds'], ['Drop', `${first} points before your first turn, then ${middle}`], ['Most you can lose', '80 points a round'], ['Password', room.hasPassword ? 'Yes' : 'None']];
+  const facts = [['Game', modeLabel(room.mode, room.target)], ['Table', room.code], ['Cards', '13 each, from 2 packs with 2 printed jokers'], ['Points value', `${room.value || 1} for each card point`], ['Turn', `${room.turnSeconds || 60} seconds`], ['Drop', `${first} points before your first turn, then ${middle}`], ['Most you can lose', '80 points a round'], ['Password', room.hasPassword ? 'Yes' : 'None']];
   return <Sheet title="Table" onClose={onClose} footer={<>{!room.quick && <Button small kind="secondary" title="Share" label="Share the points" onPress={() => shareScores(room)} />}<Button small kind="secondary" title="How to play" onPress={onRules} /><Button small kind="secondary" title="Invite" onPress={onInvite} /><Button small kind="plain" title="Leave" disabled={busy} onPress={onLeave} /></>}>
     <VoiceBar game={game} />
     <Choice label="Show" choices={tabs} value={tab} onChange={setTab} />
