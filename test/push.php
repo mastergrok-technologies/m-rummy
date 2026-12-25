@@ -24,7 +24,7 @@ test('Your turn alerts only you, once, and only while you are not looking', func
 });
 test('A declaration alerts everyone who must submit their cards', function() {
     $before = push_store(); $s = $before; $room = &$s['rooms']['12345'];
-    $room['phase'] = 'arrange'; $room['version']++; $room['showdown'] = ['id' => 'a', 'name' => 'Asha', 'penalties' => []] + ($room['showdown'] ?? []);
+    $room['phase'] = 'arrange'; $room['version']++; $room['showdown'] = ['id' => 'a', 'groups' => [], 'penalties' => []];
     same(push_to(rummy_push_news($before, $s, PUSH_NOW)), [['phone-of-b-0123456789', 'Asha declared'], ['phone-of-c-0123456789', 'Asha declared']]);
 });
 test('Friend requests and table invites alert the friend', function() {

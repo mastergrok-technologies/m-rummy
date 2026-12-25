@@ -39,9 +39,9 @@ function rummy_push_news(array $before, array $store, int $now): array {
         $known = rummy_push_waiting($old);
         foreach (rummy_push_waiting($room) as $id => $why) {
             if (($known[$id] ?? '') === $why) continue;
-            $arrange = $room['phase'] === 'arrange';
-            $news[] = ['user' => (string)$id, 'title' => $arrange ? $room['showdown']['name'] . ' declared' : 'It’s your turn',
-                'body' => $arrange ? 'Arrange your cards and submit them.' : "Table $code is waiting for you.", 'code' => (string)$code, 'ttl' => max(1, intdiv($room['deadline'] - $now, 1000))];
+            $arrange = $room['phase'] === 'arrange' ? $room['players'][rummy_find($room, $room['showdown']['id'])]['name'] : null;
+            $news[] = ['user' => (string)$id, 'title' => $arrange !== null ? "$arrange declared" : 'It’s your turn',
+                'body' => $arrange !== null ? 'Arrange your cards and submit them.' : "Table $code is waiting for you.", 'code' => (string)$code, 'ttl' => max(1, intdiv($room['deadline'] - $now, 1000))];
         }
     }
     foreach ($store['users'] as $id => $user) {
