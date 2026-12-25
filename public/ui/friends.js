@@ -1,4 +1,4 @@
-/** Friends page, home invite banner and the table Invite dialog's friend list. The caller owns requests, state and focus. */
+/** Friends page, home invite banner and the lists for inviting friends to a table. The caller owns requests, state and focus. */
 import { avatarSource } from './avatars.js';
 import { modeLabel } from './game-modes.js';
 
@@ -46,14 +46,31 @@ export function friendsPageMarkup(view, me, esc, { tableCode = '', now = Date.no
     : '<div class="friends-state"><strong>No friends yet</strong><p>Add a player from the list below, or by username. When they accept, you’ll see when they’re online and can invite them to your table.</p></div>';
   return `${form}${invitesSection}${requestsSection}<section class="friends-section" aria-labelledby="friends-list-title"><h3 id="friends-list-title">Friends <span class="friends-count">${friends.length}</span>${friends.length ? `<small>${online} online</small>` : ''}</h3>${list}</section>${peopleSection}`;
 }
-/** The table Invite dialog's section: every friend with Invite (the server refuses one already seated). */
-export function inviteFriendsMarkup(view, esc, invited = new Set()) {
+/** Before the friends arrive, and when there are none: null once there is a list to show. */
+function friendsNote(view, esc) {
   if (view.status === 'error') return `<p class="invite-friends-note" role="alert">${esc(view.error || 'Couldn’t load your friends.')}</p>`;
   if (view.status !== 'ready' || !view.data) return '<p class="invite-friends-note" role="status">Loading your friends…</p>';
-  const friends = view.data.friends || [];
-  if (!friends.length) return '<p class="invite-friends-note">Add friends from the menu’s Friends page to invite them here in one tap.</p>';
-  return `<ul class="friends-list invite-friends-list">${friends.map(friend => {
-    const sent = invited.has(friend.username);
-    return `<li class="friend-row">${portrait(friend, esc)}<span class="friend-name"><strong>${esc(friend.name)}</strong>${presence(friend)}</span><span class="friend-actions"><button type="button" class="friend-invite" data-friend-invite="${esc(friend.username)}" ${sent ? 'disabled' : ''}>${sent ? 'Invited' : 'Invite'}</button></span></li>`;
+  if (!view.data.friends?.length) return '<p class="invite-friends-note">Friends you add can join your table without a code. <button type="button" class="text-button" data-open-friends>Add friends</button></p>';
+  return null;
+}
+/** The waiting room's and the Invite dialog's list. room: your table, to tell who is asked already or sits there. */
+export function inviteFriendsMarkup(view, esc, room) {
+  const code = room?.code, full = (room?.players?.length || 0) >= (room?.seats || 6);
+  return friendsNote(view, esc) ?? `<ul class="friends-list invite-friends-list">${view.data.friends.map(friend => {
+    const sent = !!friend.invited?.includes(code);
+    return `<li class="friend-row">${portrait(friend, esc)}<span class="friend-name"><strong>${esc(friend.name)}</strong>${presence(friend)}</span><span class="friend-actions">${friend.seated?.includes(code) ? '<span class="friend-asked">At the table</span>' : `<button type="button" class="friend-invite" data-friend-invite="${esc(friend.username)}" aria-label="${sent ? 'Invited' : 'Invite'} ${esc(friend.name)}" ${sent || full ? 'disabled' : ''}>${sent ? 'Invited' : 'Invite'}</button>`}</span></li>`;
   }).join('')}</ul>`;
 }
+/** Create table: tick up to five friends; they are asked as soon as the table is made. */
+export function pickFriendsMarkup(view, esc, picked = new Set()) {
+  return friendsNote(view, esc) ?? `<ul class="friends-list invite-friends-list">${view.data.friends.map(friend => {
+    const on = picked.has(friend.username);
+    return `<li><label class="friend-row">${portrait(friend, esc)}<span class="friend-name"><strong>${esc(friend.name)}</strong>${presence(friend)}</span><input type="checkbox" data-pick-friend value="${esc(friend.username)}" ${on ? 'checked' : ''} ${!on && picked.size >= 5 ? 'disabled' : ''}></label></li>`;
+  }).join('')}</ul>`;
+}
+/** The newest live invite that was not there before. known: the earlier ids, or null on the first look. */
+export function freshInvite(invites, known, now = Date.now()) {
+  return known === null ? null : invites.find(invite => !known.has(invite.id) && Number(invite.expiresAt) > now) || null;
+}
+export const inviteWords = (invite, now = Date.now()) => ({ title: `${invite.fromName} invited you to play`,
+  text: `${modeLabel(invite.mode, invite.target)} table. You don’t need a code. The invite ends in ${minutesLeft(invite.expiresAt, now)} minutes.` });

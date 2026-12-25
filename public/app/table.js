@@ -3,6 +3,7 @@ import { confirmationDetails, confirmationIntent, confirmationProblem } from '..
 import { quickSeconds } from '../ui/quick-play.js';
 import { modeBadgeMarkup } from '../ui/game-modes.js';
 import { avatarSource } from '../ui/avatars.js';
+import { syncWaitingFriends } from './invites.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
 import { gameplayMarkup } from '../ui/gameplay.js';
 import { arranging, gameplayGuidance, remainingSeconds } from '../board-state.js';
@@ -145,15 +146,15 @@ export function restoreVoiceFocus(control) {
 }
 export function renderWaitingRoom() {
   const focused = document.activeElement;
-  const focusKey = focused?.dataset.remove || focused?.dataset.action;
+  const focusKey = focused?.dataset.remove || focused?.dataset.friendInvite || focused?.dataset.action;
   const cursor = focused?.selectionStart, cursorEnd = focused?.selectionEnd, chatPosition = sidebarChatPosition(), pageY = scrollY;
   const voiceControl = focusedVoiceControl(focused);
   app.className = 'room-page waiting-page';
   app.innerHTML = waitingRoomMarkup(S.state, S.chatDraft, roomChrome(), esc, seatAvatar, S.botLevel, Date.now() + S.clockOffset);
-  restoreSidebarChat(chatPosition);
+  restoreSidebarChat(chatPosition); syncWaitingFriends();
   if (focused?.id === 'chat-input') { const input = document.querySelector('#chat-input'); input.focus({preventScroll:true}); input.setSelectionRange(cursor, cursorEnd ?? cursor); }
   else if (focused?.id === 'messages') document.querySelector('#messages').focus({preventScroll:true});
-  else if (focusKey) [...app.querySelectorAll('[data-remove], [data-action]')].find(el => (el.dataset.remove || el.dataset.action) === focusKey && !el.disabled)?.focus();
+  else if (focusKey) [...app.querySelectorAll('[data-remove], [data-friend-invite], [data-action]')].find(el => (el.dataset.remove || el.dataset.friendInvite || el.dataset.action) === focusKey && !el.disabled)?.focus();
   if (chatPosition?.code === S.state.code && ['messages','chat-input'].includes(focused?.id)) window.scrollTo(0,pageY);
   renderTableSwitcher(); syncControls(true); syncVoice();
   restoreVoiceFocus(voiceControl);

@@ -1,20 +1,20 @@
 /** Friends and table invites, the leaderboard and My rounds. */
-import { friendsPageMarkup, homeInvitesMarkup, inviteFriendsMarkup } from '../ui/friends.js';
+import { friendsPageMarkup, homeInvitesMarkup } from '../ui/friends.js';
 import { leaderboardMarkup } from '../ui/leaderboard.js';
 import { roundHistoryMarkup } from '../ui/round-history.js';
+import { syncInvitePopup, useFriendsData } from './invites.js';
 import { poll, syncControls } from './sync.js';
 import { confirm, stashTableUi } from './table.js';
 import { S, enterTableFullscreen, esc, exitTableFullscreen, label, number, request, toast } from './core.js';
 import { accept } from './home.js';
 
 /*
- * Friends (docs/FRIENDS.md). The Friends page and the table Invite dialog read GET /api/friends;
+ * Friends (docs/FRIENDS.md). The Friends page reads GET /api/friends (inviting is in invites.js);
  * every poll's account summary carries waiting requests and live table invites (account.social).
  */
 export let friendsView = { status: 'loading', data: null, error: '' }, friendsEpoch = 0, friendsBusy = false, socialKey = '';
 // The friend whose Remove was tapped once; kept across re-renders so a poll never resets the confirmation.
 export let friendRemovePending = '';
-export let inviteFriendsView = { status: 'loading', data: null, error: '' }, invitedFriends = new Set();
 export function markRemovePending(button) {
   button.textContent = 'Tap to confirm'; button.classList.add('confirming');
   button.setAttribute('aria-label', `Confirm removing ${button.dataset.friendName}. You can add each other again later.`);
@@ -53,10 +53,10 @@ export async function friendsChange(body, focusSelector = '') {
   try {
     const data = await request('/api/friends', body);
     friendsView = { status: 'ready', data, error: '' };
-    if (inviteFriendsView.status === 'ready') inviteFriendsView = { status: 'ready', data, error: '' };
+    useFriendsData(data);
     return data;
   } catch (e) { toast(e.message, true); return null; }
-  finally { friendsBusy = false; renderFriends(focusSelector); renderInviteFriends(); }
+  finally { friendsBusy = false; renderFriends(focusSelector); }
 }
 /** Join a friend's table from their invite: no password needed, the invite is used up. */
 export async function joinFromInvite(inviteId, code) {
@@ -64,7 +64,7 @@ export async function joinFromInvite(inviteId, code) {
   S.busy = true; syncControls(); stashTableUi(); S.tableEpoch++; enterTableFullscreen();
   try {
     const room = await request('/api/join', { code, invite: inviteId });
-    for (const id of ['friends-dialog', 'menu-dialog']) document.getElementById(id).close();
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     accept(room); history.replaceState({}, '', `/?room=${room.code}`);
   } catch (e) {
     if (!S.state) exitTableFullscreen();
@@ -82,6 +82,7 @@ export async function dismissInvite(inviteId) {
 /** Home invite banner, from every poll; the Friends page reloads when requests or invites change. */
 export function syncSocial() {
   if (!S.account) return;
+  syncInvitePopup();
   const root = document.querySelector('#home-invites');
   if (root) {
     const markup = homeInvitesMarkup(S.account.social, esc);
@@ -92,17 +93,6 @@ export function syncSocial() {
     const changed = socialKey !== ''; socialKey = key;
     if (changed && document.querySelector('#friends-dialog').open && !friendsBusy) loadFriends();
   }
-}
-export function renderInviteFriends() {
-  const list = document.querySelector('#invite-friends-list'); if (!list) return;
-  list.innerHTML = inviteFriendsMarkup(inviteFriendsView, esc, invitedFriends);
-}
-export async function loadInviteFriends() {
-  const epoch = S.inviteEpoch;
-  inviteFriendsView = { status: 'loading', data: null, error: '' }; invitedFriends = new Set(); renderInviteFriends();
-  try { const data = await request('/api/friends'); if (epoch === S.inviteEpoch) inviteFriendsView = { status: 'ready', data, error: '' }; }
-  catch (e) { if (epoch === S.inviteEpoch) inviteFriendsView = { status: 'error', data: null, error: e.message }; }
-  if (epoch === S.inviteEpoch) renderInviteFriends();
 }
 /** Leaderboard page: one request per open or tab change; stale replies are ignored. */
 export let leaderboardView = { period: 'week', status: 'loading', data: null, error: '' }, leaderboardEpoch = 0;
@@ -189,17 +179,6 @@ export function install() {
     else if (d.inviteDismiss) dismissInvite(d.inviteDismiss);
   });
   document.querySelector('#friends-dialog').addEventListener('close', () => { friendsEpoch++; friendsBusy = false; friendRemovePending = ''; document.querySelector('[data-home-menu]')?.focus(); });
-  document.querySelector('#invite-dialog').addEventListener('click', async event => {
-    const button = event.target.closest('[data-friend-invite]'); if (!button || button.disabled || !S.state) return;
-    const username = button.dataset.friendInvite, epoch = S.inviteEpoch;
-    button.disabled = true;
-    try {
-      await request('/api/friends', { op: 'invite', username, code: S.state.code });
-      if (epoch !== S.inviteEpoch) return;
-      invitedFriends.add(username); renderInviteFriends();
-      document.querySelector('#invite-status').textContent = 'Invite sent. Your friend sees it on their home screen for 15 minutes.';
-    } catch (e) { if (epoch === S.inviteEpoch) { button.disabled = false; document.querySelector('#invite-status').textContent = e.message; } }
-  });
   document.querySelector('#leaderboard-dialog').addEventListener('click', event => {
     const button = event.target.closest('button'); if (!button) return;
     if (button.dataset.leaderboardPeriod && button.dataset.leaderboardPeriod !== leaderboardView.period) openLeaderboard(button.dataset.leaderboardPeriod);

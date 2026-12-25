@@ -209,6 +209,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         $room['code'] = rummy_free_code($store);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         $store['rooms'][$room['code']] = $room;
+        rummy_invite_all($store, $id, $input['invite'] ?? null, $room['code']);
         return rummy_room_view($store, $room, $id, $config);
     }
     $code = $method === 'GET' ? ($_GET['code'] ?? '') : ($input['code'] ?? '');

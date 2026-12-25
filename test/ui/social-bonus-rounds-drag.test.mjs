@@ -73,11 +73,11 @@ test('the table Invite dialog lists friends and invites one in a tap', async t =
   const posts = [];
   await page.route('http://rummy.test/api/friends', async route => {
     if (route.request().method() === 'POST') { posts.push(route.request().postDataJSON()); await new Promise(r => setTimeout(r, 60)); }
-    return route.fulfill({ json: { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online' }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'away' }], requests: [], invites: [], ...(posts.length ? { invited: true } : {}) } });
+    return route.fulfill({ json: { friends: [{ username: 'priya', name: 'Priya Sharma', avatar: 2, presence: 'online', invited: posts.length ? [room.code] : [] }, { username: 'ravi', name: 'Ravi', avatar: null, presence: 'away' }], requests: [], invites: [], ...(posts.length ? { invited: true } : {}) } });
   });
   await page.locator('[data-action="invite"]').first().click();
   await page.locator('#invite-friends-list [data-friend-invite="priya"]').waitFor();
-  assert.match(await page.locator('.invite-friends').innerText(), /Invite a friend[^]*Priya Sharma[^]*Online[^]*Ravi[^]*Away/);
+  assert.match(await page.locator('#invite-content .invite-friends').innerText(), /Invite a friend[^]*Priya Sharma[^]*Online[^]*Ravi[^]*Away/);
   await page.locator('#invite-friends-list [data-friend-invite="priya"]').click();
   await page.locator('#invite-friends-list [data-friend-invite="priya"]:disabled', { hasText: 'Invited' }).waitFor();
   assert.match(await page.locator('#invite-status').innerText(), /Invite sent/);
@@ -280,9 +280,11 @@ test('a touch tap selects without dragging, and a sideways swipe scrolls a hand 
   await page.evaluate(() => { document.documentElement.classList.add('roomy-cards'); dispatchEvent(new Event('resize')); });
   assert.equal(await page.locator('.hand-scroll.fits').count(), 0);
   const from = await cardPoint(page, 'card-4');
+  // The page's clock stands still for the swipe, so a busy computer never turns it into a hold.
+  await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
   const swipe = await touchDrag(page, from, { x: from.x - 60, y: from.y }, { hold: 20 });
   assert.equal(await page.locator('#player-hand-panel.dragging, .drag-ghost').count(), 0);
-  await swipe.end();
+  await swipe.end(); await page.clock.resume();
   assert.equal(await page.locator('[data-card="card-4"]').getAttribute('aria-pressed'), 'false');
   await page.evaluate(() => { document.documentElement.classList.remove('roomy-cards'); dispatchEvent(new Event('resize')); });
   // A hold released without moving is a tap.

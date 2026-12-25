@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { esc } from './helpers.mjs';
 
 test('friends page, home invites, menu badge and invite list', async () => {
-  const { friendsPageMarkup, homeInvitesMarkup, socialCount, inviteFriendsMarkup, tableInviteMarkup } = await import('../../public/ui/friends.js');
+  const { friendsPageMarkup, homeInvitesMarkup, socialCount, inviteFriendsMarkup, pickFriendsMarkup, freshInvite, inviteWords, tableInviteMarkup } = await import('../../public/ui/friends.js');
   const { menuMarkup } = await import('../../public/ui/menu.js');
   const now = 1_800_000_000_000;
   const invite = { id: 'a1b2c3d4e5f60718', fromName: 'Priya <b>', code: 'ABCDEF123456', mode: 'pool', target: 101, time: now - 60000, expiresAt: now + 14 * 60000 };
@@ -28,9 +28,17 @@ test('friends page, home invites, menu badge and invite list', async () => {
   assert.match(friendsPageMarkup({ status: 'ready', data: { friends: [], requests: [], invites: [] } }, account, esc, { now }), /No friends yet/);
   assert.match(friendsPageMarkup({ status: 'error', error: 'Down <x>' }, account, esc), /role="alert"[^]*Down &lt;x>[^]*data-friends-retry/);
   assert.match(friendsPageMarkup({ status: 'loading' }, account, esc), /id="friend-add-form"[^]*Loading your friends/);
-  const list = inviteFriendsMarkup({ status: 'ready', data }, esc, new Set(['ravi']));
-  assert.match(list, /data-friend-invite="priya" >Invite/); assert.match(list, /data-friend-invite="ravi" disabled>Invited/);
-  assert.match(inviteFriendsMarkup({ status: 'ready', data: { friends: [] } }, esc), /Add friends from the menu/);
+  const asked = { ...data, friends: data.friends.map(friend => friend.username === 'ravi' ? { ...friend, invited: ['48213'] } : friend) };
+  const list = inviteFriendsMarkup({ status: 'ready', data: asked }, esc, { code: '48213', players: [{}] });
+  assert.match(list, /data-friend-invite="priya"[^>]*" >Invite/); assert.match(list, /data-friend-invite="ravi"[^>]* disabled>Invited/);
+  assert.match(inviteFriendsMarkup({ status: 'ready', data: { friends: [] } }, esc), /data-open-friends>Add friends/);
+  assert.match(inviteFriendsMarkup({ status: 'ready', data: { friends: [{ username: 'ravi', name: 'Ravi', seated: ['48213'] }] } }, esc, { code: '48213', players: [{}, {}] }), /At the table/);
+  assert.doesNotMatch(inviteFriendsMarkup({ status: 'ready', data: asked }, esc, { code: '99999', seats: 2, players: [{}, {}] }), /" >Invite/, 'A full table asks nobody.');
+  const picks = pickFriendsMarkup({ status: 'ready', data }, esc, new Set(['ravi'])); assert.equal((picks.match(/type="checkbox"/g) || []).length, 2); assert.match(picks, /value="ravi" checked/);
+  assert.match(pickFriendsMarkup({ status: 'ready', data }, esc, new Set(['1', '2', '3', '4', 'ravi'])), /value="priya"  disabled/, 'Five friends fill the table.');
+  assert.equal(freshInvite([invite], null, now), null, 'Invites from before the page opened never pop up.'); assert.equal(freshInvite([invite], new Set(), now), invite);
+  assert.equal(freshInvite([invite], new Set([invite.id]), now), null); assert.equal(freshInvite([{ ...invite, expiresAt: now }], new Set(), now), null);
+  assert.deepEqual(inviteWords(invite, now), { title: 'Priya <b> invited you to play', text: 'Pool 101 table. You don’t need a code. The invite ends in 14 minutes.' });
 });
 test('the Players list offers Add, or says the request is sent', async () => {
   const { friendsPageMarkup } = await import('../../public/ui/friends.js');
