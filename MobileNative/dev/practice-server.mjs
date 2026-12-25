@@ -127,6 +127,7 @@ async function handle(request, response, body) {
   if (route === 'bonus') { need(bonus.available, 'You already claimed today’s bonus. Come back tomorrow.'); points += bonus.amount; Object.assign(bonus, { available: false, streak: 3 }); return { claimed: bonus.amount, streak: 3, account: account(session) }; }
   if (request.method === 'GET' && ['profile', 'rounds', 'leaderboard'].includes(route)) return samplePage(route, url.searchParams, session.name);
   if (route === 'username') { need(body.currentPassword !== 'wrong-password', 'Incorrect current password.'); session.username = body.username.toLowerCase(); return { username: session.username }; }
+  if (route === 'push') { need(/^[\w:-]{20,400}$/.test(body.token) && typeof body.on === 'boolean', 'Invalid phone for alerts.'); return { ok: true }; }
   if (route === 'feedback') { need(/^[a-f0-9]{32}$/.test(body.id) && body.message, 'Use a message of 1–1,000 characters.'); return { ...body, time: Date.now(), status: 'received' }; }
   if (route === 'profile') { avatar = body.avatar; return account(session); }
   if (route === 'friends') {

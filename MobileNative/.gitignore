@@ -41,3 +41,4 @@ yarn-error.*
 /android
 
 /output
+/google-services.json

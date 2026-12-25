@@ -39,6 +39,9 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newId(
     logout: () => signIn('logout', {}),
     /** `call`: extra query text while in voice, whose set-up messages travel with this poll. */
     tables: (code = '', call = '') => send(`/api/tables?${query({ ...(code && { code }), client: clientId, visible: '1', sequence: String(++sequence) })}${call}`),
+    /** The app went to the background: friends see you as away, and alerts may start. */
+    away: () => send(`/api/tables?${query({ client: clientId, visible: '0', sequence: String(++sequence) })}`),
+    alerts: (token, on) => send('/api/push', { token, on }),
     create: options => send('/api/create', options),
     join: (code, options) => send('/api/join', { code, ...options }),
     quickPlay: (mode, target) => send('/api/quickplay', { mode, target }),

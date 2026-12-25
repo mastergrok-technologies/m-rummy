@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 /** Small choices kept on this phone. Nothing here is needed to play, so a failed save is only forgotten. */
-let values = { sound: true, vibration: true, botLevel: 'medium', mode: 'points', target: 0 };
+let values = { sound: true, vibration: true, alerts: true, botLevel: 'medium', mode: 'points', target: 0 };
 const KEY = 'm-rummy-settings', listeners = new Set();
 const tell = next => { values = next; listeners.forEach(listener => listener()); };
 AsyncStorage.getItem(KEY).then(saved => { if (saved) tell({ ...values, ...JSON.parse(saved) }); }).catch(() => { /* Start with the defaults. */ });

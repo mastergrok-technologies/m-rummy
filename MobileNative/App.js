@@ -9,6 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Onest_500Medium } from '@expo-google-fonts/onest/500Medium';
 import { Onest_700Bold } from '@expo-google-fonts/onest/700Bold';
 import { RozhaOne_400Regular } from '@expo-google-fonts/rozha-one/400Regular';
+import { useAlerts } from './src/alerts.js';
 import { useGame } from './src/useGame.js';
 import { SignIn } from './src/SignIn.js';
 import { Home } from './src/home/Home.js';
@@ -21,6 +22,7 @@ SplashScreen.preventAutoHideAsync();
 
 function Game() {
   const game = useGame(), insets = useSafeAreaInsets(), atTable = !!game.room && game.room.status !== 'lobby', [tab, setTab] = useState('play');
+  useAlerts(game);
   // The table turns the phone sideways by itself, and back again when you leave it.
   useEffect(() => { ScreenOrientation.lockAsync(atTable ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => { /* Tablets may choose for themselves. */ }); }, [atTable]);
   useEffect(() => { if (game.phase !== 'loading') SplashScreen.hideAsync(); }, [game.phase]);

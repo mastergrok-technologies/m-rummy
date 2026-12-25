@@ -63,5 +63,6 @@ test('the You pages, a new username and feedback', async () => {
   assert.ok((await api.read.profile(0, 'win')).history.every(event => event.type === 'win'));
   await assert.rejects(api.changeUsername('new_name', 'wrong-password'), /Incorrect current password/);
   assert.equal((await api.changeUsername('New_Name', 'long-enough-pw')).username, 'new_name');
+  assert.deepEqual(await api.alerts('a-phone-address-0123456789', true), { ok: true }); assert.ok((await api.away()).serverTime);
   assert.equal((await api.sendFeedback({ id: newId(), category: 'idea', message: 'More tables' })).status, 'received');
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { pollDelay, recentChatState } from '../../public/board-state.js';
 import { createClient, newerRoom } from './client.js';
+import { phoneAddress } from './alerts.js';
 import { feel } from './feel.js';
 import { openVoice, voiceNotices, voiceProblem } from './voice.js';
 
@@ -79,7 +80,7 @@ export function useGame() {
       if (!stopped) { clearTimeout(timer); timer = setTimeout(poll, now.current.room ? pollDelay(now.current.room) : IDLE_POLL); }
     };
     poll();
-    const active = AppState.addEventListener('change', next => { if (next === 'active') poll(); });
+    const active = AppState.addEventListener('change', next => { if (next === 'active') poll(); else if (next === 'background') api.away().catch(() => { /* You turn away by yourself within a minute. */ }); });
     return () => { stopped = true; clearTimeout(timer); active.remove(); };
   }, [state.phase, api, patch, show, toast, failed]);
 
@@ -100,7 +101,11 @@ export function useGame() {
       const view = await run(() => create ? api.register(form.name, form.username, form.password) : api.login(form.username, form.password));
       if (view) patch({ account: view.account, phase: 'ready', toast: null });
     },
-    signOut: async () => { if (await run(() => api.logout())) patch({ phase: 'signedOut', account: null, tables: [], room: null }); },
+    setAlerts: (token, on) => api.alerts(token, on),
+    signOut: async () => {
+      if (phoneAddress()) await api.alerts(phoneAddress(), false).catch(() => { /* Signing out matters more. */ });
+      if (await run(() => api.logout())) patch({ phase: 'signedOut', account: null, tables: [], room: null });
+    },
     /** A new table with one practice bot, dealt straight away. */
     practice: async (level, mode, target) => {
       let made = null;

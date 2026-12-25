@@ -36,7 +36,10 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the
   server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). Not yet: showing who is talking, Bluetooth headsets.
 
-Not included yet (use the website): alerts while the app is closed, and the interactive tutorial.
+- **Alerts** while the app is closed: your turn, a declaration, invites, friend requests. They need `google-services.json` in this
+  folder at build time and a key on the server; without them the app works, with no alerts. Setup: `docs/ALERTS.md`. Android only.
+
+Not included yet (use the website): the interactive tutorial.
 
 ## How it is put together
 
@@ -48,6 +51,7 @@ Not included yet (use the website): alerts while the app is closed, and the inte
 | `src/game/hand.js`, `layout.js` | Grouping, card slots, drop targets, places on screen (no React) |
 | `src/home/`, `src/social/` | The four tabs and table forms; friends, invites and chat |
 | `src/you/` | The pages opened from the You tab; `Loaded.js` reads one from the server |
+| `src/alerts.js` | Asks to send alerts, tells the server this phone's address, opens the table you tap |
 | `src/feel.js`, `settings.js` | Sounds and vibration, and the choices kept on this phone |
 | `src/table/HandCard.js` | One card: dragging and gliding on the phone's animation thread |
 | `src/table/Table.js` | The table screen and its rules for each touch |
