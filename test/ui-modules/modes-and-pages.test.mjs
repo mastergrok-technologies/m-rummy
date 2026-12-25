@@ -311,6 +311,11 @@ test('play-point deltas: signed for every player, older awards pay only the winn
   assert.equal(currentScore({ status: 'finished', handValue: 37 }, { ...me, penalty: 52 }), 52);
 });
 
+test('passbook names a daily bonus, with no round details', async () => {
+  const { passbookMarkup } = await import('../../public/ui/profile.js');
+  const html = passbookMarkup({ history: [{ id: 'daily:me:1', type: 'daily', amount: 300, balance: 10300, time: 1798000000000 }], historyTotal: 1 }, 0, String, String);
+  assert.match(html, /profile-event-signup.*<strong>Daily bonus<\/strong>/); assert.match(html, /Your daily bonus\./); assert.doesNotMatch(html, /Round 0|Round undefined|Not recorded/);
+});
 test('passbook and round history show payments as a red minus', async () => {
   const { passbookAmount } = await import('../../public/ui/profile.js');
   assert.match(passbookAmount(-45, String), /event-amount debit">−45/);
@@ -357,5 +362,10 @@ test('bot level picker and seat captions', async () => {
   const html = waitingRoomMarkup(state, '', '', esc, () => '', 'easy');
   assert.match(html, /Practice bot · Hard/); assert.match(html, /data-bot-level="easy" aria-pressed="true"/);
   assert.doesNotMatch(waitingRoomMarkup({ ...state, host: 'other' }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'Guests never see the picker.');
+  // A friends table waits for everyone, except in Pool, where the host may start and late friends join.
+  const friends = { ...state, seats: 4, players: [{ id: 'me', name: 'Me' }, { id: 'f', name: 'Fay' }] }, start = html => html.match(/<button[^>]*data-action="start"[^>]*>[^<]*/)[0];
+  assert.match(start(waitingRoomMarkup(friends, '', '', esc, () => '')), /disabled/);
+  assert.match(start(waitingRoomMarkup({ ...friends, mode: 'pool', target: 101 }, '', '', esc, () => '')), /waiting-help" >Start with 2 players/);
+  assert.match(start(waitingRoomMarkup({ ...friends, mode: 'pool', target: 101, players: friends.players.slice(0, 1) }, '', '', esc, () => '')), /disabled/);
   assert.doesNotMatch(waitingRoomMarkup({ ...state, players: Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) }, '', '', esc, () => '', 'easy'), /data-bot-level/, 'A full table hides it.');
 });

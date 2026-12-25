@@ -272,7 +272,7 @@ function rummy_public_avatar(array $user): ?int {
  * earned), wins breaking ties, plus the caller's own entry. One ledger pass.
  * Display names and avatars only: never usernames, IDs or password data.
  */
-function rummy_leaderboard(array $store, string $id, mixed $period, ?int $now = null): array {
+function rummy_leaderboard(array $store, string $id, mixed $period, ?int $now = null, bool $friendsOnly = false): array {
     rummy_require(is_string($period) && in_array($period, ['week', 'all'], true), 'Choose this week or all time.');
     $now ??= rummy_now();
     $since = $period === 'week' ? $now - RUMMY_WEEK_MS : 0;
@@ -281,6 +281,7 @@ function rummy_leaderboard(array $store, string $id, mixed $period, ?int $now = 
         if (($event['type'] ?? '') !== 'win' || ($event['amount'] ?? 0) <= 0 || ($event['time'] ?? 0) < $since) continue;
         $user = $event['userId'] ?? null;
         if (!is_string($user) || !isset($store['users'][$user])) continue;
+        if ($friendsOnly && $user !== $id && !rummy_are_friends($store, $id, $user)) continue;
         $tally[$user] ??= ['earned' => 0, 'wins' => 0];
         $tally[$user]['earned'] += $event['amount']; $tally[$user]['wins']++;
     }

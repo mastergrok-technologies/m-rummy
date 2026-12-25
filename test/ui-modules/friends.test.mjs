@@ -37,3 +37,14 @@ test('the Players list offers Add, or says the request is sent', async () => {
   const page = friendsPageMarkup({ status: 'ready', data: { people: [{ key: 'k1', name: '<b>Asha', avatar: null, asked: false }, { key: 'k2', name: 'Ravi', avatar: 1, asked: true }] } }, { username: 'me' }, value => String(value).replace(/</g, '&lt;'));
   assert.match(page, /Players <span class="friends-count">2</); assert.match(page, /&lt;b>Asha/); assert.equal((page.match(/data-friend-add=/g) || []).length, 1); assert.match(page, /Request sent/);
 });
+test('the shared points list names, totals, who is out and play points, and nothing private', async () => {
+  const { scoreSummary } = await import('../../public/ui/score-summary.js');
+  const seat = (id, name, total, more) => ({ id, name, total, ...more }), hand = [{ id: '0-S-9', suit: 'S', rank: 9 }];
+  const state = { code: '48213', mode: 'pool', target: 101, status: 'finished', round: 3, history: [{ round: 3, winner: 'Ravi' }], game: { over: false }, hand,
+    players: [seat('a', 'Anu', 30), seat('b', 'Meena', 104, { eliminated: 3 }), seat('c', 'Ravi', 1), seat('d', 'Dev', 30, { late: true })],
+    result: { winner: 'c', scores: [{ id: 'a', name: 'Anu', total: 30, hand }, { id: 'x', name: 'Priya', total: 80, hand }], pointsAward: { deferred: true } } };
+  assert.equal(scoreSummary(state), 'M Rummy, Pool 101\nRound 3: Ravi won\n\n1. Ravi: 1 point\n2. Anu: 30 points\n3. Meena: 104 points (out)\nPriya: 80 points (left)\n\nFewer points is better.');
+  const over = scoreSummary({ ...state, game: { over: true, winnerName: 'Ravi' }, result: { ...state.result, pointsAward: { deltas: { c: 134, a: -30, b: -104, z: 0 } } } });
+  assert.match(over, /\nRavi won the game\n/); assert.match(over, /\nPlay points: Ravi \+134, Anu −30, Meena −104$/);
+  assert.equal(scoreSummary({ mode: 'points', status: 'playing', history: [], players: [seat('a', 'Anu', 0), seat('b', 'Ravi', 0)] }), 'M Rummy, Points\n\n1. Anu: 0 points\n1. Ravi: 0 points\n\nFewer points is better.');
+});
