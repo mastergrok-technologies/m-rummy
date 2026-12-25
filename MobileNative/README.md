@@ -24,7 +24,8 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
 - Sign in or create an account, stay signed in, sign out.
 - **Play**: Quick Play, private tables (points, pool, deals, password), joining by code, link or invite, practice against a
   bot, daily bonus. **Tables**: your table (one game at a time). **Friends**: add, accept, remove, who is online, table invites.
-  **You**: picture, sound, vibration, how to play.
+  **You**: picture, leaderboard, stats and badges, points history, past rounds with everyone's
+  cards, changing your username, feedback, sound, vibration, how to play.
 - **Waiting room**: seats, bots and their level, game choice, invites, Quick Play countdown.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
   and then the place. Sort, Group (tap a group's name to break it up), Drop, group names, live hand score, the
@@ -35,8 +36,7 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the
   server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). Not yet: showing who is talking, Bluetooth headsets.
 
-Not included yet (use the website): alerts while the app is closed, leaderboard, statistics and badges, points
-history, past games, the interactive tutorial, feedback, changing your username.
+Not included yet (use the website): alerts while the app is closed, and the interactive tutorial.
 
 ## How it is put together
 
@@ -47,10 +47,11 @@ history, past games, the interactive tutorial, feedback, changing your username.
 | `src/useGame.js` | All state, polling and moves |
 | `src/game/hand.js`, `layout.js` | Grouping, card slots, drop targets, places on screen (no React) |
 | `src/home/`, `src/social/` | The four tabs and table forms; friends, invites and chat |
+| `src/you/` | The pages opened from the You tab; `Loaded.js` reads one from the server |
 | `src/feel.js`, `settings.js` | Sounds and vibration, and the choices kept on this phone |
 | `src/table/HandCard.js` | One card: dragging and gliding on the phone's animation thread |
 | `src/table/Table.js` | The table screen and its rules for each touch |
-| `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/round-results.js` | Shared with the website: turn guidance, game names, invite links, results wording |
+| `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/round-results.js`, `ui/round-history.js`, `ui/leaderboard.js` | Shared with the website: turn guidance, game names, invite links, results wording |
 
 Those shared files are used by both. Changing their exports affects this app too, so run `npm test` here as well.
 The sounds are made by `scripts/make-sounds.mjs`; the pictures are smaller copies of the website's.
@@ -67,4 +68,4 @@ adb reverse tcp:3177 tcp:3177
 
 `/dev/say`, `/dev/invite` and `/dev/fail` on the stand-in make a bot talk, send an invite, or lose the next moves.
 The stand-in checks sessions and turns like the PHP server, but it is not the full rules: every hand is the same and one
-card from winning.
+card from winning. The You pages show made-up figures (`dev/sample-pages.mjs`).

@@ -56,7 +56,7 @@ export function useBack(onBack) {
 export function Sheet({ title, onClose, children, footer, scroll = true, wide }) {
   const insets = useSafeAreaInsets(), { width, height } = useWindowDimensions(), side = width > height;
   useBack(onClose);
-  const box = side ? { width: Math.min(width * 0.9, wide ? 560 : 420) + insets.right, paddingRight: insets.right, paddingTop: insets.top, borderTopLeftRadius: 20, borderBottomLeftRadius: 20 } : { maxHeight: height * 0.88, width: '100%', maxWidth: 560, borderTopLeftRadius: 20, borderTopRightRadius: 20 };
+  const box = side ? { width: Math.min(width * 0.9, wide ? 560 : 420) + insets.right, paddingRight: insets.right, paddingTop: insets.top, borderTopLeftRadius: 20, borderBottomLeftRadius: 20 } : { maxHeight: '90%', width: '100%', maxWidth: 560, borderTopLeftRadius: 20, borderTopRightRadius: 20 };
   return <View style={styles.over}><Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={[styles.over, { backgroundColor: 'rgba(13,16,38,.66)' }]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
     <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[styles.over, side ? { flexDirection: 'row', justifyContent: 'flex-end' } : { justifyContent: 'flex-end', alignItems: 'center' }]}>
       <Animated.View accessibilityViewIsModal entering={(side ? SlideInRight : SlideInDown).duration(220)} exiting={(side ? SlideOutRight : SlideOutDown).duration(170)} style={[styles.sheet, box]}>

@@ -13,6 +13,8 @@ const shapes = {
   send: <Path d="M12 20V5M6 11l6-6 6 6" />,
   mic: <><Rect x="9" y="3" width="6" height="11" rx="3" /><Path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
   micOff: <><Rect x="9" y="3" width="6" height="11" rx="3" /><Path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /><Path d="M4 4l16 16" /></>,
+  badge: <Path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 15.9l-5.2 2.7 1-5.8L3.5 8.7l5.9-.9z" />,
+  next: <Path d="M9 6l6 6-6 6" />,
   invite: <><Circle cx="9" cy="8" r="4" /><Path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></>,
 };
 export function Icon({ name, size = 22, tint = color.text }) {

@@ -3,12 +3,12 @@ export class ApiError extends Error {
   constructor(message, status, state) { super(message); this.status = status; this.state = state; }
 }
 
-/** Which app launch is looking at the table, for the online/away dots. The server expects 32 hex digits; it is not a secret. */
-const newClientId = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+/** 32 hex digits: which app launch is looking at the table, or one piece of feedback. Not a secret. */
+export const newId = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 const query = values => Object.entries(values).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
 const OFFLINE = 'Can’t reach M Rummy. Check your internet connection.';
 
-export function createClient({ server, fetch, timeout = 12000, clientId = newClientId() }) {
+export function createClient({ server, fetch, timeout = 12000, clientId = newId() }) {
   let csrf = '', sequence = 0;
 
   async function send(path, data) {
@@ -44,6 +44,15 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newCli
     quickPlay: (mode, target) => send('/api/quickplay', { mode, target }),
     claimBonus: () => send('/api/bonus', { claim: true }),
     setAvatar: avatar => send('/api/profile', { avatar }),
+    changeUsername: (username, currentPassword) => send('/api/username', { username, currentPassword }),
+    sendFeedback: message => send('/api/feedback', message),
+    /** Pages that only show something. */
+    read: {
+      leaderboard: period => send(`/api/leaderboard?${query({ period })}`),
+      profile: (offset = 0, filter = 'all') => send(`/api/profile?${query({ offset, filter })}`),
+      rounds: offset => send(`/api/rounds?${query({ offset })}`),
+      round: id => send(`/api/rounds?${query({ id })}`),
+    },
     post: send,
     friends: () => send('/api/friends'),
     changeFriends: (op, data) => send('/api/friends', { op, ...data }),

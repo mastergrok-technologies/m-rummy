@@ -9,6 +9,7 @@
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { samplePage } from './sample-pages.mjs';
 const port = Number(process.env.PORT || 3177), wait = Number(process.env.WAIT || 0), TURN = Number(process.env.TURN || 60000);
 const sessions = new Map(); let room = null, failures = 0;
 const bonus = { available: true, streak: 2, day: 3, amount: 300, nextAmount: 400, capDay: 7, resetsAt: Date.now() + 3600000 };
@@ -38,7 +39,7 @@ class Refused extends Error { constructor(message, status = 400, state) { super(
 const invite = () => { invites = [{ id: hex(8), fromName: 'Priya', code: '48213', mode: 'points', target: 0, time: Date.now(), expiresAt: Date.now() + 900000 }]; };
 const log = text => { room.activity.unshift({ id: hex(8), text, time: Date.now() }); room.activity.length = Math.min(room.activity.length, 15); };
 const say = (p, text) => { room.messages.push({ id: hex(8), name: p.name, playerId: p.id, text, time: Date.now() }); room.version++; };
-const account = s => ({ id: s.id, name: s.name, username: s.name.toLowerCase(), avatar, points, wins: 4, roundsPlayed: 11, bonus, social: { requests: requests.length, invites } });
+const account = s => ({ id: s.id, name: s.name, username: s.username || s.name.toLowerCase(), avatar, points, wins: 4, roundsPlayed: 11, bonus, social: { requests: requests.length, invites } });
 const newRoom = (s, options = {}) => { room = { code: String(10000 + Math.floor(Math.random() * 90000)), host: s.id, status: 'lobby', round: 0, version: 0, players: [player(s.id, s.name, false)], stock: [], discard: [], indicator: null, turn: 0, phase: 'draw', deadline: 0, result: null, messages: [], activity: [], history: [], mode: options.mode || 'points', target: options.target || 0, quick: false, quickStartAt: null, seats: Number(options.seats) || 0, value: Number(options.value) || null }; };
 const need = (ok, message, status) => { if (!ok) throw new Refused(message, status); };
 const player = (id, name, bot) => ({ id, name, bot, hand: [], dropped: false, penalty: 0, total: 0, turns: 0, spectator: false, eliminated: 0, sitOut: false });
@@ -96,7 +97,7 @@ const actions = {
   submit(me, { groups: sent }) { need(room.showdown, 'There is nothing to submit now.'); room.submitted = 5 * (13 - sent.filter(g => g.length > 2).flat().length); finish(room.players.find(p => p.id === room.showdown.id), 'declaration'); },
   drop(me) { need(room.phase === 'draw', 'Discard before dropping.'); me.dropped = true; me.penalty = me.turns ? 40 : 20; if (room.players.filter(p => !p.dropped).length > 1) next(); else finish(room.players.find(p => !p.dropped), 'last-player'); },
 };
-const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 1, account: s.name ? { name: s.name, username: s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
+const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 1, account: s.name ? { name: s.name, username: s.username || s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
 async function handle(request, response, body) {
   const url = new URL(request.url, 'http://x'), route = url.pathname.replace('/api/', '');
   if (url.pathname === '/dev/code') return { code: room?.code };
@@ -124,6 +125,9 @@ async function handle(request, response, body) {
       active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), tableLimit: 1, serverTime: Date.now() };
   }
   if (route === 'bonus') { need(bonus.available, 'You already claimed today’s bonus. Come back tomorrow.'); points += bonus.amount; Object.assign(bonus, { available: false, streak: 3 }); return { claimed: bonus.amount, streak: 3, account: account(session) }; }
+  if (request.method === 'GET' && ['profile', 'rounds', 'leaderboard'].includes(route)) return samplePage(route, url.searchParams, session.name);
+  if (route === 'username') { need(body.currentPassword !== 'wrong-password', 'Incorrect current password.'); session.username = body.username.toLowerCase(); return { username: session.username }; }
+  if (route === 'feedback') { need(/^[a-f0-9]{32}$/.test(body.id) && body.message, 'Use a message of 1–1,000 characters.'); return { ...body, time: Date.now(), status: 'received' }; }
   if (route === 'profile') { avatar = body.avatar; return account(session); }
   if (route === 'friends') {
     const { op, username } = body, asked = requests.find(r => r.username === username);

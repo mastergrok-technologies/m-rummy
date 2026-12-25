@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createClient, newerRoom } from '../src/client.js';
+import { createClient, newerRoom, newId } from '../src/client.js';
 
 // The practice server makes the same cookie, CSRF, presence and version checks as server/bootstrap.php.
 const server = 'http://127.0.0.1:3199'; let child, cookie = '';
@@ -51,4 +51,17 @@ test('an older picture of the table never replaces a newer one', () => {
   assert.equal(newerRoom(now, { code: 'A', version: 4 }), now);
   assert.equal(newerRoom(now, { code: 'B', version: 1 }).code, 'B');
   assert.equal(newerRoom(now, null), now);
+});
+
+test('the You pages, a new username and feedback', async () => {
+  const api = createClient({ server, fetch: phoneFetch });
+  await api.session();
+  assert.equal((await api.read.leaderboard('week')).me.you, true);
+  const first = await api.read.rounds(0), last = await api.read.rounds(20);
+  assert.deepEqual([first.rounds.length, last.rounds.length, first.total], [20, 7, 27]);
+  assert.equal((await api.read.round(first.rounds[0].id)).scores.length, 3);
+  assert.ok((await api.read.profile(0, 'win')).history.every(event => event.type === 'win'));
+  await assert.rejects(api.changeUsername('new_name', 'wrong-password'), /Incorrect current password/);
+  assert.equal((await api.changeUsername('New_Name', 'long-enough-pw')).username, 'new_name');
+  assert.equal((await api.sendFeedback({ id: newId(), category: 'idea', message: 'More tables' })).status, 'received');
 });

@@ -122,7 +122,13 @@ export function useGame() {
     join: async (code, options) => { const room = await run(() => api.join(code, options)); if (room) show(room); return !!room; },
     claimBonus: async () => { const result = await run(() => api.claimBonus()); if (result) { patch({ account: { ...now.current.account, ...result.account } }); feel.win(); toast(`+${result.claimed.toLocaleString()} play points added.`); } },
     setAvatar: async avatar => { const profile = await run(() => api.setAvatar(avatar)); if (profile) patch({ account: { ...now.current.account, avatar: profile.avatar } }); },
-    friends: () => api.friends(),
+    changeUsername: async (username, password) => {
+      const profile = await run(() => api.changeUsername(username, password));
+      if (profile) { patch({ account: { ...now.current.account, username: profile.username } }); toast('Username changed.'); }
+      return !!profile;
+    },
+    sendFeedback: async message => { const receipt = await run(() => api.sendFeedback(message)); if (receipt) toast('Thank you. Your message was sent.'); return !!receipt; },
+    read: api.read, friends: () => api.friends(),
     /** Friends actions answer with the whole fresh page. Null when refused. */
     changeFriends: async (op, data) => {
       const view = await run(() => api.changeFriends(op, data));
