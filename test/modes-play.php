@@ -30,6 +30,16 @@ test('Leaderboard ranks earned win points, week window, own rank outside the top
     same(rummy_leaderboard(rummy_migrate(['sessions' => [], 'rooms' => [], 'limits' => []]), 'x', 'all')['entries'], []);
 });
 
+test('The friends leaderboard ranks only you and your friends', function() {
+    $s = leaderboard_store();
+    rummy_friend_request($s, 'me', 'secret_u05'); rummy_friend_answer($s, 'u05', 'secret_me', true);
+    rummy_friend_request($s, 'me', 'secret_u06');   // Not accepted yet.
+    $board = rummy_leaderboard($s, 'me', 'week', null, true);
+    same(array_column($board['entries'], 'name'), ['Player 5', 'Me']); same(array_column($board['entries'], 'rank'), [1, 2]);
+    same([$board['ranked'], $board['me']['rank']], [2, 2]);
+    same(array_column(rummy_leaderboard($s, 'idle', 'week', null, true)['entries'], 'name'), []);
+});
+
 test('Leaderboard route needs an account and accepts GET only', function() {
     $s = modes_store(['a', 'b']);
     $_GET = ['period' => 'all'];

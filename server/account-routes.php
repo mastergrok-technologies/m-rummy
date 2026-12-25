@@ -57,7 +57,7 @@ function rummy_account_route(array &$store, string $route, string $method, array
         if (empty($session['accountId'])) throw new RummyApiError('Sign in to see the leaderboard.', 401);
         if ($method !== 'GET') throw new RummyApiError('Method not allowed.', 405);
         rummy_limit($store, "leaderboard:$id", 30);
-        return rummy_leaderboard($store, $id, $_GET['period'] ?? 'week');
+        return rummy_leaderboard($store, $id, $_GET['period'] ?? 'week', null, ($_GET['friends'] ?? '') === '1');
     }
     return null;
 }
