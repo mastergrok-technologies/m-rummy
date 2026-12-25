@@ -52,8 +52,8 @@ export function useBack(onBack) {
   const latest = useRef(onBack); latest.current = onBack;
   useEffect(() => { const back = BackHandler.addEventListener('hardwareBackPress', () => { latest.current(); return true; }); return () => back.remove(); }, []);
 }
-/** Slides up from the bottom, or in from the right when the phone is sideways. Back closes it. */
-export function Sheet({ title, onClose, children, footer, scroll = true, wide }) {
+/** Slides up from the bottom, or in from the right when the phone is sideways. Back closes it. A new `page` starts at the top. */
+export function Sheet({ title, onClose, children, footer, scroll = true, wide, page }) {
   const insets = useSafeAreaInsets(), { width, height } = useWindowDimensions(), side = width > height;
   useBack(onClose);
   const box = side ? { width: Math.min(width * 0.9, wide ? 560 : 420) + insets.right, paddingRight: insets.right, paddingTop: insets.top, borderTopLeftRadius: 20, borderBottomLeftRadius: 20 } : { maxHeight: '90%', width: '100%', maxWidth: 560, borderTopLeftRadius: 20, borderTopRightRadius: 20 };
@@ -61,7 +61,7 @@ export function Sheet({ title, onClose, children, footer, scroll = true, wide })
     <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={[styles.over, side ? { flexDirection: 'row', justifyContent: 'flex-end' } : { justifyContent: 'flex-end', alignItems: 'center' }]}>
       <Animated.View accessibilityViewIsModal entering={(side ? SlideInRight : SlideInDown).duration(220)} exiting={(side ? SlideOutRight : SlideOutDown).duration(170)} style={[styles.sheet, box]}>
         <View style={styles.sheetHead}><Text display accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontSize: 24, lineHeight: 34 }}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={{ padding: 6 }}><Icon name="close" /></Pressable></View>
-        {scroll ? <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: footer ? 14 : insets.bottom + 18, gap: 14 }}>{children}</ScrollView> : children}
+        {scroll ? <ScrollView key={page} keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: footer ? 14 : insets.bottom + 18, gap: 14 }}>{children}</ScrollView> : children}
         {footer && <View style={[styles.sheetFoot, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>}
       </Animated.View></KeyboardAvoidingView></View>;
 }

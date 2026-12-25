@@ -2,9 +2,11 @@ import { AppState } from 'react-native';
 import { registerGlobals } from 'react-native-webrtc';
 import InCallManager from 'react-native-incall-manager';
 import { createVoice } from '../../public/voice.js';
+import { LevelMeter, measured } from './talking.js';
 
 // Voice runs the website's own call code (public/voice.js). The phone plays each caller's audio by itself, so all that
-// code needs in place of a web page is something to call "visible" and stand-ins for its <audio> elements.
+// code needs in place of a web page is something to call "visible", stand-ins for its <audio> elements, and a way to
+// hear who is talking (talking.js).
 const watching = new Map();
 const page = {
   get visibilityState() { return AppState.currentState === 'active' ? 'visible' : 'hidden'; },
@@ -16,7 +18,7 @@ const none = () => {};
 
 /** `request(path, body)` posts to the server; `onChange` hears every change to the call. */
 export function openVoice({ request, myId, onChange }) {
-  registerGlobals();
+  if (!globalThis.AudioContext) { registerGlobals(); globalThis.RTCPeerConnection = measured(globalThis.RTCPeerConnection); globalThis.AudioContext = LevelMeter; }
   let live = false;
   return createVoice({ request, myId, document: page, addEventListener: none, removeEventListener: none, audioRoot: () => ({ appendChild: none }),
     onChange: call => {

@@ -34,18 +34,21 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
 - **Voice**: at a friends table everyone joins the call when the cards are dealt, muted, with one button to mute and unmute;
   at other tables you join and leave it yourself. It plays on the loudspeaker. It runs the website's call code
   (`public/voice.js`, started by `src/voice.js`), so app and website players share one call. It appears only when the
-  server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). Not yet: showing who is talking, Bluetooth headsets.
+  server has a relay set up ([VOICE_CHAT.md](../docs/VOICE_CHAT.md)). The mark on a
+  player's picture turns green while they talk. Not yet: Bluetooth headsets.
 
 - **Alerts** while the app is closed: your turn, a declaration, invites, friend requests. They need `google-services.json` in this
   folder at build time and a key on the server; without them the app works, with no alerts. Setup: `docs/ALERTS.md`. Android only.
 
-Not included yet (use the website): the interactive tutorial.
+- **How to play**: the website's six lessons, one at a time, each with a practice question.
+
+Still to come: an iPhone version.
 
 ## How it is put together
 
 | File | What it does |
 |---|---|
-| `src/voice.js` | Starts the website's voice code on the phone: microphone, loudspeaker |
+| `src/voice.js`, `talking.js` | Starts the website's voice code on the phone: microphone, loudspeaker, who is talking |
 | `src/client.js` | The API: cookie session, CSRF token, versions |
 | `src/useGame.js` | All state, polling and moves |
 | `src/game/hand.js`, `layout.js` | Grouping, card slots, drop targets, places on screen (no React) |

@@ -43,13 +43,14 @@ function TurnRing({ deadline, offset, size }) {
   return <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}><Circle cx={size / 2} cy={size / 2} r={(size - 3) / 2} fill="none" stroke={late ? color.danger : color.marigold} strokeWidth={3} strokeDasharray={around} strokeDashoffset={around * (1 - Math.min(1, left / 60000))} /></Svg>;
 }
 const seatState = player => player.eliminated ? 'Out' : player.sitOut ? 'Sitting out' : player.dropped ? 'Dropped' : ['offline', 'away'].includes(player.presence) ? 'Away' : `${player.total} pts`;
-/** On a player's picture while they are in the voice call. */
+/** On a player's picture while they are in the voice call. It lights up while they talk. */
 export function VoiceMark({ mark }) {
-  return mark ? <View style={styles.mark}><Icon name={mark === 'muted' ? 'micOff' : 'mic'} size={12} tint={mark === 'muted' ? color.muted : color.marigold} /></View> : null;
+  const talking = mark === 'talking';
+  return mark ? <View style={[styles.mark, talking && { backgroundColor: color.good }]}><Icon name={mark === 'muted' ? 'micOff' : 'mic'} size={12} tint={talking ? color.night : mark === 'muted' ? color.muted : color.marigold} /></View> : null;
 }
 export function Seat({ player, seat, turn, deadline, offset, compact, mark }) {
   const out = player.dropped || player.eliminated || player.sitOut;
-  return <View accessible accessibilityLabel={`${player.name}, ${seatState(player)}${turn ? ', playing now' : ''}${mark ? `, in voice${mark === 'muted' ? ', muted' : ''}` : ''}`} style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
+  return <View accessible accessibilityLabel={`${player.name}, ${seatState(player)}${turn ? ', playing now' : ''}${mark ? `, in voice${mark === 'in' ? '' : `, ${mark}`}` : ''}`} style={[styles.seat, turn && styles.turn, out && { opacity: 0.55 }]}>
     <View style={styles.picture}><Avatar person={player} seat={seat} size={30} />{turn && <TurnRing deadline={deadline} offset={offset} size={38} />}<VoiceMark mark={mark} /></View>
     {!(compact && !turn) && <View style={{ flexShrink: 1 }}><Text strong numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13 }}>{player.name}</Text>
       {turn ? <Clock deadline={deadline} offset={offset} style={{ fontSize: 12 }} /> : <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, color: color.muted }}>{seatState(player)}</Text>}</View>}
