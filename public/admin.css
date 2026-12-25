@@ -4,6 +4,7 @@
 .admin h1 { font: 400 30px/1.2 var(--ui-display); }
 .admin h2 { font-size: 20px; }
 .admin h3 { font-size: 16px; margin: 12px 0 6px; }
+.admin :is(label, input, textarea) { margin: 0; }
 #portal, #portal > section, #players-all, #player, #suggestions-list { display: grid; gap: 20px; }
 .panel { display: grid; gap: 16px; padding: 20px; border-radius: 16px; background: var(--ui-surface); border: 1px solid var(--ui-border); }
 .panel label { display: grid; gap: 6px; font-weight: 600; }
@@ -27,9 +28,9 @@
 #notices { display: grid; gap: 12px; padding: 0; list-style: none; }
 #notices li { padding-top: 12px; border-top: 1px solid var(--ui-border); }
 #notices small { display: block; font-size: 14px; color: var(--ui-muted); }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--ui-border); }
-.tabs button { min-height: 44px; padding: 0 12px; color: var(--ui-muted); font-weight: 600; border-bottom: 3px solid transparent; }
-.tabs button[aria-current=page] { color: var(--ui-text); border-color: var(--ui-accent); }
+.pages { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--ui-border); }
+.pages button { min-height: 44px; padding: 0 12px; color: var(--ui-muted); font-weight: 600; border-bottom: 3px solid transparent; }
+.pages button[aria-current=page] { color: var(--ui-text); border-color: var(--ui-accent); }
 .search { display: flex; gap: 12px; align-items: end; }
 .search label { flex: 1; display: grid; gap: 6px; font-weight: 600; }
 .search input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ui-muted); border-radius: 10px; background: #fff; }
