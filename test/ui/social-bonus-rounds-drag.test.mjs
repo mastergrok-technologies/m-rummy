@@ -280,9 +280,11 @@ test('a touch tap selects without dragging, and a sideways swipe scrolls a hand 
   await page.evaluate(() => { document.documentElement.classList.add('roomy-cards'); dispatchEvent(new Event('resize')); });
   assert.equal(await page.locator('.hand-scroll.fits').count(), 0);
   const from = await cardPoint(page, 'card-4');
+  // The page's clock stands still for the swipe, so a busy computer never turns it into a hold.
+  await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
   const swipe = await touchDrag(page, from, { x: from.x - 60, y: from.y }, { hold: 20 });
   assert.equal(await page.locator('#player-hand-panel.dragging, .drag-ghost').count(), 0);
-  await swipe.end();
+  await swipe.end(); await page.clock.resume();
   assert.equal(await page.locator('[data-card="card-4"]').getAttribute('aria-pressed'), 'false');
   await page.evaluate(() => { document.documentElement.classList.remove('roomy-cards'); dispatchEvent(new Event('resize')); });
   // A hold released without moving is a tap.
