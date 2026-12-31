@@ -18,7 +18,7 @@ python3 tools/package.py    # build dist/m-rummy-hostinger.zip upload layout
 **When the user says "build mobile"**, run `npm run build:mobile` (Android and iPhone files in `Mobile/output/`; if the tools are missing, `npm run setup:mobile` first, which asks the user to accept Google's licences). Report the file paths and anything it skipped. Read `Mobile/README.md` before changing `Mobile/`. Never delete, print or commit `Mobile/signing/`.
 
 Run a single suite:
-- PHP rules/game: `php test/run.php` (also `test/accounts.php`, `test/account-settings.php`, `test/tables.php`, `test/presence.php`, `test/deploy.php`)
+- PHP rules/game: `php test/run.php` (also `test/accounts.php`, `test/account-settings.php`, `test/account-security.php`, `test/tables.php`, `test/presence.php`, `test/deploy.php`)
 - Node unit: `node --test test/board-state.test.mjs` or `node --test test/ui-modules/*.test.mjs` (one file per area; shared helpers in `test/ui-modules/helpers.mjs`)
 - HTTP integration (spawns a temp PHP server with `RUMMY_TEST_DATA_DIR`): `node --test test/http.test.mjs`
 - Filter by name: `node --test --test-name-pattern="<regex>" test/ui-modules/*.test.mjs`

@@ -4,6 +4,7 @@ require_once __DIR__ . '/accounts.php';
 require_once __DIR__ . '/feedback.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/account-routes.php';
+require_once __DIR__ . '/account-security.php';
 require_once __DIR__ . '/quickplay.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/admin.php';
@@ -155,6 +156,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         if (!empty($store['users'][$accountId]['blocked'])) throw new RummyApiError('This account is blocked. Contact the person who runs this game.', 403);
         return rummy_rotate_session($store, $token, $accountId, true, $config);
     }
+    if (in_array($route, ['password', 'deleteaccount'], true)) return rummy_security_route($store, $route, $method, $input, $session, $token, $config);
     if (in_array($route, ['username', 'feedback'], true)) {
         if (empty($session['accountId'])) throw new RummyApiError('Sign in to use account settings.', 401);
         if ($route === 'username') {
@@ -308,7 +310,7 @@ function rummy_api(): void {
     try {
         $method = $_SERVER['REQUEST_METHOD']; $route = $_GET['route'] ?? '';
         if (!in_array($method, ['GET', 'POST'], true)) throw new RummyApiError('Method not allowed.', 405);
-        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay', 'push', 'admin'], true)) throw new RummyApiError('Not found.', 404);
+        if (!is_string($route) || !in_array($route, ['session', 'room', 'tables', 'create', 'join', 'action', 'register', 'login', 'logout', 'profile', 'username', 'password', 'deleteaccount', 'feedback', 'leaderboard', 'rounds', 'bonus', 'friends', 'quickplay', 'push', 'admin'], true)) throw new RummyApiError('Not found.', 404);
         if (!is_int($config['point_value']) || $config['point_value'] < 1 || $config['point_value'] > 100) throw new LogicException('Invalid point value configuration.');
         if (!is_int($config['win_points_per_opponent']) || $config['win_points_per_opponent'] < 1 || $config['win_points_per_opponent'] > 10000) throw new LogicException('Invalid win points configuration.');
         $input = [];

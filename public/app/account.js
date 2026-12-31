@@ -101,14 +101,19 @@ export async function signOut(target) {
     S.tableEpoch++; S.busy = true; target.disabled = true;
     try {
       await S.voice?.leave(); // Hangs up at once locally; its leave request goes out while the session is still signed in.
-      S.session = await request('/api/logout', { logout: true }); forgetInvites();
-      for (const id of ['profile-dialog', 'menu-dialog']) document.getElementById(id).close();
-      S.state = null; S.lastCode = ''; S.selected.clear(); S.groups = []; S.looseOrder = []; S.chatDraft = ''; S.tables = []; tableUi.clear(); chatAttention.clear();
-      authIdentity.name = ''; authIdentity.username = '';
-      S.feedbackDraft = { category: 'idea', message: '', id: null }; S.accountPageEpoch++;
-      history.replaceState({}, '', '/'); exitTableFullscreen(); setAccount(null); S.authMode = 'login'; landing(); toast('Signed out. Your points are saved.');
+      S.session = await request('/api/logout', { logout: true });
+      showSignedOut('login', 'Signed out. Your points are saved.');
     } catch (e) { toast(e.message, true); target.disabled = false; }
     finally { S.busy = false; }
+}
+/** Forgets everything about the account on this page and shows the start screen. */
+export function showSignedOut(authMode, message) {
+  forgetInvites();
+  for (const id of ['account-pages-dialog', 'profile-dialog', 'menu-dialog']) document.getElementById(id).close();
+  S.state = null; S.lastCode = ''; S.selected.clear(); S.groups = []; S.looseOrder = []; S.chatDraft = ''; S.tables = []; tableUi.clear(); chatAttention.clear();
+  authIdentity.name = ''; authIdentity.username = '';
+  S.feedbackDraft = { category: 'idea', message: '', id: null }; S.accountPageEpoch++;
+  history.replaceState({}, '', '/'); exitTableFullscreen(); setAccount(null); S.authMode = authMode; landing(); toast(message);
 }
 /** Learn Rummy page: three cards that open tutorial steps over it, plus the house rules. */
 export function openLearn() {
@@ -127,18 +132,20 @@ export const menuDialog = document.querySelector('#menu-dialog');
 export function lastFeedbackId() {
   try { return sessionStorage.getItem(feedbackKey()) || ''; } catch { return ''; }
 }
+const accountTitles = { username: 'Change Username', password: 'Change Password', delete: 'Delete Account', feedback: 'Suggestion Box', 'feedback-receipt': 'Suggestion Box' };
+/** Sheets over My Account; the other account pages replace it. */
+const accountSheets = ['username', 'password', 'delete'];
 export function showAccountPage(view, receipt = null) {
-  if (!S.account || S.busy || S.profileBusy || !['username', 'feedback', 'feedback-receipt'].includes(view)) return;
+  if (!S.account || S.busy || S.profileBusy || !accountTitles[view]) return;
   S.accountPageEpoch++; S.accountPage = view;
   const dialog = document.querySelector('#account-pages-dialog'), profile = document.querySelector('#profile-dialog');
   // Back returns to My Account only when the page was opened from it; the menu and home open pages directly.
   if (!dialog.open) S.accountPageOrigin = profile.open ? 'profile' : 'direct';
-  // Change Username is a sheet over My Account; the Suggestion Box replaces it as a page.
-  if (view !== 'username') profile.close();
-  dialog.dataset.view = view;
+  const sheet = accountSheets.includes(view); if (!sheet) profile.close();
+  dialog.dataset.view = view; dialog.toggleAttribute('data-sheet', sheet);
   dialog.querySelector('.account-page-back').setAttribute('aria-label', S.accountPageOrigin === 'profile' ? 'Back to profile' : 'Back');
-  document.querySelector('#account-page-title').textContent = { username: 'Change Username', feedback: 'Suggestion Box', 'feedback-receipt': 'Suggestion Box' }[view];
-  document.querySelector('#account-page-content').innerHTML = accountPageMarkup(view, { username: S.account.username, draft: S.feedbackDraft, lastId: lastFeedbackId(), receipt }, esc);
+  document.querySelector('#account-page-title').textContent = accountTitles[view];
+  document.querySelector('#account-page-content').innerHTML = accountPageMarkup(view, { username: S.account.username, atTable: S.tables.length > 0, draft: S.feedbackDraft, lastId: lastFeedbackId(), receipt }, esc);
   if (!dialog.open) dialog.showModal();
   syncAccountPageControls(); document.querySelector('#account-page-title').focus();
 }
@@ -253,9 +260,9 @@ export function install() {
     else if (item === 'phone') document.querySelector('#mobile-dialog').showModal();
   });
   document.querySelector('#account-pages-dialog').addEventListener('close', () => {
-    S.accountPageEpoch++; S.accountPage = null;
-    const password = document.querySelector('#rename-password'); if (password) password.value = '';
-    const edit = document.querySelector('#profile-dialog[open] [data-account-view="username"]');
+    const view = S.accountPage; S.accountPageEpoch++; S.accountPage = null;
+    for (const field of document.querySelectorAll('#account-page-content input[autocomplete$="password"]')) field.value = '';
+    const edit = document.querySelector(`#profile-dialog[open] [data-account-view="${CSS.escape(view || 'username')}"]`);
     if (edit) edit.focus(); else document.querySelector('#profile-button')?.focus();
   });
   document.querySelector('#account-pages-dialog').addEventListener('input', event => {
