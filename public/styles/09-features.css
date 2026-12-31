@@ -1,6 +1,6 @@
 /* Suggestion Box (Figma): a white block with a green icon, headline, the form and green Submit;
    the thank-you state swaps in a check, "We heard you!" and two actions. */
-#account-pages-dialog:not([data-view=username]) #account-page-content { display: grid; gap: 0; padding: 0 0 env(safe-area-inset-bottom); }
+#account-pages-dialog:not([data-sheet]) #account-page-content { display: grid; gap: 0; padding: 0 0 env(safe-area-inset-bottom); }
 #account-pages-dialog .feedback-intro, #account-pages-dialog .feedback-receipt { display: grid; justify-items: center; gap: 8px; padding: 28px 20px 8px; text-align: center; background: #fff; }
 .feedback-mark { display: grid; place-items: center; color: var(--hm-green-button); }
 #account-pages-dialog .feedback-intro h3, #account-pages-dialog .feedback-receipt h3 { margin: 6px 0 0; font-family: var(--ui-font); font-size: 19px; font-weight: 700; color: var(--hm-navy); }
