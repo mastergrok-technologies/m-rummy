@@ -203,20 +203,26 @@ dialog.fg-page, #profile-dialog.fg-page {
 #avatar-dialog #avatar-status { margin: 12px 0 0; font-size: 13px; text-align: center; color: var(--hm-muted); }
 #avatar-dialog .button.primary { width: 100%; margin-top: 12px; }
 
-/* Change Username: a sheet over My Account (the other account pages are full pages). */
-#account-pages-dialog[data-view=username] { width: min(440px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); height: fit-content; padding: 0 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 20px; background: #fff; }
-#account-pages-dialog[data-view=username] .page-head { justify-content: flex-end; min-height: 0; margin: 0 -20px; padding: 10px 10px 0 20px; box-shadow: none; }
-#account-pages-dialog[data-view=username] .page-back { display: none; }
-#account-pages-dialog[data-view=username] .page-head > h2 { position: absolute; left: 64px; right: 64px; top: 22px; font-size: 20px; font-weight: 700; text-align: center; }
-#account-pages-dialog:not([data-view=username]) .page-head .icon-button { display: none; }
-#account-pages-dialog[data-view=username] .account-page-lead { margin: 18px 0 0; font-size: 14px; text-align: center; }
+/* Change Username, Change Password and Delete Account: sheets over My Account (the other account pages are full pages). */
+#account-pages-dialog[data-sheet] { width: min(440px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); height: fit-content; padding: 0 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 20px; background: #fff; }
+#account-pages-dialog[data-sheet] .page-head { justify-content: flex-end; min-height: 0; margin: 0 -20px; padding: 10px 10px 0 20px; box-shadow: none; }
+#account-pages-dialog[data-sheet] .page-back { display: none; }
+#account-pages-dialog[data-sheet] .page-head > h2 { position: absolute; left: 64px; right: 64px; top: 22px; font-size: 20px; font-weight: 700; text-align: center; }
+#account-pages-dialog:not([data-sheet]) .page-head .icon-button { display: none; }
+#account-pages-dialog[data-sheet] .account-page-lead { margin: 18px 0 0; font-size: 14px; text-align: center; }
 #account-pages-dialog .username-field { margin-top: 16px; padding: 4px 14px 14px; border-radius: 10px; border: 1px solid var(--hm-line); }
 #account-pages-dialog .username-field label { margin-top: 10px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--hm-navy); }
 #account-pages-dialog #username-guidance { display: block; margin-top: 6px; }
 #account-pages-dialog #account-page-status:not(:empty) { margin-top: 12px; }
 #account-pages-dialog .button.primary.full { width: 100%; margin-top: 16px; }
+#account-pages-dialog .delete-account-button { width: 100%; margin-top: 16px; border: 0; border-radius: 8px; background: var(--ui-danger); color: #fff; }
+.delete-account-list { display: grid; gap: 8px; margin: 14px 0 4px; padding-left: 20px; font-size: 14px; color: var(--hm-navy); }
+#account-pages-dialog .delete-account-check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 12px; font-size: 15px; letter-spacing: 0; text-transform: none; }
+#account-pages-dialog .delete-account-check input { flex: none; width: 22px; min-width: 22px; height: 22px; min-height: 22px; margin: 0; }
+.profile-delete-row { display: grid; justify-items: center; }
+.profile-delete-row button { min-height: 44px; color: var(--ui-danger); }
 @media (max-width: 640px) {
-  #account-pages-dialog[data-view=username] { width: 100vw; max-width: 100vw; height: fit-content; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
+  #account-pages-dialog[data-sheet] { width: 100vw; max-width: 100vw; height: fit-content; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
 }
 
 /* Passbook (points history): Figma tabs, grey date headers and white expandable rows. */

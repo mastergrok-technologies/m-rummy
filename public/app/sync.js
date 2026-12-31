@@ -205,6 +205,8 @@ export async function poll() {
     setConnection('connected');
   } catch (e) {
     if (S.busy || epoch !== S.tableEpoch || code !== S.state?.code) return;
+    // Signed out from somewhere else, for example by a new password: start again at the sign-in page.
+    if (e.status === 401 && S.account) { location.reload(); return; }
     if (++S.failures === 2) toast('Connection interrupted. Reconnecting automatically…', true);
     setConnection('reconnecting');
   } finally { S.polling = false; syncControls(); }

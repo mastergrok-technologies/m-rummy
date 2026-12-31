@@ -1,5 +1,22 @@
-/** Three account views. State, API calls and dialog lifecycle stay in app.js. */
+const passwordField = (id, name, label, autocomplete, help = '') => `<label for="${id}">${label}</label><div class="password-field"><input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}" minlength="10" maxlength="128" required${help ? ` aria-describedby="${help}"` : ''}><button type="button" data-password-toggle="${id}" aria-controls="${id}" aria-pressed="false" aria-label="Show password">Show</button></div>`;
+/** Change password. The fields start empty: passwords never enter renderer arguments. */
+export function passwordPageMarkup(username, esc) {
+  return `<p class="account-page-lead">You stay signed in here. Every other phone or browser is signed out.</p><form id="password-form"><input type="text" name="username" value="${esc(username)}" autocomplete="username" readonly hidden>${passwordField('password-current', 'currentPassword', 'Current password', 'current-password')}${passwordField('password-new', 'newPassword', 'New password', 'new-password', 'password-guidance')}<small id="password-guidance">At least 10 characters. A long, unique password is easier to keep safe.</small>${passwordField('password-again', 'confirmPassword', 'New password again', 'new-password')}<p id="account-page-status" role="status" aria-live="polite"></p><button type="submit" class="button primary full">Save password</button></form>`;
+}
+/** Delete account: says what goes and what stays before asking for the password. */
+export function deletePageMarkup(username, atTable, esc) {
+  return `<p class="account-page-lead">This deletes <strong>@${esc(username)}</strong> for good. It cannot be undone.</p><ul class="delete-account-list"><li>Your points, history, stats, badges, friends and suggestions are deleted.</li><li>Rounds you already played stay in the other players’ history, with your player name.</li>${atTable ? '<li>You leave your table now.</li>' : ''}</ul><form id="delete-account-form"><input type="text" name="username" value="${esc(username)}" autocomplete="username" readonly hidden>${passwordField('delete-password', 'currentPassword', 'Your password', 'current-password')}<label class="delete-account-check"><input type="checkbox" name="confirm" required><span>Yes, delete my account</span></label><p id="account-page-status" role="status" aria-live="polite"></p><button type="submit" class="button full delete-account-button">Delete account</button></form>`;
+}
+/** Problems the browser can see before asking the server, or ''. */
+export function passwordProblem({ currentPassword, newPassword, confirmPassword }) {
+  if (new TextEncoder().encode(newPassword).length > 128) return 'Use a shorter password. Some characters count as more than one.';
+  if (newPassword !== confirmPassword) return 'The two new passwords do not match.';
+  return newPassword === currentPassword ? 'Choose a password that is different from your current one.' : '';
+}
+/** Account views. State, API calls and dialog lifecycle stay in app.js. */
 export function accountPageMarkup(view, options, esc) {
+  if (view === 'password') return passwordPageMarkup(options.username, esc);
+  if (view === 'delete') return deletePageMarkup(options.username, options.atTable, esc);
   if (view === 'username') return `<p class="account-page-lead">Use this username the next time you sign in. Your player name, points and seats stay with your account.</p><form id="username-form"><div class="username-field"><label for="new-username">Your Username</label><input id="new-username" name="username" value="${esc(options.username)}" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9_]{3,24}" minlength="3" maxlength="24" required aria-describedby="username-guidance"></div><small id="username-guidance">3–24 letters, numbers or underscores. Usernames are case-insensitive.</small><label for="rename-password">Current password</label><input id="rename-password" name="currentPassword" type="password" autocomplete="current-password" minlength="10" maxlength="128" required><p id="account-page-status" role="status" aria-live="polite"></p><button type="submit" class="button primary full">Save username</button></form>`;
   if (view === 'feedback-receipt') {
     const receipt = options.receipt;
