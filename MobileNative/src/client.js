@@ -48,6 +48,9 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newId(
     claimBonus: () => send('/api/bonus', { claim: true }),
     setAvatar: avatar => send('/api/profile', { avatar }),
     changeUsername: (username, currentPassword) => send('/api/username', { username, currentPassword }),
+    /** Both answer with a fresh session: the same account, or a guest's. */
+    changePassword: (currentPassword, newPassword) => signIn('password', { currentPassword, newPassword }),
+    deleteAccount: currentPassword => signIn('deleteaccount', { currentPassword, confirm: true }),
     sendFeedback: message => send('/api/feedback', message),
     /** Pages that only show something. */
     read: {

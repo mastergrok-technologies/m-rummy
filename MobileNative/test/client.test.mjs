@@ -67,3 +67,13 @@ test('the You pages, a new username and feedback', async () => {
   assert.deepEqual(await api.alerts('a-phone-address-0123456789', true), { ok: true }); assert.ok((await api.away()).serverTime);
   assert.equal((await api.sendFeedback({ id: newId(), category: 'idea', message: 'More tables' })).status, 'received');
 });
+test('a new password keeps this phone signed in, and deleting the account signs it out', async () => {
+  const api = createClient({ server, fetch: phoneFetch }), before = cookie;
+  await api.session();
+  await assert.rejects(api.changePassword('wrong-password', 'a-better-password'), /Incorrect current password/);
+  assert.ok((await api.changePassword('long-enough-pw', 'a-better-password')).account); assert.notEqual(cookie, before);
+  assert.equal((await api.setAvatar(3)).avatar, 3); // The next request carries the new token.
+  await assert.rejects(api.deleteAccount('wrong-password'), /Incorrect current password/);
+  assert.equal((await api.deleteAccount('a-better-password')).account, null);
+  await assert.rejects(api.friends(), { status: 401 });
+});

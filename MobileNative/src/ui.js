@@ -33,7 +33,7 @@ export function Choice({ choices, value, onChange, label, disabled }) {
 }
 export function Switch({ title, detail, value, onChange }) {
   return <Pressable accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={title} onPress={() => onChange(!value)} style={styles.switchRow}>
-    <View style={{ flex: 1 }}><Text strong>{title}</Text><Text soft style={{ fontSize: 13 }}>{detail}</Text></View>
+    <View style={{ flex: 1 }}><Text strong>{title}</Text>{!!detail && <Text soft style={{ fontSize: 13 }}>{detail}</Text>}</View>
     <View style={[styles.track, value && { backgroundColor: color.marigold }]}><View style={[styles.knob, value && { alignSelf: 'flex-end' }]} /></View></Pressable>;
 }
 /** The phone keeps the text while you type, so a slow phone never drops letters. Change `key` to clear it. */

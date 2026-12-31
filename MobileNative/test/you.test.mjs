@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eventDetail, eventTitle } from '../src/you/words.js';
+import { eventDetail, eventTitle, passwordIssue } from '../src/you/words.js';
 import { samplePage } from '../dev/sample-pages.mjs';
 
 test('points history says what each line was for', () => {
@@ -13,4 +13,9 @@ test('points history says what each line was for', () => {
   const game = { type: 'loss', room: '1', round: 6, game: { mode: 'pool', target: 101, winner: 'Ravi', totalPenalty: 84 } };
   assert.equal(eventTitle(game), 'Pool 101 game played'); assert.equal(eventDetail(game), 'Ravi won, you had 84 penalty points');
   assert.equal(eventDetail({ type: 'loss', round: 2, match: { winner: 'Ravi', penalty: null, totalPenalty: null } }), 'Ravi won');
+});
+test('a new password is checked on the phone first', () => {
+  assert.match(passwordIssue('', 'a-better-password', 'a-better-password'), /current/); assert.match(passwordIssue('old-password', 'short', 'short'), /10/);
+  assert.match(passwordIssue('old-password', 'a-better-password', 'another-one'), /match/); assert.match(passwordIssue('old-password', 'old-password', 'old-password'), /different/);
+  assert.equal(passwordIssue('old-password', 'a-better-password', 'a-better-password'), '');
 });
