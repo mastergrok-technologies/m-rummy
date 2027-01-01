@@ -29,7 +29,7 @@ function Seats({ wide, children }) {
 export function GameTable({ game }) {
   useKeepAwake();
   const { room, busy, clockOffset } = game, info = games[room.kind], { Board, Badge, badgeBelow, ownSeats, stageColor } = boards[room.kind], insets = useSafeAreaInsets(), { botLevel } = useSettings(), [open, setOpen] = useState(null), close = () => setOpen(null);
-  const host = room.host === room.me, playing = room.status === 'playing', lobby = room.status === 'lobby', sideways = room.max > 6, below = badgeBelow && !lobby, space = !playing && room.players.length < room.max, myTurn = playing && room.turn === room.me;
+  const host = room.host === room.me, playing = room.status === 'playing', lobby = room.status === 'lobby', sideways = room.max > 6 && room.players.length > 4, below = badgeBelow && !lobby, space = !playing && room.players.length < room.max, myTurn = playing && room.turn === room.me;
   useBack(game.minimise);
   const before = useRef(room);
   useEffect(() => {
@@ -54,13 +54,14 @@ export function GameTable({ game }) {
           {!below ? <Badge room={room} player={player} /> : player.id === room.turn && <Clock deadline={room.deadline} offset={clockOffset} style={{ color: color.marigold }} />}</View>)}
           {space && Array.from({ length: room.max > 4 ? 1 : room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, sideways && styles.wide, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</Seats>}
         <Text strong accessibilityLiveRegion="polite" style={[styles.status, myTurn && { color: color.marigold }, !game.connected && { color: color.danger }]}>{game.connected ? gameStatus(room) : 'Reconnecting…'}</Text>
+        {!!info.hint?.(room) && <Text style={styles.note}>{info.hint(room)}</Text>}
         {!lobby && !!info.note?.(room) && <Text style={styles.note}>{info.note(room)}</Text>}
         {!lobby && <Board room={room} busy={busy} onMove={move} offset={clockOffset} say={game.say} />}
         {!playing && (room.round > 0 || host) && <Button title={room.round ? 'Play again' : 'Start game'} busy={busy} disabled={room.players.length < room.min} onPress={() => game.act('start')} />}
       </View>
       {lobby && <VoiceBar game={game} />}
       {space && <><View style={{ gap: 14 }}><Text strong style={styles.heading}>Invite your friends</Text><InviteFriends game={game} /><Button kind="secondary" title="Share invite link" onPress={() => shareTable(room)} /></View>
-        {host && <View style={{ gap: 10 }}><Text strong style={styles.heading}>Or play a bot</Text><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} /><Button kind="secondary" title="Add bot" disabled={busy} onPress={() => game.act('addBot', { level: botLevel })} /></View>}</>}
+        {host && !info.noBots && <View style={{ gap: 10 }}><Text strong style={styles.heading}>Or play a bot</Text><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} /><Button kind="secondary" title="Add bot" disabled={busy} onPress={() => game.act('addBot', { level: botLevel })} /></View>}</>}
       {!playing && <Button kind="plain" title="Leave table" disabled={busy} onPress={game.leave} />}
     </Page>
     {open === 'chat' && <ChatSheet game={game} onClose={close} />}{open === 'invite' && <InviteSheet game={game} onClose={close} />}

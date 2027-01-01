@@ -6,6 +6,7 @@ import { gameKey, gameKinds, games, rummy } from '../../public/ui/games/catalog.
 import { dieFace, ludoBoard, ludoMotion, ludoPoint, ludoTokens } from '../../public/ui/games/ludo.js';
 import { markedNumbers, prizeStates, spokenCall, ticketNumbers } from '../../public/ui/games/tambola.js';
 import { pattiActions, pattiChange, pattiHands } from '../../public/ui/games/teenpatti.js';
+import { songLetters, songNews, songPart, songPrompt } from '../../public/ui/games/antakshari.js';
 import { mafiaActions, mafiaNews, mafiaPrompt, mafiaTown } from '../../public/ui/games/mafia.js';
 import { passbookMarkup } from '../../public/ui/profile.js';
 import { gameHomeMarkup, gameGuideMarkup, gamePickerMarkup } from '../../public/ui/games/home.js';
@@ -169,4 +170,23 @@ test('the news and the end of Mafia are put in words, and the whole side hears t
   const over = mafiaState({ targets: [] }, { status: 'finished', version: 2, result: { winner: null, winners: ['me', 'bob'], names: ['Me', 'Bob'], reason: 'mafia' } });
   assert.equal(gameStatus(over), 'The Mafia win. So do you!'); assert.equal(gameStatus({ ...over, me: 'you' }), 'The Mafia win'); assert.deepEqual(feedbackCues({ ...mafiaState(), version: 1 }, over), ['win']); assert.deepEqual(feedbackCues({ ...mafiaState(), version: 1, me: 'you' }, { ...over, me: 'you' }), []);
   assert.equal(mafiaState() && gameStatus(mafiaState()), 'Night 1'); assert.equal(mafiaRoom({ targets: [] }, { status: 'finished', turn: null, result: over.result }).match(/game-seat-won/g).length, 1);
+});
+
+const songState = (play, extra) => ({ ...state(), kind: 'antakshari', min: 3, max: 10, phase: 'sing', play: { letter: 'M', next: null, singer: 'me', turns: { me: 1, you: 0 }, songs: { me: 1, you: 0 }, of: 3, votes: {}, news: [], ...play }, ...extra });
+const songRoom = (play, extra) => gameRoomMarkup(songState(play, extra), '', { esc, seatAvatar: () => '', botLevel: 'medium', chatDraft: '' });
+test('the page and the server take the same letters', () => {
+  assert.equal(readFileSync(new URL('../../server/antakshari.php', import.meta.url), 'utf8').match(/ANTAKSHARI_LETTERS = '(\w+)'/)[1], songLetters.join(''));
+});
+test('the singer picks the last letter, and only the others vote', () => {
+  const html = songRoom(); assert.equal(html.match(/"letter":/g).length, 24); assert.match(html, /Turn 2 of 3/); assert.match(html, /1 song</); assert.match(html, /Your turn to sing/); assert.doesNotMatch(html, / style=|"vote":/);
+  const voting = { singer: 'you', next: 'K', votes: {} }, vote = songState(voting, { phase: 'vote', turn: null }); assert.equal(songPart(vote), 'vote'); assert.equal(songPrompt(vote), 'Did <b>You</b> sing a song from M, ending on K?'); assert.match(songRoom(voting, { phase: 'vote' }), /Did &lt;b>You/);
+  assert.match(songPrompt(songState({ ...voting, votes: { me: false } }, { phase: 'vote' })), /You voted no/); assert.equal(songPart(songState({ next: 'K' }, { phase: 'vote' })), ''); assert.equal(songPart(songState({ singer: 'you' })), '');
+});
+test('results and the end of Antakshari are put in words', () => {
+  const item = { what: 'song', id: 'you', name: 'Ann', from: 'M', to: 'K', yes: 2, no: 1 }; assert.equal(songNews(songState(), item), 'Ann sang from M. It counts (2 yes, 1 no), next letter K.'); assert.equal(songNews(songState(), { ...item, id: 'me', what: 'late', yes: 0, no: 0 }), 'You ran out of time on M.');
+  const over = result => gameStatus(songState({ singer: null }, { status: 'finished', result })); assert.equal(over({ winners: ['me'], names: ['Me'], reason: 'songs' }), 'You win with 1 song!'); assert.equal(over({ winners: ['you'], names: ['Ann'], reason: 'songs' }), 'Ann wins with 0 songs'); assert.equal(over({ winners: [], reason: 'nobody' }), 'No song counted, so nobody wins');
+});
+test('a game for people only offers no bots', () => {
+  assert.match(songRoom({}, { status: 'lobby', round: 0 }), /Voice is not switched on here/); assert.match(songRoom({}, { status: 'lobby', round: 0, voiceEnabled: true }), /Join voice before you start, or/); assert.doesNotMatch(songRoom(), /one room\.<\/p>/);
+  const html = gameHomeMarkup('antakshari', { games: {} }, 'medium', String, 1); assert.doesNotMatch(html, /data-play-bot|data-bot/); assert.match(html, /data-home-entry="create"/); assert.doesNotMatch(songRoom({}, { status: 'lobby', round: 0 }), /addBot/); assert.match(gameHomeMarkup('ludo', { games: {} }, 'medium', String, 1), /data-play-bot/);
 });

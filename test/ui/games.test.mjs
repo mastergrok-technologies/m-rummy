@@ -23,7 +23,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await page.locator('[data-pick-game="tictactoe"]').click(); await page.locator('[data-play-bot]').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.pickGame), 'tictactoe'); assert.equal(await noOverflow(page), true); await modeShot(page, `games-home-${viewport.width}`);
     await page.locator('[data-play-bot]').click(); await page.locator('.ttt-board').waitFor();
-    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola,teenpatti,mafia'));
+    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola,teenpatti,mafia,antakshari'));
     assert.equal(await page.evaluate(() => !!document.fullscreenElement), false); assert.equal(await noOverflow(page), true);
     for (const cell of await page.locator('.ttt-cell').all()) { const box = await cell.boundingBox(); assert.ok(box.width >= 44 && Math.abs(box.width - box.height) < 1, JSON.stringify(box)); }
     await page.locator('.ttt-cell').nth(0).focus(); await page.keyboard.press('Enter'); await page.locator('.ttt-cell.ttt-X').waitFor();
@@ -138,5 +138,30 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await page.locator('.game-note', { hasText: 'Player number 1 (Villager) was killed' }).waitFor(); await page.getByRole('button', { name: 'Ready to vote' }).click(); await page.getByRole('button', { name: 'Waiting to vote · 1 of 7' }).waitFor();
     change({ targets: [...others.slice(1), 'none'], ready: [] }, { phase: 'vote' }); await page.locator('#game-status', { hasText: 'Time to vote' }).waitFor(); await page.locator('button.mafia-person', { hasText: 'number 3' }).click(); await page.locator('.mafia-votes', { hasText: '2 votes: You, Player number 2' }).waitFor(); await modeShot(page, `mafia-vote-${viewport.width}`);
     change({ targets: [] }, { status: 'finished', result: { winner: null, winners: ['me'], names: ['Me'], reason: 'town' } }); await page.locator('#game-status', { hasText: 'The town wins. So do you!' }).waitFor(); assert.equal(await page.locator('.game-seats').isVisible(), true); assert.equal(await noOverflow(page), true); assert.deepEqual(moves, ['p3', 'ready', 'p3']); assert.deepEqual(errors, []);
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+  test(`singing and voting in Antakshari at ${viewport.width}px`, async t => {
+    const { page, errors } = await accountFixture(t, viewport), moves = [], ids = ['me', ...Array.from({ length: 9 }, (_, i) => `p${i + 1}`)], each = value => Object.fromEntries(ids.map(id => [id, value]));
+    const room = { kind: 'antakshari', code: '12345', version: 1, round: 1, status: 'playing', phase: 'sing', me: 'me', host: 'me', turn: 'me', min: 3, max: 10, deadline: Date.now() + 90000, turnSeconds: 60, hand: [], history: [], messages: [], activity: [], result: null,
+      players: ids.map((id, i) => ({ id, name: i ? `Player number ${i}` : 'Me', bot: false, total: 0, presence: 'online' })),
+      play: { letter: 'M', next: null, singer: 'me', turns: each(1), songs: each(1), of: 3, votes: {}, news: [] }, account: { id: 'me', name: 'Me', points: 1000, wins: 0, roundsPlayed: 0, games: {} } };
+    const view = () => ({ ...room, serverTime: Date.now() }), change = (play, more) => { room.play = { ...room.play, ...play }; Object.assign(room, more); room.version++; };
+    await page.locator('[data-home]').click(); await page.locator('[data-home-tab="points"]').click(); await page.locator('[data-pick-game="antakshari"]').click(); assert.equal(await page.locator('[data-play-bot]').count(), 0); assert.equal(await page.locator('.game-intro [data-home-entry="create"]').isVisible(), true);
+    await page.route('http://rummy.test/api/**', call => {
+      const path = new URL(call.request().url()).pathname, input = call.request().method() === 'POST' ? call.request().postDataJSON() : null;
+      if (path === '/api/tables') return call.fulfill({ json: { tables: [], active: view(), account: room.account, tableLimit: 1, serverTime: Date.now() } });
+      if (path === '/api/action') { moves.push(input.letter ?? input.vote); if (input.letter) change({ next: input.letter }, { phase: 'vote', turn: null }); else change({ votes: { me: input.vote } }); }
+      return call.fulfill({ json: path === '/api/friends' ? { friends: [], people: [], requests: [], invites: [] } : view() });
+    });
+    await page.goto('http://rummy.test/?room=12345'); await page.locator('#table-entry-submit').click({ timeout: 2500 }).catch(() => {}); await page.locator('.song-letter').waitFor(); assert.equal(await noOverflow(page), true);
+    for (const key of await page.locator('.song-keys button').all()) { const box = await key.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box)); }
+    assert.equal(await page.locator('.game-seat-avatar img').evaluateAll(all => all.every(img => /avatar-[1-6]\.(png|svg)$/.test(img.src))), true); // Six pictures for ten seats.
+    if (viewport.width > 700) for (const badge of await page.locator('.song-badge').all()) { const box = await badge.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, 'every score stays in view'); } await modeShot(page, `song-sing-${viewport.width}`);
+    await page.getByRole('button', { name: 'Ended on K' }).click(); await page.locator('#game-status', { hasText: 'Your song is being judged' }).waitFor(); assert.equal(await page.locator('.song-keys, .song-vote').count(), 0);
+    change({ letter: 'K', next: 'T', singer: 'p1', votes: {}, news: [{ what: 'song', id: 'me', name: 'Me', from: 'M', to: 'K', yes: 8, no: 1 }] }); await page.locator('#game-status', { hasText: 'Does it count?' }).waitFor(); await page.getByRole('button', { name: 'Yes, it counts' }).focus(); await page.keyboard.press('Enter');
+    await page.locator('.song-prompt', { hasText: 'You voted yes' }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Yes, it counts' }).getAttribute('aria-pressed'), 'true'); await modeShot(page, `song-vote-${viewport.width}`);
+    change({ singer: null }, { status: 'finished', result: { winner: 'me', winners: ['me', 'p1'], names: ['Me', 'Player number 1'], reason: 'songs' } }); await page.locator('#game-status', { hasText: 'You share the win' }).waitFor(); assert.equal(await noOverflow(page), true); assert.deepEqual(moves, ['K', true]); assert.deepEqual(errors, []);
   });
 }

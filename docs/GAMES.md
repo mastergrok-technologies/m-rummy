@@ -2,9 +2,9 @@
 
 Every game shares accounts, friends, invites, tables (code, password, host, seats), chat, voice, presence, alerts and the
 admin page. Rummy keeps its own code; the others plug into one small layer. Built so far: **Tic Tac Toe**,
-**Ludo**, **Tambola**, **Teen Patti** and **Mafia**.
+**Ludo**, **Tambola**, **Teen Patti**, **Mafia** and **Antakshari**.
 
-Planned: Antakshari. Decided so far: only rummy and
+Only rummy and
 Teen Patti use play points; in Antakshari the other players vote on whether a song counts.
 
 ## How a table knows its game
@@ -16,7 +16,7 @@ hand such a room over on their first line, so polls, the admin page and account 
 | Request | For a game |
 |---|---|
 | `POST /api/create {game, password?, invite?, bot?}` | `bot` (`easy`, `medium`, `hard`) seats a practice bot, or `bots` of them, and starts at once |
-| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`). Teen Patti: `move` (`see`, `pack`, `bet`, `raise`, `show`, `side`, `accept`, `decline`). Mafia: `pick` (a player, at night), `ready: true` (by day), `vote` (a player or `none`) |
+| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`). Teen Patti: `move` (`see`, `pack`, `bet`, `raise`, `show`, `side`, `accept`, `decline`). Mafia: `pick` (a player, at night), `ready: true` (by day), `vote` (a player or `none`). Antakshari: `letter` (the song ended on it) or `pass: true`, then `vote` (true or false) from the others |
 | `start`, `addBot`, `removeBot`, `leave`, `chat`, `voice` | As in rummy. After the first game anyone seated can start the next |
 
 Moves need the current `version`, like every table action, except in a game without turns (`together` in `GAMES`), where several
@@ -107,6 +107,17 @@ Five to twelve players, people or bots, each with a secret role: one Mafia, two 
 - Bots never keep anyone waiting: they act when the phase ends. Nights with no person on duty last 9 seconds, and every phase 4 once no person is alive.
   A detective bot votes for the Mafia it found; other bots often follow the votes so far, hard ones most.
 
+## Antakshari
+
+Three to ten people, never bots (`people` in `GAMES`). They sing on voice or in one room; the server only keeps the letter, the turns and the votes.
+
+- **Sing** (90 s): the singer starts from the letter shown and taps the letter the song ended on (A to Z without Q and X), or passes. The first letter is an easy one by chance.
+- **Vote** (20 s): everyone else says whether it counts. It is decided as soon as more votes cannot change it; equal votes, or none, are in the singer's favour.
+- A song that counts is a point and hands on its last letter. Otherwise the next player gets the same letter.
+- Everyone has three turns (`ANTAKSHARI_TURNS`). The most songs win, and equal singers share it. If no song counted nobody wins.
+- In the vote it is nobody's turn (`game_turnless`), so it costs the singer no missed turn and calls nobody back. A singer who leaves hands on the letter.
+- Nothing about a song is stored except its letters, who sang and the votes.
+
 ## Tests
 
-`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/teenpatti.php`, `test/mafia.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.
+`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/teenpatti.php`, `test/mafia.php`, `test/antakshari.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.
