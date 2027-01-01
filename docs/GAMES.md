@@ -33,7 +33,10 @@ apart from rummy's wins, badges and leaderboard. Games with bots are not counted
    `KIND_public` must never include what a player may not see.
 2. `public/ui/games/KIND.js` (name, players, lead, rules, `board`, `badge`) and a line in `catalog.js`. Any button with
    `data-game-move='{…}'` sends that move. Board styles go in `styles/12-games.css`.
-3. Both files in the `check` script. `test/ui-modules/games.test.mjs` fails until the two lists agree.
+3. Phone app: a `Board` and `Badge` in `MobileNative/src/games/`, listed in `boards.js`. Names, rules and the status line come
+   from the website's files.
+4. The server and website files in the `check` script. `test/ui-modules/games.test.mjs` and the app's `test/games.test.mjs` fail until the
+   lists agree.
 
 ## Tic Tac Toe
 

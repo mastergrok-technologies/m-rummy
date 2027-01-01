@@ -1,7 +1,7 @@
 # M Rummy native trial
 
 A trial of a native phone app (React Native with Expo): home, tables, friends, table chat and the game table. It uses the same
-server, accounts and tables as the website, with no server changes. The current app in `../Mobile` is unaffected.
+server, accounts and tables as the website. The current app in `../Mobile` is unaffected.
 
 It installs as **M Rummy Trial** (`com.mastergrok.mrummy.trial`), beside the current app, so both can be tried on one phone.
 
@@ -28,6 +28,7 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   cards, changing your username or password, deleting your account, feedback, sound, vibration, how to play.
 - **Inviting friends** without a code: tick them in Create a table, or tap Invite in the waiting room. A new invite pops up over any page
   (`src/social/InvitePopup.js`); at a table it is a short message. Admin messages show on the Play tab.
+- **More games**: tiles on the Play tab choose the game; Tic Tac Toe is the first besides rummy ([GAMES.md](../docs/GAMES.md)). These tables stay upright.
 - **Waiting room**: seats, bots and their level, game choice, friends to invite, Quick Play countdown. A Pool host can start before everyone is there; late
   friends join at the next deal.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
@@ -64,6 +65,7 @@ Still to come: an iPhone version.
 | `src/you/` | The pages opened from the You tab; `Loaded.js` reads one from the server |
 | `src/alerts.js` | Asks to send alerts, tells the server this phone's address, opens the table you tap |
 | `src/feel.js`, `settings.js` | Sounds and vibration, and the choices kept on this phone |
+| `src/games/` | Games besides rummy: picker, their shared table, one board each (`boards.js`) |
 | `src/table/HandCard.js` | One card: dragging and gliding on the phone's animation thread |
 | `src/table/Table.js` | The table screen and its rules for each touch |
 | `../public/board-state.js`, `tutorial.js`, `ui/game-modes.js`, `ui/invite.js`, `ui/friends.js`, `ui/round-results.js`, `ui/round-history.js`, `ui/score-summary.js`, `ui/leaderboard.js`, `ui/account-pages.js` (password checks) | Shared with the website: turn guidance, game names, invite links, results wording, the shared points message |

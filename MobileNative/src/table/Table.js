@@ -18,17 +18,11 @@ import { Clock, GroupLabels, Pile, PlayZone, Seat, TableTabs } from './Places.js
 import { Confirm, Results } from './Panels.js';
 import { Rules } from './Rules.js';
 import { TableMenu } from './TableMenu.js';
+import { TurnAlarm } from './TurnAlarm.js';
 import { VoiceButton, voiceMark } from './Voice.js';
 
 // Your grouping belongs to this phone only. Kept for the current round of each table, so stepping out does not lose it.
 const remembered = new Map();
-
-/** Your last ten seconds: a warning, then a tick each second. */
-function TurnAlarm({ room, offset }) {
-  const left = Math.ceil((room.deadline - offset - useNow(250)) / 1000), told = useRef('');
-  useEffect(() => { const key = `${room.deadline}:${left}`; if (left < 1 || left > 10 || told.current === key) return; if (told.current.startsWith(`${room.deadline}:`)) feel.second(); else feel.hurry(); told.current = key; }, [left, room.deadline]);
-  return null;
-}
 
 /** Sends your groups as they stand just before the time to arrange runs out. */
 function LastCall({ room, offset, onTime }) {

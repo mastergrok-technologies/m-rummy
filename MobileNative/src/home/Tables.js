@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { remainingSeconds } from '../../../public/board-state.js';
 import { Button, Choice, Text, useNow } from '../ui.js';
-import { modeLabel } from '../modes.js';
+import { tableModeLabel } from '../modes.js';
 import { color } from '../theme.js';
 import { Page } from './Page.js';
 
@@ -11,7 +11,7 @@ export function TableRow({ table, index, offset = 0, onOpen }) {
   const playing = table.status === 'playing', now = useNow(1000, playing), mine = playing && table.yourTurn;
   return <Pressable accessibilityRole="button" accessibilityLabel={`Table ${index + 1}, ${state(table)}. Open`} onPress={onOpen} style={({ pressed }) => [styles.row, mine && { borderColor: color.marigold }, pressed && { opacity: 0.8 }]}>
     <View style={{ flex: 1, gap: 2 }}><Text strong style={{ fontSize: 16 }}>Table {index + 1}</Text><Text style={{ fontSize: 14, color: mine ? color.marigold : color.muted }}>{state(table)}{playing && !table.dropped ? `, ${remainingSeconds(table.deadline, offset, now)}s left` : ''}</Text>
-      <Text soft style={{ fontSize: 13 }}>{modeLabel(table.mode, table.target)}, {table.playerCount} seated, {table.code}</Text></View>
+      <Text soft style={{ fontSize: 13 }}>{tableModeLabel(table)}, {table.playerCount} seated, {table.code}</Text></View>
     <Text strong style={{ color: color.marigold }}>{mine ? 'Play' : 'Open'}</Text></Pressable>;
 }
 const filters = [['all', 'All'], ['turn', 'Your turn'], ['lobby', 'Waiting'], ['finished', 'Finished']];

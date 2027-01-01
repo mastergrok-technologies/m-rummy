@@ -67,6 +67,15 @@ test('the You pages, a new username and feedback', async () => {
   assert.deepEqual(await api.alerts('a-phone-address-0123456789', true), { ok: true }); assert.ok((await api.away()).serverTime);
   assert.equal((await api.sendFeedback({ id: newId(), category: 'idea', message: 'More tables' })).status, 'received');
 });
+test('plays Tic Tac Toe against a bot, and tells the server which games this app knows', async () => {
+  let games = '';
+  const api = createClient({ server, fetch: (url, options) => { games = options.headers['X-Games']; return phoneFetch(url, options); } });
+  await api.session(); await api.login('asha', 'long-enough-pw'); assert.equal(games, 'tictactoe');
+  let room = await api.create({ game: 'tictactoe', bot: 'hard' }); assert.deepEqual([room.kind, room.status, room.turn], ['tictactoe', 'playing', room.me]);
+  room = await api.action(room, 'move', { cell: 4 }); assert.equal(room.play.cells[4], 'X'); await assert.rejects(api.action(room, 'move', { cell: 0 }), /Wait for your turn/);
+  while (room.turn !== room.me) { await new Promise(resolve => setTimeout(resolve, 200)); room = (await api.tables(room.code)).active; }
+  assert.equal(room.play.cells[0], 'O'); assert.equal((await api.tables(room.code)).tables[0].kind, 'tictactoe'); await api.action(room, 'leave');
+});
 test('a new password keeps this phone signed in, and deleting the account signs it out', async () => {
   const api = createClient({ server, fetch: phoneFetch }), before = cookie;
   await api.session();

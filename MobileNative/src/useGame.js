@@ -117,6 +117,8 @@ export function useGame() {
       });
       if (room || made) show(room || made);
     },
+    /** A game besides rummy against a bot, started straight away. */
+    playBot: async (kind, bot) => { const room = await run(() => api.create({ game: kind, bot })); if (room) show(room); },
     quickPlay: async (mode, target) => { const room = await run(() => api.quickPlay(mode, target)); if (room) show(room); return !!room; },
     /** Resolves to 'made', 'key' when this server wants the host access code, or 'refused'. */
     create: async options => {

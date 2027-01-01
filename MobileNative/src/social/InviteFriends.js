@@ -10,7 +10,7 @@ function Empty({ status, error }) {
 }
 /** Your friends, online first, each with Invite, Invited or At the table. */
 export function InviteFriends({ game }) {
-  const { status, data, error, change } = useFriends(game), { room, busy } = game, full = room.players.length >= (room.seats || 6);
+  const { status, data, error, change } = useFriends(game), { room, busy } = game, full = room.players.length >= (room.max || room.seats || 6);
   const invite = async username => { if (await change('invite', { username, code: room.code })) game.say('Invite sent. Your friend can join without the code for 15 minutes.'); };
   if (!data?.friends.length) return <Empty status={status} error={error} />;
   return data.friends.map(friend => {

@@ -52,6 +52,7 @@ const finish = (winner, reason) => {
   Object.assign(room, { showdown: null, status: 'finished', deadline: 0, result: { winner: winner.id, winnerName: winner.name, reason, scores, pointsAward: { winner: winner.id, amount: 0, eligible: false, pointValue: 1, deltas: {} }, groups: reason === 'declaration' ? groups.map(([type, cards]) => ({ type, ids: cards.map(c => c.id) })) : [] } });
 };
 const tick = () => {
+  if (room?.kind) { gameTick(); return; }
   if (room && room.status !== 'playing' && room.quickStartAt && Date.now() > room.quickStartAt) { while (room.quick && room.players.length < 3) actions.addBot(); actions.start(); room.quickStartAt = null; room.version++; }
   if (room?.status !== 'playing') return;
   if (room.showdown) { if (Date.now() > room.deadline) { finish(room.players[1], 'declaration'); room.version++; } return; }
@@ -61,6 +62,7 @@ const tick = () => {
 };
 const view = id => {
   if (!room) return null;
+  if (room.kind) return gameView(id);
   const me = room.players.find(p => p.id === id), turn = room.players[room.turn]?.id ?? null;
   return { code: room.code, host: room.host, status: room.status, round: room.round, version: room.version, me: id, hand: me.hand, handValue: me.hand.length === 13 ? 10 : null,
     players: room.players.map(({ hand, ...p }) => ({ ...p, count: hand.length, presence: p.bot ? 'bot' : 'online', avatar: null })), stockCount: room.stock.length, topDiscard: room.discard.at(-1) ?? null,
@@ -68,10 +70,12 @@ const view = id => {
     result: room.result, history: room.history, activity: room.activity, messages: room.messages, hasPassword: false, mode: room.mode, target: room.target, dropPenalties: [20, 40], game: null, quick: room.quick, quickStartAt: room.quickStartAt, seats: room.seats, value: room.value, showdown: room.showdown, watch: me.dropped && room.status === 'playing' ? room.players.filter(p => !p.dropped && !p.bot).map(({ id, name, hand }) => ({ id, name, hand })) : null, voiceEnabled: true, voice: callers() };
 };
 const actions = {
-  addBot(me, { level = 'medium' } = {}) { need(room.players.length < 6, 'This table is full.'); room.players.push({ ...player(`bot-${hex(8)}`, `Bot ${room.players.length}`, true), level }); },
+  addBot(me, { level = 'medium' } = {}) { need(room.players.length < (room.kind ? 2 : 6), 'This table is full.'); room.players.push({ ...player(`bot-${hex(8)}`, `Bot ${room.players.length}`, true), level }); },
   removeBot(me, { playerId }) { room.players = room.players.filter(p => !(p.bot && p.id === playerId)); },
   setMode(me, { mode, target }) { need(room.status === 'lobby', 'Change the mode in the waiting room, before the first deal.'); Object.assign(room, { mode, target }); },
+  move(me, { cell }) { need(room.kind, 'Unknown table action.'); place(me, cell); },
   start() {
+    if (room.kind) { openGame(); return; }
     need(room.players.length > 1, 'At least 2 players are needed.');
     const rest = deck(); room.players.forEach(p => { p.hand = p.bot ? rest.splice(0, 13) : [...winning.filter(c => c !== wanted), rest.pop()].sort(() => Math.random() - 0.5); Object.assign(p, { dropped: false, penalty: 0, turns: 0, late: undefined }); });
     const indicator = rest.splice(rest.findIndex(c => c.rank === 1), 1)[0];
@@ -98,6 +102,19 @@ const actions = {
   submit(me, { groups: sent }) { need(room.showdown, 'There is nothing to submit now.'); room.submitted = 5 * (13 - sent.filter(g => g.length > 2).flat().length); finish(room.players.find(p => p.id === room.showdown.id), 'declaration'); },
   drop(me) { need(room.phase === 'draw', 'Discard before dropping.'); me.dropped = true; me.penalty = me.turns ? 40 : 20; if (room.players.filter(p => !p.dropped).length > 1) next(); else finish(room.players.find(p => !p.dropped), 'last-player'); },
 };
+// Tic Tac Toe, as server/tictactoe.php plays it; the bot takes the first free square.
+const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+const newGame = (s, kind) => { newRoom(s); Object.assign(room, { kind, play: null }); };
+const openGame = () => { need(room.players.length > 1, 'Invite a friend or add a practice bot first.'); const turn = room.round % 2; Object.assign(room, { round: room.round + 1, status: 'playing', phase: 'play', result: null, turn, deadline: Date.now() + TURN, botAt: Date.now() + 1200, play: { cells: Array(9).fill(''), marks: { [room.players[turn].id]: 'X', [room.players[1 - turn].id]: 'O' }, last: null } }); log('Tic Tac Toe started.'); };
+const place = (p, cell) => {
+  const { cells, marks } = room.play; need(room.status === 'playing' && room.players[room.turn] === p, 'Wait for your turn.'); need(cells[cell] === '', 'That square is taken. Choose an empty one.');
+  const mark = cells[cell] = marks[p.id]; room.play.last = cell; const line = lines.find(three => three.every(i => cells[i] === mark)), over = result => { Object.assign(room, { status: 'finished', deadline: 0, result }); log('The game is over.'); };
+  if (line) { p.total++; over({ winner: p.id, winnerName: p.name, reason: 'line', line }); } else if (!cells.includes('')) over({ winner: null, winnerName: '', reason: 'draw' }); else Object.assign(room, { turn: 1 - room.turn, deadline: Date.now() + TURN, botAt: Date.now() + 1200 });
+  room.version++;
+};
+const gameTick = () => { const p = room.players[room.turn]; if (room.status === 'playing' && (p.bot ? Date.now() > room.botAt : Date.now() > room.deadline)) place(p, room.play.cells.indexOf('')); };
+const gameView = id => ({ kind: room.kind, code: room.code, host: room.host, status: room.status, round: room.round, version: room.version, me: id, turn: room.status === 'playing' ? room.players[room.turn].id : null, phase: room.phase, deadline: room.deadline, serverTime: Date.now(), turnSeconds: 60, result: room.result, play: room.play, min: 2, max: 2,
+  players: room.players.map(({ id, name, bot, total, level }) => ({ id, name, bot, total, level, presence: bot ? 'bot' : 'online', avatar: null })), activity: room.activity, messages: room.messages, hasPassword: false, hand: [], history: [], seats: 0, voiceEnabled: true, voice: callers() });
 const sessionView = s => ({ id: s.id, csrf: s.csrf, room: room?.code ?? null, rooms: room ? [room.code] : [], tableLimit: 1, account: s.name ? { name: s.name, username: s.username || s.name.toLowerCase(), points, avatar, bonus, social: { requests: requests.length, invites } } : null });
 async function handle(request, response, body) {
   const url = new URL(request.url, 'http://x'), route = url.pathname.replace('/api/', '');
@@ -123,7 +140,7 @@ async function handle(request, response, body) {
   if (route === 'tables') {
     need(/^[a-f0-9]{32}$/.test(url.searchParams.get('client')), 'Invalid presence update.');
     const ack = Number(url.searchParams.get('voiceAck')); signals = signals.filter(s => s.to !== session.id || s.seq > ack);
-    return { ...(url.searchParams.has('voice') && { voice: { code: room?.code, members: callers(), signals: signals.filter(s => s.to === session.id) } }), tables: mine ? [{ code: room.code, status: room.status, round: room.round, yourTurn: room.players[room.turn]?.id === session.id && room.status === 'playing', deadline: room.deadline, dropped: mine.dropped, playerCount: room.players.length, mode: room.mode, target: room.target, quick: room.quick }] : [],
+    return { ...(url.searchParams.has('voice') && { voice: { code: room?.code, members: callers(), signals: signals.filter(s => s.to === session.id) } }), tables: mine ? [{ code: room.code, status: room.status, round: room.round, yourTurn: room.players[room.turn]?.id === session.id && room.status === 'playing', deadline: room.deadline, dropped: mine.dropped, playerCount: room.players.length, mode: room.mode, target: room.target, quick: room.quick, kind: room.kind || 'rummy', max: room.kind ? 2 : 6 }] : [],
       active: mine && url.searchParams.get('code') === room.code ? view(session.id) : null, account: account(session), notice, tableLimit: 1, serverTime: Date.now() };
   }
   if (route === 'bonus') { need(bonus.available, 'You already claimed today’s bonus. Come back tomorrow.'); points += bonus.amount; Object.assign(bonus, { available: false, streak: 3 }); return { claimed: bonus.amount, streak: 3, account: account(session) }; }
@@ -147,6 +164,7 @@ async function handle(request, response, body) {
     if (op === 'invite') askedFriends.add(username);
     return { friends: friends.map(f => ({ ...f, invited: room && askedFriends.has(f.username) && !seatedNow(f) ? [room.code] : [], seated: seatedNow(f) ? [room.code] : [] })), people, requests, invites };
   }
+  if (route === 'create' && body.game) { need(body.game === 'tictactoe', 'Choose one of the games.'); newGame(session, body.game); if (body.bot) { actions.addBot(null, { level: body.bot }); openGame(); } askedFriends = new Set(body.invite); return view(session.id); }
   if (route === 'create') { newRoom(session, body); askedFriends = new Set(body.invite); return view(session.id); }
   if (route === 'quickplay') { newRoom(session, body); Object.assign(room, { quick: true, quickStartAt: Date.now() + 8000 }); return view(session.id); }
   if (route === 'join' && body.invite) { need(invites.some(i => i.id === body.invite && i.code === body.code), 'That invite has expired. Ask your friend to invite you again.'); invites = []; newRoom(session); room.players.unshift(player('friend-priya', 'Priya', false)); room.host = 'friend-priya'; return view(session.id); }
