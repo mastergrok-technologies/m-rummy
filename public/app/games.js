@@ -1,5 +1,5 @@
 /** Games besides rummy: the chosen game on the home page, their table, and their moves. Markup is in ui/games/. */
-import { gameKey, gameName } from '../ui/games/catalog.js';
+import { gameKey, gameName, games } from '../ui/games/catalog.js';
 import { gameRoomMarkup } from '../ui/games/room.js';
 import { S, app, esc, feedback, request, toast } from './core.js';
 import { accept, showHome } from './home.js';
@@ -13,6 +13,21 @@ function chrome() {
   <div id="table-switcher" ${S.tableLimit > 1 ? '' : 'hidden'}></div><nav class="board-toolbar" aria-label="Table tools">${tool('data-home', 'home', 'Home')}${tool('data-panel="chat" aria-describedby="chat-unread-description"', 'chat', 'Chat', ' <span id="chat-unread-count" class="chat-unread-count" aria-hidden="true" hidden></span>')}<span id="chat-unread-description" class="sr-only" role="status" aria-live="polite"></span>${tool('data-panel="settings"', 'settings', 'Settings')}</nav><div id="voice-slot" class="voice-slot"></div>
   ${connectionNotice()}<div id="command-status" class="sr-only" role="status"></div>`;
 }
+/** Puts each piece in its place, then lets the ones that moved since the last picture walk there. Set from script: the page's
+ * security policy allows no style attributes. */
+let shown = null;
+function placePieces() {
+  const before = shown, calm = S.preferences.quietMotion === true || matchMedia('(prefers-reduced-motion: reduce)').matches; shown = S.state;
+  const pieces = new Map([...app.querySelectorAll('[data-piece]')].map(el => { el.style.left = `${el.dataset.x}%`; el.style.top = `${el.dataset.y}%`; return [el.dataset.piece, el]; }));
+  if (calm || document.hidden || !before || before.code !== S.state.code || before.round !== S.state.round || before.version === S.state.version) return;
+  let wait = 0;
+  for (const { key, points, sentBack } of games[S.state.kind].motion?.(before, S.state) || []) {
+    const el = pieces.get(key), last = { left: el?.style.left, top: el?.style.top }; if (!el) continue;
+    const frames = [...points.slice(0, -1).map(([x, y]) => ({ left: `${x / 0.15}%`, top: `${y / 0.15}%` })), last], duration = Math.min(900, 110 * points.length);
+    // A token that is sent back waits for the one that lands on it.
+    el.animate(frames, { duration: sentBack ? 300 : duration, delay: sentBack ? wait : 0, fill: 'backwards', easing: 'linear' }); if (!sentBack) wait = Math.max(wait, duration);
+  }
+}
 const focusKey = el => el?.dataset.gameMove || el?.dataset.remove || el?.dataset.friendInvite || el?.dataset.botLevel || el?.dataset.action || '';
 export function renderGameRoom() {
   const focused = app.contains(document.activeElement) ? document.activeElement : null, key = focusKey(focused), voice = focusedVoiceControl(focused);
@@ -20,6 +35,7 @@ export function renderGameRoom() {
   const rules = app.querySelector('.game-rules')?.open, sameView = app.dataset.gameView === `${S.state.code}:${S.state.status}`;
   app.className = 'room-page game-page'; app.dataset.gameView = `${S.state.code}:${S.state.status}`;
   app.innerHTML = gameRoomMarkup(S.state, chrome(), { esc, seatAvatar, botLevel: S.botLevel, chatDraft: S.chatDraft });
+  placePieces();
   if (sameView && rules !== undefined) app.querySelector('.game-rules').open = rules;
   restoreSidebarChat(chat); syncWaitingFriends(); renderTableSwitcher(); updateClock(); syncControls(true); syncVoice();
   if (focused?.id === 'chat-input') { const input = document.querySelector('#chat-input'); input.focus({ preventScroll: true }); input.setSelectionRange(start, end ?? start); }
@@ -37,15 +53,19 @@ export function pickGame(key) {
 async function playBot(button) {
   if (S.busy || !S.account || S.connection !== 'connected') return;
   const label = button.textContent; stashTableUi(); S.tableEpoch++; S.busy = true; syncControls(); button.textContent = 'Setting up…';
-  try { const room = await request('/api/create', { game: S.homeGame, bot: S.botLevel }); accept(room); history.replaceState({}, '', `/?room=${room.code}`); }
+  try { const room = await request('/api/create', { game: S.homeGame, bot: S.botLevel, ...(games[S.homeGame].manyBots && { bots: S.botCount }) }); accept(room); history.replaceState({}, '', `/?room=${room.code}`); }
   catch (e) { if (!e.status || e.status >= 500) setConnection('reconnecting'); toast(e.message, true); button.textContent = label; }
   finally { S.busy = false; syncControls(); }
 }
 export function install() {
+  try { const saved = Number(localStorage.getItem('mr-bot-count')); if ([1, 2, 3].includes(saved)) S.botCount = saved; } catch { /* Optional preference. */ }
   try { S.homeGame = gameKey(localStorage.getItem('mr-game')); } catch { /* Optional preference. */ }
   app.addEventListener('click', async event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;
-    if (button.dataset.pickGame) { if (!S.busy) pickGame(button.dataset.pickGame); }
+    if (button.dataset.botCount) {
+      S.botCount = Number(button.dataset.botCount); try { localStorage.setItem('mr-bot-count', S.botCount); } catch { /* Optional preference. */ }
+      for (const one of app.querySelectorAll('[data-bot-count]')) one.setAttribute('aria-pressed', String(one === button));
+    } else if (button.dataset.pickGame) { if (!S.busy) pickGame(button.dataset.pickGame); }
     else if (button.hasAttribute('data-play-bot')) playBot(button);
     else if (button.dataset.gameMove) {
       // Every square is disabled while the move is sent, so the focus waits on the line that says whose turn it is.

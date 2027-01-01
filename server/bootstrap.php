@@ -214,7 +214,12 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         $room['code'] = rummy_free_code($store);
         rummy_log($room, $room['players'][0]['name'] . ' opened the table.');
         // One tap to practice: the bot sits down and the game starts.
-        if (isset($room['kind'], $input['bot'])) { rummy_bot($room, $id, $input['bot']); rummy_start($room, $id, array_keys($store['users'])); }
+        if (isset($room['kind'], $input['bot'])) {
+            $bots = filter_var($input['bots'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => rummy_capacity($room) - 1]]);
+            rummy_require($bots !== false, 'Choose how many bots to play against.');
+            for ($i = 0; $i < $bots; $i++) rummy_bot($room, $id, $input['bot']);
+            rummy_start($room, $id, array_keys($store['users']));
+        }
         $store['rooms'][$room['code']] = $room;
         rummy_invite_all($store, $id, $input['invite'] ?? null, $room['code']);
         return rummy_room_view($store, $room, $id, $config);

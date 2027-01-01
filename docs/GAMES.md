@@ -1,9 +1,9 @@
 # Games besides rummy
 
 Every game shares accounts, friends, invites, tables (code, password, host, seats), chat, voice, presence, alerts and the
-admin page. Rummy keeps its own code; the others plug into one small layer. **Tic Tac Toe** is the first.
+admin page. Rummy keeps its own code; the others plug into one small layer. Built so far: **Tic Tac Toe** and **Ludo**.
 
-Planned, in this order: Ludo, Tambola (Housie), Teen Patti, Mafia (Werewolf), Antakshari. Decided so far: only rummy and
+Planned, in this order: Tambola (Housie), Teen Patti, Mafia (Werewolf), Antakshari. Decided so far: only rummy and
 Teen Patti use play points; in Antakshari the other players vote on whether a song counts.
 
 ## How a table knows its game
@@ -14,12 +14,12 @@ hand such a room over on their first line, so polls, the admin page and account 
 
 | Request | For a game |
 |---|---|
-| `POST /api/create {game, password?, invite?, bot?}` | `bot` (`easy`, `medium`, `hard`) seats a practice bot and starts at once |
-| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row |
+| `POST /api/create {game, password?, invite?, bot?}` | `bot` (`easy`, `medium`, `hard`) seats a practice bot, or `bots` of them, and starts at once |
+| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3 |
 | `start`, `addBot`, `removeBot`, `leave`, `chat`, `voice` | As in rummy. After the first game anyone seated can start the next |
 
 Moves need the current `version`, like every table action. Turn time is the admin's turn-time setting; a missed turn is
-played automatically. Leaving during a game gives it up.
+played automatically. After two missed turns in a row a player's turns last 8 seconds until they move again. Leaving during a game gives it up.
 
 **Older clients.** Each request names the games the client can draw in an `X-Games` header. Tables and invites of any other
 game are left out, and joining one by code asks the player to update. So a phone app from before a game never meets it.
@@ -32,7 +32,8 @@ apart from rummy's wins, badges and leaderboard. Games with bots are not counted
 1. `server/KIND.php` with the five functions listed at the top of `server/games.php`, and a line in `GAMES`.
    `KIND_public` must never include what a player may not see.
 2. `public/ui/games/KIND.js` (name, players, lead, rules, `board`, `badge`) and a line in `catalog.js`. Any button with
-   `data-game-move='{…}'` sends that move. Board styles go in `styles/12-games.css`.
+   `data-game-move='{…}'` sends that move. Pieces use `data-piece`, `data-x` and `data-y` (percent): `app/games.js` places and
+   moves them, because the site's security policy blocks `style` attributes. Board styles go in `styles/12-games.css`.
 3. Both files in the `check` script. `test/ui-modules/games.test.mjs` fails until the two lists agree.
 
 ## Tic Tac Toe
@@ -40,6 +41,19 @@ apart from rummy's wins, badges and leaderboard. Games with bots are not counted
 Two players. X opens, and the opening turn changes hands every game. Bots: easy plays anywhere, medium wins or blocks when
 it can, hard never loses.
 
+## Ludo
+
+Two to four players, people or bots in any mix; two sit opposite. The server rolls.
+
+- A six brings a token out. A six, a capture or a token reaching home rolls again. Three sixes in a row lose the turn.
+- Landing on another player's token sends it to its yard, except on the eight safe squares (four starts, four stars). There are no blocks.
+- Home needs the exact number. The first player with four tokens home wins and the game ends.
+- When only one move is possible it is made at once. A player who leaves takes their tokens along; the last one left wins.
+- Bots: easy moves anything; medium captures, gets home and brings tokens out; hard also stays out of reach.
+
+Places count from each player's own start: -1 yard, 0–50 track, 51–55 home path, 56 home. `server/ludo.php` and
+`public/ui/games/ludo.js` share that numbering.
+
 ## Tests
 
-`test/games.php` (rules, seats, records, old clients), `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.
+`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.

@@ -5,10 +5,11 @@ import { games } from './catalog.js';
 /** One line on where the game stands, from my seat. */
 export function gameStatus(state) {
   const turn = state.players.find(p => p.id === state.turn), missing = Math.max(0, state.min - state.players.length);
+  if (state.status === 'playing' && games[state.kind]?.status) return games[state.kind].status(state);
   if (state.status === 'playing') return state.turn === state.me ? 'Your turn' : `${turn?.name || 'The other player'} is thinking…`;
   if (state.status === 'finished') {
     if (!state.result?.winner) return 'It’s a draw!';
-    if (state.result.reason === 'left') return state.result.winner === state.me ? 'You win: the other player left' : `${state.result.winnerName} wins`;
+    if (state.result.reason === 'left') return state.result.winner === state.me ? `You win: ${state.max > 2 ? 'everyone else' : 'the other player'} left` : `${state.result.winnerName} wins`;
     return state.result.winner === state.me ? 'You win!' : `${state.result.winnerName} wins`;
   }
   return missing ? `Waiting for ${missing} more ${missing === 1 ? 'player' : 'players'}` : state.host === state.me ? 'Ready to start' : 'Waiting for the host to start';
@@ -30,9 +31,10 @@ const messages = (state, esc) => state.messages.length ? state.messages.map(m =>
 export function gameRoomMarkup(state, chrome, helpers) {
   const { esc, botLevel, chatDraft } = helpers, game = games[state.kind];
   const lobby = state.status === 'lobby', invite = state.status !== 'playing' && state.players.length < state.max;
-  return `${chrome}<div class="waiting-layout game-room" data-game-kind="${esc(state.kind)}"><section class="game-stage" aria-labelledby="game-status">
+  return `${chrome}<div class="waiting-layout game-room" data-game-kind="${esc(state.kind)}" data-status="${esc(state.status)}"><section class="game-stage" aria-labelledby="game-status">
       ${seats(state, game, helpers)}
       <h2 id="game-status" class="game-status${state.turn === state.me ? ' game-status-turn' : ''}" role="status" tabindex="-1">${esc(gameStatus(state))}</h2>
+      ${lobby || !game.note ? '' : `<p class="game-note" role="status">${esc(game.note(state))}</p>`}
       ${lobby ? '' : `<div class="game-board">${game.board(state, esc)}</div>`}
       ${actions(state, botLevel)}
       ${invite ? '<section class="waiting-friends invite-friends" aria-labelledby="waiting-friends-title"><h3 id="waiting-friends-title">Invite your friends</h3><div data-invite-friends="table"></div></section>' : ''}

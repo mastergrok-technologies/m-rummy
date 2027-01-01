@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/tictactoe.php';
+require_once __DIR__ . '/ludo.php';
 
 /**
  * Games other than rummy (docs/GAMES.md). They sit at the same tables: seats, codes, invites, chat, voice, presence and
@@ -13,10 +14,16 @@ require_once __DIR__ . '/tictactoe.php';
  *   KIND_left(&$room, $i)         player $i is about to leave during a round
  *   KIND_public($room, $i)        'play' as player $i may see it
  */
-const GAMES = ['tictactoe' => ['name' => 'Tic Tac Toe', 'min' => 2, 'max' => 2]];
+const GAMES = [
+    'tictactoe' => ['name' => 'Tic Tac Toe', 'min' => 2, 'max' => 2],
+    'ludo' => ['name' => 'Ludo', 'min' => 2, 'max' => 4],
+];
 /** What a player may do at such a table besides leaving, chat and voice. */
 const GAME_ACTIONS = ['start', 'addBot', 'removeBot', 'move', 'leave', 'chat', 'voice'];
 const GAME_BOT_MS = 1200;
+/** After this many missed turns in a row a player's turns are short, so friends need not wait a minute for each. */
+const GAME_MISSES = 2;
+const GAME_ABSENT_MS = 8000;
 
 function game_name(array $room): string { return GAMES[$room['kind'] ?? '']['name'] ?? 'Rummy'; }
 /**
@@ -39,6 +46,7 @@ function game_start(array &$room, string $id, array $accountIds = []): void {
     rummy_require($room['round'] > 0 ? rummy_find($room, $id) !== null : $room['host'] === $id, 'Only the host can start the game.');
     rummy_require($room['status'] !== 'playing', 'A game is already in progress.');
     rummy_require(count($room['players']) >= GAMES[$room['kind']]['min'], 'Invite a friend or add a practice bot first.');
+    foreach ($room['players'] as &$p) $p['missed'] = 0; unset($p);
     $room['round']++; $room['status'] = 'playing'; $room['phase'] = 'play'; $room['result'] = null; $room['pointsSettled'] = false;
     $room['roundId'] = bin2hex(random_bytes(16));
     $room['rewardParticipants'] = array_values(array_intersect(array_column(array_filter($room['players'], fn($p) => !$p['bot']), 'id'), array_map('strval', $accountIds)));
@@ -47,7 +55,8 @@ function game_start(array &$room, string $id, array $accountIds = []): void {
     rummy_log($room, game_name($room) . ' started. ' . $room['players'][$room['turn']]['name'] . ' goes first.');
 }
 function game_clock(array &$room): void {
-    $room['deadline'] = rummy_now() + ($room['players'][$room['turn']]['bot'] ? GAME_BOT_MS : rummy_rule('turn_seconds') * 1000);
+    $player = $room['players'][$room['turn']];
+    $room['deadline'] = rummy_now() + ($player['bot'] ? GAME_BOT_MS : (($player['missed'] ?? 0) >= GAME_MISSES ? GAME_ABSENT_MS : rummy_rule('turn_seconds') * 1000));
 }
 /** The next seat's turn. */
 function game_next(array &$room): void {
@@ -58,6 +67,7 @@ function game_move(array &$room, string $id, array $input): void {
     rummy_require(isset($room['kind']), 'Unknown table action.');
     rummy_require($room['status'] === 'playing', 'No game in progress.');
     $i = rummy_find($room, $id); rummy_require($room['turn'] === $i, 'Wait for your turn.');
+    $room['players'][$i]['missed'] = 0;
     ($room['kind'] . '_move')($room, $i, $input);
 }
 /** $winner: a seat, or null for a draw. 'total' counts a player's wins at this table. */
@@ -71,6 +81,7 @@ function game_finish(array &$room, ?int $winner, string $reason, array $more = [
 function game_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
     $player = $room['players'][$room['turn']];
+    if (!$player['bot']) $room['players'][$room['turn']]['missed'] = ($player['missed'] ?? 0) + 1;
     ($room['kind'] . '_tick')($room);
     if (!$player['bot']) rummy_log($room, "A missed turn was played automatically for {$player['name']}.");
     return true;
