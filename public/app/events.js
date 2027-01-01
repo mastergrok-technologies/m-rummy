@@ -114,7 +114,7 @@ export function install() {
       case 'submit': await submitCards(); break;
       case 'watch': S.watching = watching(S.state, S.watching).next?.id || ''; S.selected.clear(); renderRoom(); break;
       case 'newGame': await action('newGame'); break;
-      case 'start': enterTableFullscreen(); await action('start'); break;
+      case 'start': if (!S.state.kind) enterTableFullscreen(); await action('start'); break;
       case 'addBot': await action('addBot', { level: S.botLevel }); break;
     }
   });

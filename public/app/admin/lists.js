@@ -6,7 +6,7 @@ const states = { lobby: 'Waiting to start', playing: 'Playing', finished: 'Betwe
 export async function tables(act, openPlayer) {
   const { tables: list } = await call(null, { view: 'tables' });
   $('#tables-list').replaceChildren(...list.map(table => h('section', { className: 'panel' },
-    h('h3', {}, `Table ${table.code}`), h('p', {}, `${modeLabel(table.mode, table.target)}${table.quick ? ', Quick Play' : ''}. ${states[table.status] || table.status}${table.round ? `, round ${table.round}` : ''}. Last move ${when(table.updatedAt)}.`),
+    h('h3', {}, `Table ${table.code}`), h('p', {}, `${table.game || modeLabel(table.mode, table.target)}${table.quick ? ', Quick Play' : ''}. ${states[table.status] || table.status}${table.round ? `, round ${table.round}` : ''}. Last move ${when(table.updatedAt)}.`),
     h('ul', { className: 'list' }, ...table.players.map(seat => h('li', { className: 'row' }, h('span', {}, seat.username ? button(seat.name, () => openPlayer(seat.username)) : h('strong', {}, seat.name), h('small', {}, seat.bot ? 'Bot' : seat.host ? 'Host' : '')), h('span', { className: 'figure' }, `${count(seat.total)} penalty`)))),
     button('Close this table', async event => { const pressed = event.currentTarget; if (await ask(`Close table ${table.code}?`, 'The game stops for everyone at it. No play points move for a round in progress.', 'Close table')) act(pressed, { action: 'closeTable', code: table.code }, `Table ${table.code} is closed.`); }, 'danger'))), ...(list.length ? [] : [empty('No tables are open.')]));
 }

@@ -123,6 +123,7 @@ export function dropConsequence(state) {
 export function leaveConsequence(state) {
   const me = state?.players?.find(player => player.id === state.me);
   if (state?.status !== 'playing' || !me || me.spectator || me.dropped) return 'Your seat will be released. If you’re the host, another friend takes over.';
+  if (state.kind) return 'You give up this game and leave the table.';
   if (state.showdown) return state.showdown.id === state.me ? 'You declared, so you still win this round.' : 'Your cards are scored as they best fit together, and you leave the table.';
   return `This round counts as a drop: you’ll take ${dropCost(state, me.turns)} points and leave the table.`;
 }

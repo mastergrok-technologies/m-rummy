@@ -64,6 +64,7 @@ test('confirmation snapshots reject changed turns and penalties but tolerate cha
   assert.notEqual(confirmationProblem(drop,{...drawing,players:[{id:'me',turns:1}]}),'');
   assert.notEqual(confirmationProblem(drop,state),'');
   const lobby={...state,status:'lobby'},leave=confirmationIntent(lobby,'leave');assert.equal(confirmationProblem(leave,lobby),'');assert.notEqual(confirmationProblem(leave,state),'');
+  assert.equal(confirmationProblem(confirmationIntent(state,'leave'),state),''); // Leaving in the middle of a round is allowed.
   assert.match(confirmationDetails(drawing,'drop',null,esc),/20 penalty points/);assert.match(confirmationDetails(lobby,'leave',null,esc),/other joined tables remain/);
 });
 
