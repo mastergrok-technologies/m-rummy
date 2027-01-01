@@ -50,6 +50,7 @@ export function GameTable({ game }) {
           <Badge room={room} player={player} /></View>)}
           {space && Array.from({ length: room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</View>
         <Text strong accessibilityLiveRegion="polite" style={[styles.status, myTurn && { color: color.marigold }, !game.connected && { color: color.danger }]}>{game.connected ? gameStatus(room) : 'Reconnecting…'}</Text>
+        {!lobby && !!info.note?.(room) && <Text style={styles.note}>{info.note(room)}</Text>}
         {!lobby && <Board room={room} busy={busy} onMove={move} />}
         {!playing && (room.round > 0 || host) && <Button title={room.round ? 'Play again' : 'Start game'} busy={busy} disabled={room.players.length < room.min} onPress={() => game.act('start')} />}
       </View>
@@ -69,5 +70,5 @@ const styles = StyleSheet.create({
   stage: { gap: 14, padding: 12, borderRadius: 22, backgroundColor: color.felt, borderWidth: 1.5, borderColor: color.brass },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, seat: { flexGrow: 1, flexBasis: '46%', minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(0,0,0,.2)', borderWidth: 2, borderColor: 'transparent' },
   active: { borderColor: color.marigold }, empty: { justifyContent: 'center', backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: '#ffffff66' }, small: { fontSize: 12.5, color: '#dcefe6' },
-  status: { textAlign: 'center', fontSize: 21 },
+  status: { textAlign: 'center', fontSize: 21 }, note: { textAlign: 'center', marginTop: -10, color: '#dcefe6' },
 });

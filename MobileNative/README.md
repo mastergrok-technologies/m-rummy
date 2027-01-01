@@ -28,7 +28,8 @@ needs an Apple developer account, plus Xcode or Expo's cloud builds.
   cards, changing your username or password, deleting your account, feedback, sound, vibration, how to play.
 - **Inviting friends** without a code: tick them in Create a table, or tap Invite in the waiting room. A new invite pops up over any page
   (`src/social/InvitePopup.js`); at a table it is a short message. Admin messages show on the Play tab.
-- **More games**: tiles on the Play tab choose the game; Tic Tac Toe is the first besides rummy ([GAMES.md](../docs/GAMES.md)). These tables stay upright.
+- **More games**: tiles on the Play tab choose the game; Tic Tac Toe and Ludo so far ([GAMES.md](../docs/GAMES.md)). The practice server
+  has no Ludo: to try it, run the website's server (`npm run dev` in the main folder) and point the app at it. These tables stay upright.
 - **Waiting room**: seats, bots and their level, game choice, friends to invite, Quick Play countdown. A Pool host can start before everyone is there; late
   friends join at the next deal.
 - **The table**: turns sideways by itself; drag cards to rearrange, to **Declare** (left) or **Discard** (right); or tap a card
