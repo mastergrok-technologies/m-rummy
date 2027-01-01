@@ -20,13 +20,13 @@ export function GameHome({ game, kind, full, children }) {
   const { botLevel, botCount } = useSettings(), info = games[kind], bots = countFor(info, botCount), mine = { played: 0, won: 0, drawn: 0, ...game.account?.games?.[kind] };
   return <>
     <View style={styles.felt}><Text display style={{ fontSize: 30, lineHeight: 40 }}>{info.name}</Text><Text style={styles.onFelt}>{info.lead}</Text>
-      <Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} />
+      {info.noBots ? <Text style={styles.onFelt}>For people only. Create a table below and share its code.</Text> : <><Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} />
       {info.manyBots && <Choice label="Number of bots" choices={botCounts(info).map(count => [count, count === 1 ? '1 bot' : `${count} bots`])} value={bots} onChange={count => saveSettings({ botCount: count })} />}
-      <Button title={info.manyBots ? 'Play against bots' : 'Play against a bot'} busy={game.busy} disabled={full} onPress={() => game.playBot(kind, botLevel, info.manyBots ? bots : 1)} />
+      <Button title={info.manyBots ? 'Play against bots' : 'Play against a bot'} busy={game.busy} disabled={full} onPress={() => game.playBot(kind, botLevel, info.manyBots ? bots : 1)} /></>}
       {full && <Text style={styles.onFelt}>You’re still at a table. Open it under Tables and leave it before you start another game.</Text>}</View>
     {children}
     <View style={styles.record}>{[['Played', mine.played], ['Won', mine.won], ...(info.noDraws ? [] : [['Drawn', mine.drawn]])].map(([label, value]) => <View key={label} style={{ flex: 1 }}><Text strong style={{ fontSize: 21 }}>{number(value)}</Text><Text soft>{label}</Text></View>)}</View>
-    <Text soft style={{ textAlign: 'center', fontSize: 13 }}>{info.points || 'Just for fun: no play points.'} Games with bots are not counted.</Text>
+    <Text soft style={{ textAlign: 'center', fontSize: 13 }}>{info.points || 'Just for fun: no play points.'}{info.noBots ? '' : ' Games with bots are not counted.'}</Text>
   </>;
 }
 const styles = StyleSheet.create({
