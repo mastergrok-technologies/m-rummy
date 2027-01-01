@@ -5,6 +5,8 @@ import { esc } from './helpers.mjs';
 import { gameKey, gameKinds, games, rummy } from '../../public/ui/games/catalog.js';
 import { dieFace, ludoBoard, ludoMotion, ludoPoint, ludoTokens } from '../../public/ui/games/ludo.js';
 import { markedNumbers, prizeStates, spokenCall, ticketNumbers } from '../../public/ui/games/tambola.js';
+import { pattiActions, pattiChange, pattiHands } from '../../public/ui/games/teenpatti.js';
+import { passbookMarkup } from '../../public/ui/profile.js';
 import { gameHomeMarkup, gameGuideMarkup, gamePickerMarkup } from '../../public/ui/games/home.js';
 import { gameRoomMarkup, gameStatus } from '../../public/ui/games/room.js';
 import { homeMarkup, homeTablesMarkup } from '../../public/ui/home.js';
@@ -116,4 +118,33 @@ test('the caller, the result and the wrong claim are put in words', () => {
 });
 test('a big table shows one open seat, and a game without turns is polled at the calm pace', () => {
   assert.equal(tambolaRoom({}, none(), { status: 'lobby', play: null }).match(/game-seat-open/g).length, 1); assert.equal(pollDelay(tambolaState()), 1200); assert.equal(pollDelay(state({ turn: 'you' })), 500);
+});
+
+const hand = spec => spec.split(' ').map(c => ({ suit: c[0], rank: Number(c.slice(1)) }));
+const pattiPlay = play => ({ pot: 60, limit: 1000, stake: 20, real: true, put: { me: 10, you: 50 }, seen: {}, packed: {}, dealt: true, hand: null, handName: null, left: 990, compared: {}, side: null, last: null, options: { pack: true, bet: 20, raise: 40 }, ...play });
+const pattiState = (play, extra) => ({ ...state(), kind: 'teenpatti', min: 3, max: 6, play: pattiPlay(play), ...extra });
+const pattiRoom = (play, extra) => gameRoomMarkup(pattiState(play, extra), '', { esc, seatAvatar: () => '', botLevel: 'medium', chatDraft: '' });
+test('Teen Patti offers what the server allows, with the price, and shows backs until you look', () => {
+  assert.deepEqual(pattiActions(pattiState()).map(one => one.label), ['Pack', 'Raise · 40', 'Blind · 20']);
+  const blind = pattiRoom(); assert.equal(blind.match(/patti-back"/g).length, 3); assert.match(blind, /\{"move":"see"\}/); assert.match(blind, /You have 990 play points left/); assert.doesNotMatch(blind, / style=/);
+  const seen = { seen: { me: true }, hand: hand('S1 H12 D5'), handName: 'High card', options: { pack: true, bet: 40, show: 40 } }, html = pattiRoom(seen);
+  assert.match(html, /aria-label="ace of spades"/); assert.match(html, /patti-red" role="img" aria-label="queen of hearts"/); assert.doesNotMatch(html, /"move":"see"|patti-back"/); assert.match(html, /Chaal · 40/); assert.match(html, /Show · 40/);
+  assert.deepEqual(pattiActions(pattiState({ options: { pack: true, bet: 0, all: true } })).map(one => one.label), ['Pack', 'Everyone shows · 0']); assert.deepEqual(pattiActions(pattiState({ options: {} })), []);
+});
+test('a side show is asked, answered, and its cards named', () => {
+  const asked = { side: { from: 'you', to: 'me' }, options: { answer: true } }; assert.deepEqual(pattiActions(pattiState(asked)).map(one => one.move), ['decline', 'accept']); assert.equal(gameStatus(pattiState(asked)), '<b>You</b> asks you for a side show'); assert.doesNotMatch(pattiRoom(asked), /<b>You<\/b>/);
+  const after = { packed: { you: true }, compared: { you: hand('S2 H2 D3') }, options: {} }; assert.deepEqual(pattiHands(pattiState(after)).map(one => [one.id, one.rank]), [['you', 'Side show']]); assert.match(pattiRoom(after), /<b>Packed<\/b> 50/);
+});
+test('the end names the winner, shows the hands, and says what it did to my points', () => {
+  const result = { winner: 'you', winners: ['you'], names: ['Ann'], winnerName: 'Ann', reason: 'show', pot: 1100, real: true, hands: { you: { cards: hand('S7 H7 D7'), name: 'Trail' }, me: { cards: hand('S2 H2 D3'), name: 'Pair' } }, deltas: { me: -60, you: 60 } };
+  const over = more => pattiState({ options: {} }, { status: 'finished', turn: null, result: { ...result, ...more } });
+  assert.equal(gameStatus(over()), 'Ann wins the pot of 1,100'); assert.equal(pattiChange(over()), '−60 play points'); assert.equal(pattiChange(over({ real: false })), 'Pretend chips: no play points moved.'); assert.equal(pattiHands(over()).length, 2);
+  assert.equal(gameStatus(over({ winners: ['me', 'you'], names: ['Me', 'Ann'] })), 'You share the pot'); assert.match(pattiRoom({ options: {} }, { status: 'finished', turn: null, result }), /Trail · wins/);
+});
+test('the home page says what Teen Patti is played for and offers enough bots', () => {
+  const html = gameHomeMarkup('teenpatti', { games: {} }, 'medium', String, 1); assert.match(html, /data-bot-count="2" aria-pressed="true"/); assert.match(html, /With friends the pot is play points/); assert.doesNotMatch(html, /Just for fun/); assert.match(gameHomeMarkup('tambola', { games: {} }, 'medium', String, 5), /data-bot-count="1" aria-pressed="true"/);
+});
+test('points history names the game and the pot', () => {
+  const html = passbookMarkup({ history: [{ id: 'teenpatti:1:me', kind: 'teenpatti', type: 'loss', amount: -60, balance: 40, round: 2, room: '12345', time: 1, match: { winner: '<i>Ann', pot: 110, penalty: null } }], historyTotal: 1 }, 0, esc, String);
+  assert.match(html, /Teen Patti played/); assert.match(html, /Paid into the pot/); assert.match(html, /<dd>110<\/dd>/); assert.match(html, /&lt;i>Ann/); assert.doesNotMatch(html, /round penalty<|NaN|undefined/);
 });
