@@ -2,7 +2,7 @@
 import { confirmationDetails, confirmationIntent, confirmationProblem } from '../ui/table-flows.js';
 import { quickSeconds } from '../ui/quick-play.js';
 import { modeBadgeMarkup } from '../ui/game-modes.js';
-import { avatarSource } from '../ui/avatars.js';
+import { seatPicture } from '../ui/avatars.js';
 import { syncWaitingFriends } from './invites.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
 import { gameplayMarkup } from '../ui/gameplay.js';
@@ -98,8 +98,8 @@ export function roomChrome(playing = false) {
 }
 // Use each player's stable seat index across waiting and active boards.
 export function seatAvatar(player) {
-  const i = S.state.players.findIndex(p => p.id === player.id) % 6; // Six pictures; bigger tables use them again.
-  return player.bot ? '<span aria-hidden="true">✦</span>' : `<img data-avatar-player="${esc(player.id)}" src="${avatarSource(player.avatar) || `/assets/figma/avatar-${i + 1}.${[1, 2, 3].includes(i) ? 'svg' : 'png'}`}" alt="" width="96" height="96">`;
+  const i = S.state.players.findIndex(p => p.id === player.id);
+  return player.bot ? '<span aria-hidden="true">✦</span>' : `<img data-avatar-player="${esc(player.id)}" src="${seatPicture(player, i)}" alt="" width="96" height="96">`;
 }
 export function sidebarChatPosition() {
   const messages = document.querySelector('#messages');

@@ -1,6 +1,6 @@
 /** Presence, control state, table actions, voice chat wiring and the polling loop. */
 import { showNotice } from './notice.js';
-import { avatarSource } from '../ui/avatars.js';
+import { seatPicture } from '../ui/avatars.js';
 import { watching, arrangedGroups, gameplayGuidance, presencePresentation } from '../board-state.js';
 import { declarationStatus } from '../ui/panels/declaration.js';
 import { seatVoiceState, voiceBarMarkup } from '../ui/voice.js';
@@ -15,7 +15,7 @@ export function updatePresence() {
   for (const image of document.querySelectorAll('[data-avatar-player]')) {
     const i = S.state.players.findIndex(p => p.id === image.dataset.avatarPlayer);
     if (i < 0) continue;
-    const source = avatarSource(S.state.players[i].avatar) || `/assets/figma/avatar-${i + 1}.${[1, 2, 3].includes(i) ? 'svg' : 'png'}`;
+    const source = seatPicture(S.state.players[i], i);
     if (image.getAttribute('src') !== source) image.src = source;
   }
   for (const badge of document.querySelectorAll('[data-presence-player]')) {
