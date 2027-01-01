@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedbackCues, leaveConsequence } from '../../../public/board-state.js';
@@ -21,6 +21,10 @@ import { color } from '../theme.js';
 import { feel } from '../feel.js';
 import { boards } from './boards.js';
 
+/** A big table's seats run sideways, so the game keeps the screen. */
+function Seats({ wide, children }) {
+  return wide ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{children}</ScrollView> : <View style={styles.seats}>{children}</View>;
+}
 /** The table for every game besides rummy, upright: waiting, playing and finished. */
 export function GameTable({ game }) {
   useKeepAwake();
@@ -43,15 +47,15 @@ export function GameTable({ game }) {
       <View style={styles.head}><IconButton icon="back" label="Back to your tables" onPress={game.minimise} /><View style={{ flex: 1 }}><Text display numberOfLines={1} style={{ fontSize: 24, lineHeight: 33 }}>{info.name}</Text><Text soft selectable>{room.round ? `Game ${room.round}, table ` : 'Table '}{room.code}</Text></View>
         <VoiceButton game={game} /><IconButton icon="chat" label="Table talk" count={game.unread} onPress={() => setOpen('chat')} /><IconButton icon="menu" label="Rules and settings" onPress={() => setOpen('menu')} /></View>
       <View style={styles.stage}>
-        <View style={styles.seats}>{room.players.map((player, i) => <View key={player.id} style={[styles.seat, (player.id === room.turn || room.result?.winner === player.id) && styles.active]}>
+        <Seats wide={room.max > 4}>{room.players.map((player, i) => <View key={player.id} style={[styles.seat, room.max > 4 && styles.wide, (player.id === room.turn || (room.result?.winners || [room.result?.winner]).includes(player.id)) && styles.active]}>
           <View><Avatar person={player} seat={i} size={36} /><VoiceMark mark={voiceMark(game, player.id)} /></View>
           <View style={{ flex: 1 }}><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text>{player.id === room.turn ? <Clock deadline={room.deadline} offset={clockOffset} style={{ color: color.marigold }} /> : <Text numberOfLines={1} style={styles.small}>{player.bot ? `Bot, ${player.level || 'medium'}` : ['away', 'offline'].includes(player.presence) ? 'Away' : `${player.total} ${player.total === 1 ? 'win' : 'wins'}`}</Text>}
             {host && player.bot && !playing && <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${player.name}`} disabled={busy} hitSlop={10} onPress={() => game.act('removeBot', { playerId: player.id })}><Text style={{ fontSize: 13, color: color.danger }}>Remove</Text></Pressable>}</View>
           <Badge room={room} player={player} /></View>)}
-          {space && Array.from({ length: room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</View>
+          {space && Array.from({ length: room.max > 4 ? 1 : room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, room.max > 4 && styles.wide, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</Seats>
         <Text strong accessibilityLiveRegion="polite" style={[styles.status, myTurn && { color: color.marigold }, !game.connected && { color: color.danger }]}>{game.connected ? gameStatus(room) : 'Reconnecting…'}</Text>
         {!lobby && !!info.note?.(room) && <Text style={styles.note}>{info.note(room)}</Text>}
-        {!lobby && <Board room={room} busy={busy} onMove={move} />}
+        {!lobby && <Board room={room} busy={busy} onMove={move} offset={clockOffset} say={game.say} />}
         {!playing && (room.round > 0 || host) && <Button title={room.round ? 'Play again' : 'Start game'} busy={busy} disabled={room.players.length < room.min} onPress={() => game.act('start')} />}
       </View>
       {lobby && <VoiceBar game={game} />}
@@ -69,6 +73,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 }, heading: { fontSize: 18 },
   stage: { gap: 14, padding: 12, borderRadius: 22, backgroundColor: color.felt, borderWidth: 1.5, borderColor: color.brass },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, seat: { flexGrow: 1, flexBasis: '46%', minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 9, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(0,0,0,.2)', borderWidth: 2, borderColor: 'transparent' },
-  active: { borderColor: color.marigold }, empty: { justifyContent: 'center', backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: '#ffffff66' }, small: { fontSize: 12.5, color: '#dcefe6' },
+  wide: { flexGrow: 0, flexBasis: 'auto', width: 158 }, active: { borderColor: color.marigold }, empty: { justifyContent: 'center', backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: '#ffffff66' }, small: { fontSize: 12.5, color: '#dcefe6' },
   status: { textAlign: 'center', fontSize: 21 }, note: { textAlign: 'center', marginTop: -10, color: '#dcefe6' },
 });

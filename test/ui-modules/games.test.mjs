@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 import { esc } from './helpers.mjs';
 import { gameKey, gameKinds, games, rummy } from '../../public/ui/games/catalog.js';
 import { dieFace, ludoBoard, ludoMotion, ludoPoint, ludoTokens } from '../../public/ui/games/ludo.js';
+import { markedNumbers, prizeStates, spokenCall, ticketNumbers } from '../../public/ui/games/tambola.js';
 import { gameHomeMarkup, gameGuideMarkup, gamePickerMarkup } from '../../public/ui/games/home.js';
 import { gameRoomMarkup, gameStatus } from '../../public/ui/games/room.js';
 import { homeMarkup, homeTablesMarkup } from '../../public/ui/home.js';
 import { inviteWords, tableInviteMarkup } from '../../public/ui/friends.js';
-import { leaveConsequence } from '../../public/board-state.js';
+import { leaveConsequence, pollDelay } from '../../public/board-state.js';
 
 const state = extra => ({ kind: 'tictactoe', code: '12345', host: 'me', me: 'me', status: 'playing', round: 1, turn: 'me', min: 2, max: 2, messages: [], result: null,
   players: [{ id: 'me', name: 'Me', bot: false, total: 1 }, { id: 'you', name: '<b>You</b>', bot: false, total: 0 }], play: { cells: ['X', '', '', '', 'O', '', '', '', ''], marks: { me: 'X', you: 'O' }, last: 4 }, ...extra });
@@ -90,4 +91,29 @@ test('a token walks through every square, and one sent back goes straight to its
 test('Ludo offers one to three bots and has no draws', () => {
   const html = gameHomeMarkup('ludo', { games: {} }, 'medium', String, 3); assert.match(html, /data-bot-count="3" aria-pressed="true"/); assert.match(html, /Play against bots/); assert.doesNotMatch(html, /Drawn/); assert.doesNotMatch(gameHomeMarkup('tictactoe', {}, 'medium', String), /data-bot-count/);
   assert.match(gameStatus(ludoState({ status: 'finished', turn: null, result: { winner: 'me', reason: 'left' } })), /everyone else left/);
+});
+
+const ticket = [[1, 0, 20, 0, 40, 0, 60, 0, 80], [0, 11, 0, 31, 0, 51, 0, 71, 81], [2, 12, 0, 32, 0, 52, 61, 0, 0]], none = () => ({ marks: new Set(), auto: false, aloud: false });
+const tambolaState = (play, extra) => ({ ...state(), kind: 'tambola', max: 10, turn: null, play: { ticket, called: [5, 20, 1], wins: {}, last: null, open: ['five', 'top', 'middle', 'bottom', 'house'], waiting: false, ...play }, ...extra });
+const tambolaRoom = (play, local = none(), extra) => gameRoomMarkup(tambolaState(play, extra), '', { esc, seatAvatar: () => '', botLevel: 'medium', chatDraft: '', local });
+test('a Tambola ticket shows its 15 numbers and only marks what was called', () => {
+  const one = tambolaState(); assert.equal(ticketNumbers(one).length, 15); assert.deepEqual([...markedNumbers(one, { marks: new Set([20, 40]), auto: false })], [20]); assert.deepEqual([...markedNumbers(one, { marks: new Set(), auto: true })], [1, 20]);
+  const html = tambolaRoom({}, { ...none(), marks: new Set([20]) }); assert.equal(html.match(/data-mark=/g).length, 15); assert.equal(html.match(/tambola-blank/g).length, 12); assert.match(html, /tambola-marked" data-mark="20" aria-pressed="true"/); assert.match(html, /data-mark="1" aria-pressed="false"/);
+  // Nothing hints that 1 has been called too: noticing it is the game.
+  assert.equal(html.match(/tambola-marked/g).length, 1); assert.match(tambolaRoom({}, { ...none(), auto: true }), /data-mark="1" aria-pressed="true" disabled/); assert.doesNotMatch(html, / style=/);
+});
+test('prizes can be claimed while open, shared on the same number, and name their winners', () => {
+  const win = (ids, names) => ({ wins: { top: { at: 3, ids, names } } });
+  assert.match(tambolaRoom(), /data-game-move='\{"claim":"house"\}'>/); assert.equal(tambolaRoom({ waiting: true }).match(/"claim":"\w+"\}' disabled/g).length, 5);
+  assert.match(tambolaRoom(win(['you'], ['<i>Ann'])), /Share with &lt;i>Ann/); assert.match(tambolaRoom({ ...win(['you'], ['Ann']), open: ['five'] }), /tambola-taken" data-game-move='\{"claim":"top"\}' disabled/);
+  assert.deepEqual(prizeStates(tambolaState({ ...win(['me', 'you'], ['Me', 'Ann']), open: [] }))[1].names, ['You', 'Ann']); assert.match(tambolaRoom(win(['me'], ['Me'])), /aria-label="1 prize this game"/);
+});
+test('the caller, the result and the wrong claim are put in words', () => {
+  const over = (result, me = 'me') => gameStatus(tambolaState({}, { status: 'finished', me, result }));
+  assert.equal(gameStatus(tambolaState()), 'Number 1'); assert.equal(gameStatus(tambolaState({ called: [] })), 'Get ready…'); assert.equal(over({ winner: 'me', winners: ['me'], names: ['Me'], reason: 'house' }), 'Full House! You win'); assert.match(over({ winner: 'me', winners: ['me', 'you'], names: ['Me', 'Ann'], reason: 'house' }), /share/);
+  assert.equal(over({ winner: 'me', winners: ['me'], names: ['Me'], reason: 'house' }, 'you'), 'Full House for Me'); assert.equal(over({ winner: null, reason: 'unclaimed' }), 'Nobody claimed Full House'); assert.match(over({ winner: 'me', reason: 'left' }), /everyone else left/);
+  assert.equal(games.tambola.note(tambolaState({ last: { what: 'wrong', id: 'you', name: 'Ann', prize: 'house' } })), 'Ann claimed Full House too early'); assert.equal(spokenCall(7), 'Single number 7'); assert.equal(spokenCall(45), '45');
+});
+test('a big table shows one open seat, and a game without turns is polled at the calm pace', () => {
+  assert.equal(tambolaRoom({}, none(), { status: 'lobby', play: null }).match(/game-seat-open/g).length, 1); assert.equal(pollDelay(tambolaState()), 1200); assert.equal(pollDelay(state({ turn: 'you' })), 500);
 });

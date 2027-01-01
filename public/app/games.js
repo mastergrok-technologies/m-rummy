@@ -1,5 +1,6 @@
 /** Games besides rummy: the chosen game on the home page, their table, and their moves. Markup is in ui/games/. */
 import { gameKey, gameName, games } from '../ui/games/catalog.js';
+import { spokenCall, ticketNumbers } from '../ui/games/tambola.js';
 import { gameRoomMarkup } from '../ui/games/room.js';
 import { S, app, esc, feedback, request, toast } from './core.js';
 import { accept, showHome } from './home.js';
@@ -28,15 +29,44 @@ function placePieces() {
     el.animate(frames, { duration: sentBack ? 300 : duration, delay: sentBack ? wait : 0, fill: 'backwards', easing: 'linear' }); if (!sentBack) wait = Math.max(wait, duration);
   }
 }
-const focusKey = el => el?.dataset.gameMove || el?.dataset.remove || el?.dataset.friendInvite || el?.dataset.botLevel || el?.dataset.action || '';
+/** What this player marked and chose, on this device only: marks for one round of one table, the two switches for good. */
+const local = { key: '', marks: new Set(), auto: false, aloud: false, heard: 0 };
+function syncLocal() {
+  const key = `mr-marks-${S.state.code}-${S.state.round}`, called = S.state.play?.called || [];
+  if (local.key !== key) {
+    local.key = key; local.heard = called.length; local.marks = new Set();
+    try { local.marks = new Set(JSON.parse(sessionStorage.getItem(key) || '[]')); } catch { /* Marked again by hand. */ }
+  }
+  // Only a number called while you look on is read out, not the ones you missed.
+  if (called.length > local.heard) { if (local.aloud && S.state.status === 'playing') say(spokenCall(called.at(-1))); local.heard = called.length; }
+}
+function say(text) {
+  if (!('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const words = new SpeechSynthesisUtterance(text); words.lang = 'en-IN'; speechSynthesis.speak(words); } catch { /* The number is on screen. */ }
+}
+function mark(number) {
+  if (!S.state.play.called.includes(number)) { feedback('error'); toast(`${number} has not been called yet.`, true); return; }
+  if (!local.marks.delete(number)) { local.marks.add(number); feedback('discard'); }
+  try { sessionStorage.setItem(local.key, JSON.stringify([...local.marks])); } catch { /* Kept until the page closes. */ }
+  renderGameRoom();
+}
+function toggleLocal(name) {
+  local[name] = !local[name]; try { localStorage.setItem(`mr-tambola-${name}`, local[name] ? 'on' : 'off'); } catch { /* Optional preference. */ }
+  // Numbers marked for you stay marked when you take over.
+  if (name === 'auto' && !local.auto) { const called = new Set(S.state.play.called); for (const number of ticketNumbers(S.state)) if (called.has(number)) local.marks.add(number); }
+  if (name === 'aloud' && local.aloud) say('Reading the numbers'); else if (name === 'aloud' && 'speechSynthesis' in window) speechSynthesis.cancel();
+  renderGameRoom();
+}
+const focusKey = el => el?.dataset.gameMove || el?.dataset.mark || el?.dataset.localToggle || el?.dataset.remove || el?.dataset.friendInvite || el?.dataset.botLevel || el?.dataset.action || '';
 export function renderGameRoom() {
   const focused = app.contains(document.activeElement) ? document.activeElement : null, key = focusKey(focused), voice = focusedVoiceControl(focused);
   const start = focused?.selectionStart, end = focused?.selectionEnd, chat = sidebarChatPosition(), pageY = scrollY;
-  const rules = app.querySelector('.game-rules')?.open, sameView = app.dataset.gameView === `${S.state.code}:${S.state.status}`;
+  const opened = new Map([...app.querySelectorAll('details[data-keep]')].map(el => [el.dataset.keep, el.open])), seatScroll = app.querySelector('.game-seats')?.scrollLeft || 0, sameView = app.dataset.gameView === `${S.state.code}:${S.state.status}`;
   app.className = 'room-page game-page'; app.dataset.gameView = `${S.state.code}:${S.state.status}`;
-  app.innerHTML = gameRoomMarkup(S.state, chrome(), { esc, seatAvatar, botLevel: S.botLevel, chatDraft: S.chatDraft });
+  if (games[S.state.kind].usesLocal) syncLocal();
+  app.innerHTML = gameRoomMarkup(S.state, chrome(), { esc, seatAvatar, botLevel: S.botLevel, chatDraft: S.chatDraft, local });
   placePieces();
-  if (sameView && rules !== undefined) app.querySelector('.game-rules').open = rules;
+  if (sameView) { for (const el of app.querySelectorAll('details[data-keep]')) if (opened.has(el.dataset.keep)) el.open = opened.get(el.dataset.keep); app.querySelector('.game-seats').scrollLeft = seatScroll; }
   restoreSidebarChat(chat); syncWaitingFriends(); renderTableSwitcher(); updateClock(); syncControls(true); syncVoice();
   if (focused?.id === 'chat-input') { const input = document.querySelector('#chat-input'); input.focus({ preventScroll: true }); input.setSelectionRange(start, end ?? start); }
   else if (focused?.id === 'messages') document.querySelector('#messages').focus({ preventScroll: true });
@@ -58,6 +88,7 @@ async function playBot(button) {
   finally { S.busy = false; syncControls(); }
 }
 export function install() {
+  try { for (const name of ['auto', 'aloud']) local[name] = localStorage.getItem(`mr-tambola-${name}`) === 'on'; } catch { /* Optional preference. */ }
   try { const saved = Number(localStorage.getItem('mr-bot-count')); if ([1, 2, 3].includes(saved)) S.botCount = saved; } catch { /* Optional preference. */ }
   try { S.homeGame = gameKey(localStorage.getItem('mr-game')); } catch { /* Optional preference. */ }
   app.addEventListener('click', async event => {
@@ -66,6 +97,8 @@ export function install() {
       S.botCount = Number(button.dataset.botCount); try { localStorage.setItem('mr-bot-count', S.botCount); } catch { /* Optional preference. */ }
       for (const one of app.querySelectorAll('[data-bot-count]')) one.setAttribute('aria-pressed', String(one === button));
     } else if (button.dataset.pickGame) { if (!S.busy) pickGame(button.dataset.pickGame); }
+    else if (button.dataset.mark) mark(Number(button.dataset.mark));
+    else if (button.dataset.localToggle) toggleLocal(button.dataset.localToggle);
     else if (button.hasAttribute('data-play-bot')) playBot(button);
     else if (button.dataset.gameMove) {
       // Every square is disabled while the move is sent, so the focus waits on the line that says whose turn it is.

@@ -52,7 +52,7 @@ export function cardDescription(card) {
   return `${rank} of ${({ H: 'hearts', D: 'diamonds', C: 'clubs', S: 'spades' })[card.suit] || 'cards'}`;
 }
 /** How long to wait before asking the server again: quickly while someone else is playing, so their move shows at once. */
-export const pollDelay = room => (room?.status === 'playing' && room.turn !== room.me ? 500 : 1200);
+export const pollDelay = room => (room?.status === 'playing' && room.turn && room.turn !== room.me ? 500 : 1200);
 /** Out of the round: the friend whose cards you chose to see, and who the Watch button shows next (null: your own cards). */
 export function watching(room, id) {
   const friends = room?.watch || [], at = friends.findIndex(friend => friend.id === id);
