@@ -17,14 +17,15 @@ export function GamePicker({ chosen }) {
 }
 /** The Play tab for a game besides rummy. */
 export function GameHome({ game, kind, full, children }) {
-  const { botLevel } = useSettings(), info = games[kind], mine = { played: 0, won: 0, drawn: 0, ...game.account?.games?.[kind] };
+  const { botLevel, botCount } = useSettings(), info = games[kind], mine = { played: 0, won: 0, drawn: 0, ...game.account?.games?.[kind] };
   return <>
     <View style={styles.felt}><Text display style={{ fontSize: 30, lineHeight: 40 }}>{info.name}</Text><Text style={styles.onFelt}>{info.lead}</Text>
       <Choice label="Bot level" choices={botLevels} value={botLevel} onChange={level => saveSettings({ botLevel: level })} />
-      <Button title="Play against a bot" busy={game.busy} disabled={full} onPress={() => game.playBot(kind, botLevel)} />
+      {info.manyBots && <Choice label="Number of bots" choices={[[1, '1 bot'], [2, '2 bots'], [3, '3 bots']]} value={botCount} onChange={count => saveSettings({ botCount: count })} />}
+      <Button title={info.manyBots ? 'Play against bots' : 'Play against a bot'} busy={game.busy} disabled={full} onPress={() => game.playBot(kind, botLevel, info.manyBots ? botCount : 1)} />
       {full && <Text style={styles.onFelt}>You’re still at a table. Open it under Tables and leave it before you start another game.</Text>}</View>
     {children}
-    <View style={styles.record}>{[['Played', mine.played], ['Won', mine.won], ['Drawn', mine.drawn]].map(([label, value]) => <View key={label} style={{ flex: 1 }}><Text strong style={{ fontSize: 21 }}>{number(value)}</Text><Text soft>{label}</Text></View>)}</View>
+    <View style={styles.record}>{[['Played', mine.played], ['Won', mine.won], ...(info.noDraws ? [] : [['Drawn', mine.drawn]])].map(([label, value]) => <View key={label} style={{ flex: 1 }}><Text strong style={{ fontSize: 21 }}>{number(value)}</Text><Text soft>{label}</Text></View>)}</View>
     <Text soft style={{ textAlign: 'center', fontSize: 13 }}>Just for fun: no play points. Games with bots are not counted.</Text>
   </>;
 }

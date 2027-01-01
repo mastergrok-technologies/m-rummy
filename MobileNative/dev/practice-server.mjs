@@ -164,7 +164,7 @@ async function handle(request, response, body) {
     if (op === 'invite') askedFriends.add(username);
     return { friends: friends.map(f => ({ ...f, invited: room && askedFriends.has(f.username) && !seatedNow(f) ? [room.code] : [], seated: seatedNow(f) ? [room.code] : [] })), people, requests, invites };
   }
-  if (route === 'create' && body.game) { need(body.game === 'tictactoe', 'Choose one of the games.'); newGame(session, body.game); if (body.bot) { actions.addBot(null, { level: body.bot }); openGame(); } askedFriends = new Set(body.invite); return view(session.id); }
+  if (route === 'create' && body.game) { need(body.game === 'tictactoe', 'The practice server has no Ludo. Use the website’s own server: npm run dev in the main folder.'); newGame(session, body.game); if (body.bot) { actions.addBot(null, { level: body.bot }); openGame(); } askedFriends = new Set(body.invite); return view(session.id); }
   if (route === 'create') { newRoom(session, body); askedFriends = new Set(body.invite); return view(session.id); }
   if (route === 'quickplay') { newRoom(session, body); Object.assign(room, { quick: true, quickStartAt: Date.now() + 8000 }); return view(session.id); }
   if (route === 'join' && body.invite) { need(invites.some(i => i.id === body.invite && i.code === body.code), 'That invite has expired. Ask your friend to invite you again.'); invites = []; newRoom(session); room.players.unshift(player('friend-priya', 'Priya', false)); room.host = 'friend-priya'; return view(session.id); }
