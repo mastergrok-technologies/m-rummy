@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/tictactoe.php';
 require_once __DIR__ . '/ludo.php';
 require_once __DIR__ . '/tambola.php';
+require_once __DIR__ . '/teenpatti.php';
 
 /**
  * Games other than rummy (docs/GAMES.md). They sit at the same tables: seats, codes, invites, chat, voice, presence and
@@ -15,11 +16,14 @@ require_once __DIR__ . '/tambola.php';
  *   KIND_left(&$room, $i)         player $i is about to leave during a round
  *   KIND_public($room, $i)        'play' as player $i may see it
  * 'together': there are no turns. KIND_start and KIND_tick set the deadline, and anyone may move at any time.
+ * KIND_free($input), if there is one: a move that never waits for your turn.
+ * KIND_settle(&$store, &$room), if there is one: play points, once, after a finished round.
  */
 const GAMES = [
     'tictactoe' => ['name' => 'Tic Tac Toe', 'min' => 2, 'max' => 2],
     'ludo' => ['name' => 'Ludo', 'min' => 2, 'max' => 4],
     'tambola' => ['name' => 'Tambola', 'min' => 2, 'max' => 10, 'together' => true],
+    'teenpatti' => ['name' => 'Teen Patti', 'min' => 3, 'max' => 6],
 ];
 /** What a player may do at such a table besides leaving, chat and voice. */
 const GAME_ACTIONS = ['start', 'addBot', 'removeBot', 'move', 'leave', 'chat', 'voice'];
@@ -29,6 +33,15 @@ const GAME_MISSES = 2;
 const GAME_ABSENT_MS = 8000;
 
 function game_together(array $room): bool { return !empty(GAMES[$room['kind'] ?? '']['together']); }
+/** Moves several players may make at the same moment, so they never depend on the table's version. */
+function game_anytime(array $room, mixed $action, array $input): bool {
+    if (game_together($room)) return in_array($action, ['move', 'chat', 'leave'], true);
+    return $action === 'move' && function_exists(($room['kind'] ?? '') . '_free') && ($room['kind'] . '_free')($input);
+}
+/** What each account at the table holds, for a game played for play points. Never shown to others. */
+function game_purses(array $store, array &$room): void {
+    if (isset($room['kind'])) foreach ($room['players'] as &$p) $p['purse'] = $p['bot'] ? null : ($store['users'][$p['id']]['points'] ?? null);
+}
 function game_name(array $room): string { return GAMES[$room['kind'] ?? '']['name'] ?? 'Rummy'; }
 /**
  * The games this client can show, from its X-Games header. A phone app or an open tab from before a game existed never
@@ -71,7 +84,7 @@ function game_next(array &$room): void {
 function game_move(array &$room, string $id, array $input): void {
     rummy_require(isset($room['kind']), 'Unknown table action.');
     rummy_require($room['status'] === 'playing', 'No game in progress.');
-    $i = rummy_find($room, $id); rummy_require(game_together($room) || $room['turn'] === $i, 'Wait for your turn.');
+    $i = rummy_find($room, $id); rummy_require($room['turn'] === $i || game_anytime($room, 'move', $input), 'Wait for your turn.');
     $room['players'][$i]['missed'] = 0;
     ($room['kind'] . '_move')($room, $i, $input);
 }
@@ -103,7 +116,7 @@ function game_leave(array &$room, string $id): void {
     foreach ($room['players'] as &$one) $one['total'] = 0; unset($one);
     rummy_log($room, $p['name'] . ' left the table.');
 }
-/** Wins and draws against people, for each game. Practice with bots is not counted, and no play points move. */
+/** Wins and draws against people, for each game. Practice with bots is not counted, and only a game with its own settle moves play points. */
 function game_settle(array &$store, array &$room): void {
     if ($room['status'] !== 'finished' || !empty($room['pointsSettled'])) return;
     $players = $room['rewardParticipants'] ?? [];
@@ -114,6 +127,7 @@ function game_settle(array &$store, array &$room): void {
         if (in_array($id, $room['result']['winners'] ?? [$room['result']['winner']], true)) $record['won']++; elseif ($room['result']['reason'] === 'draw') $record['drawn']++;
         $store['users'][$id]['games'][$room['kind']] = $record;
     }
+    if (function_exists($room['kind'] . '_settle')) ($room['kind'] . '_settle')($store, $room);
     $room['pointsSettled'] = true; $room['version']++;
 }
 function game_public(array $room, string $id): array {

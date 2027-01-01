@@ -79,8 +79,10 @@ function tambola_win(array &$room, array $player, string $prize): void {
 /** Time for the next number. Bots claim first; a Full House ends the game once others had the chance to share it. */
 function tambola_tick(array &$room): void {
     $play = &$room['play'];
+    // Once all the numbers are out, even a slow bot has seen them.
+    $lag = fn($p) => count($play['called']) === 90 ? 0 : TAMBOLA_BOT_LAG[$p['level'] ?? 'medium'];
     foreach ($room['players'] as $p) if ($p['bot']) {
-        $seen = array_slice($play['called'], 0, max(0, count($play['called']) - TAMBOLA_BOT_LAG[$p['level'] ?? 'medium']));
+        $seen = array_slice($play['called'], 0, max(0, count($play['called']) - $lag($p)));
         foreach (array_keys(TAMBOLA_PRIZES) as $prize) if (tambola_open($play, $prize, $p['id']) && tambola_missing($play['tickets'][$p['id']], $prize, $seen) === 0) tambola_win($room, $p, $prize);
     }
     if (isset($play['wins']['house'])) {

@@ -218,7 +218,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
             $bots = filter_var($input['bots'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => rummy_capacity($room) - 1]]);
             rummy_require($bots !== false, 'Choose how many bots to play against.');
             for ($i = 0; $i < $bots; $i++) rummy_bot($room, $id, $input['bot']);
-            rummy_start($room, $id, array_keys($store['users']));
+            game_purses($store, $room); rummy_start($room, $id, array_keys($store['users']));
         }
         $store['rooms'][$room['code']] = $room;
         rummy_invite_all($store, $id, $input['invite'] ?? null, $room['code']);
@@ -263,11 +263,11 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         return rummy_arrange($room, $id);
     }
     if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
-    // Several players submit at once after a declaration, and claim or chat at once in a game without turns, so those never depend on the version.
-    if ($action !== 'submit' && !(game_together($room) && in_array($action, ['move', 'chat', 'leave'], true)) && ($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
+    // Several players submit at once after a declaration, and claim or chat at once in a game without turns (game_anytime), so those never depend on the version.
+    if ($action !== 'submit' && !game_anytime($room, $action, $input) && ($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
         case 'move': game_move($room, $id, $input); break;
-        case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
+        case 'start': game_purses($store, $room); rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
         case 'addBot': rummy_bot($room, $id, $input['level'] ?? 'medium'); break;
         case 'removeBot':
             rummy_require($room['host'] === $id && $room['status'] !== 'playing', 'Only the host can remove bots between rounds.');
