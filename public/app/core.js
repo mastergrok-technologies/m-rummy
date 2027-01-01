@@ -64,6 +64,7 @@ export const S = {
   fullscreenWanted: false,
   // The host's level for the next practice bot, remembered on this device.
   botLevel: 'medium',
+  botCount: 1,
   authMode: 'register',
   account: null,
   profileOffset: 0,
