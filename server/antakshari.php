@@ -29,8 +29,9 @@ function antakshari_free(array $input): bool { return isset($input['vote']); }
 function antakshari_move(array &$room, int $i, array $input): void {
     $play = &$room['play']; $id = $room['players'][$i]['id'];
     if (isset($input['vote'])) {
-        rummy_require(is_bool($input['vote']), 'Say whether the song counts.'); rummy_require($room['turn'] !== $i, 'The others decide about your song.');
+        rummy_require(is_bool($input['vote']), 'Say whether the song counts.');
         if ($room['phase'] !== 'vote') return; // Just too late: it is decided already.
+        rummy_require($room['turn'] !== $i, 'The others decide about your song.');
         $play['votes'][$id] = $input['vote']; $room['version']++; $room['updatedAt'] = rummy_now(); antakshari_judge($room); return;
     }
     rummy_require($room['phase'] === 'sing', 'The others are voting on your song.');

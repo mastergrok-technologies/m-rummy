@@ -20,7 +20,7 @@ test('A song that most accept scores and hands on its last letter', function() {
     $r = singers(); sing($r, 'K'); same([$r['phase'], $r['play']['next'], game_public($r, 'b')['turn'], game_public($r, 'b')['play']['singer'], rummy_push_waiting($r)], ['vote', 'K', null, 'a', []]);
     rejects(function() use (&$r) { game_move($r, 'a', ['vote' => true]); }, 'The others decide'); rejects(function() use (&$r) { game_move($r, 'a', ['letter' => 'B']); }, 'voting on your song');
     votes($r, ['b' => false]); same($r['phase'], 'vote'); votes($r, ['c' => true, 'd' => true]); same([$r['phase'], singer($r), $r['play']['letter'], $r['play']['songs'], end($r['play']['news'])], ['sing', 'b', 'K', ['a' => 1, 'b' => 0, 'c' => 0, 'd' => 0], ['what' => 'song', 'id' => 'a', 'name' => 'Player a', 'from' => 'M', 'to' => 'K', 'yes' => 2, 'no' => 1]]);
-    votes($r, ['d' => false]); same([$r['phase'], $r['play']['votes']], ['sing', []]);
+    votes($r, ['d' => false, 'b' => true]); same([$r['phase'], $r['play']['votes']], ['sing', []]); // Too late, also from the next singer.
 });
 test('A song voted down, a pass or running out of time keeps the letter for the next player', function() {
     $r = singers(); sing($r, 'K'); votes($r, ['b' => false, 'c' => false]); same([singer($r), $r['play']['letter'], $r['play']['songs']['a'], end($r['play']['news'])['what']], ['b', 'M', 0, 'no']);
