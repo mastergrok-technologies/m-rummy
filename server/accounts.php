@@ -278,7 +278,8 @@ function rummy_leaderboard(array $store, string $id, mixed $period, ?int $now = 
     $since = $period === 'week' ? $now - RUMMY_WEEK_MS : 0;
     $tally = [];
     foreach ($store['pointEvents'] as $event) {
-        if (($event['type'] ?? '') !== 'win' || ($event['amount'] ?? 0) <= 0 || ($event['time'] ?? 0) < $since) continue;
+        // The leaderboard is rummy's own: other games' points are not earned there.
+        if (isset($event['kind']) || ($event['type'] ?? '') !== 'win' || ($event['amount'] ?? 0) <= 0 || ($event['time'] ?? 0) < $since) continue;
         $user = $event['userId'] ?? null;
         if (!is_string($user) || !isset($store['users'][$user])) continue;
         if ($friendsOnly && $user !== $id && !rummy_are_friends($store, $id, $user)) continue;

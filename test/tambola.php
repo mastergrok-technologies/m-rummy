@@ -60,6 +60,7 @@ test('A Full House ends the game at the next tick, and everyone who shared it ha
 test('Bots claim what they have, the hard one at once and the others later', function() {
     $r = tambola_table([3, 21, 41, 62, 82], ['a', 'e', 'h'], ['e' => 'easy', 'h' => 'hard']); game_tick($r, $r['deadline']); same([$r['play']['wins']['top']['ids'], $r['play']['wins']['five']['ids']], [['h'], ['h']]);
     $r = tambola_table([3, 21, 41, 62, 82], ['a', 'e'], ['e' => 'easy']); game_tick($r, $r['deadline']); same($r['play']['wins'], []); for ($n = 0; $n < 4; $n++) game_tick($r, $r['deadline']); check(isset($r['play']['wins']['top']));
+    $r = tambola_table([...array_diff(range(1, 90), [83]), 83], ['a', 'e'], ['e' => 'easy']); game_tick($r, $r['deadline']); same([$r['status'], $r['result']['winner']], ['finished', 'e']); // Full House on the very last number.
     $s = game_store(); $code = call($s, 'a', 'create', ['game' => 'tambola', 'bot' => 'medium', 'bots' => 3])['code']; $room = &$s['rooms'][$code]; same(count($room['players']), 4);
     for ($n = 0; $room['status'] === 'playing' && $n < 100; $n++) game_tick($room, $room['deadline']); same([$room['result']['reason'], count($room['play']['wins'])], ['house', 5]);
 });
