@@ -1,6 +1,6 @@
 /** Tambola (Housie): the caller, your ticket, the prizes and the board of numbers. Pure: the server calls the numbers and checks every claim.
  * The phone app shares the names and words. What you marked stays on your device: `local` is { marks: Set, auto, aloud }. */
-export const tambolaPrizes = Object.freeze([['five', 'Early Five', 'Any five numbers'], ['top', 'Top Line', 'The five in the first row'], ['middle', 'Middle Line', 'The five in the second row'], ['bottom', 'Bottom Line', 'The five in the third row'], ['house', 'Full House', 'All fifteen numbers']]);
+export const tambolaPrizes = Object.freeze([['five', 'Early Five', 'Any five numbers'], ['top', 'Top Line', 'First row'], ['middle', 'Middle Line', 'Second row'], ['bottom', 'Bottom Line', 'Third row'], ['house', 'Full House', 'All fifteen numbers']]);
 const title = prize => tambolaPrizes.find(([key]) => key === prize)?.[1] || 'a prize';
 export const ticketNumbers = state => (state.play?.ticket || []).flat().filter(Boolean);
 /** The numbers shown as marked: yours, or every called one with "Mark for me". Only called numbers count. */
