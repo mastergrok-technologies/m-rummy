@@ -196,13 +196,13 @@ button.mafia-person { box-shadow: inset 0 0 0 1.5px #ffffff73; cursor: pointer; 
 .song-keys button { min-height: 50px; padding: 0; border-radius: 10px; background: var(--card-face); font-size: 20px; font-weight: 800; color: var(--ink); } .song-keys button:hover:not(:disabled) { background: #ffefcb; }
 .song-vote { display: flex; gap: 10px; width: min(100%, 440px); } .song-vote .button { flex: 1; min-height: 54px; } .song-vote .button[aria-pressed=true] { box-shadow: 0 0 0 3px #fff; }
 .song > .button { min-width: 160px; min-height: 48px; }
-.song-badge { flex: none; padding: 3px 8px; border-radius: 99px; background: #ffffff24; font-size: 12.5px; font-weight: 700; } .song-singing { background: var(--marigold); color: var(--on-marigold); }
+.song-badge { flex: none; white-space: nowrap; padding: 3px 8px; border-radius: 99px; background: #ffffff24; font-size: 12.5px; font-weight: 700; } .song-singing { background: var(--marigold); color: var(--on-marigold); }
 .song-news { width: 100%; } .song-news summary { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; } .song-news ol { display: grid; gap: 6px; margin: 0; padding-left: 22px; font-size: 14px; }
 .game-room[data-game-kind=antakshari][data-status=playing] .game-seat-score { display: none; }
 @media (max-width: 700px) {
   .game-room[data-game-kind=antakshari] .game-stage { padding: 10px; } .song-letter { width: 92px; height: 92px; font-size: 52px; } .song-keys { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   /* From five singers on the seats run sideways while you play, so the letters stay near the top. */
-  .game-room[data-game-kind=antakshari][data-status=playing] .game-seats:has(> :nth-child(5)) { display: flex; overflow-x: auto; scrollbar-width: none; padding: 2px; } .game-room[data-game-kind=antakshari][data-status=playing] .game-seats:has(> :nth-child(5)) .game-seat { flex: 0 0 148px; }
+  .game-room[data-game-kind=antakshari][data-status=playing] .game-seats:has(> :nth-child(5)) { display: flex; overflow-x: auto; scrollbar-width: none; padding: 2px; } .game-room[data-game-kind=antakshari][data-status=playing] .game-seats:has(> :nth-child(5)) .game-seat { flex: 0 0 172px; }
   /* The badge takes the second line. */
   .game-room[data-game-kind=antakshari] .game-seat:has(.song-badge) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-content: center; min-height: 52px; }
   .game-room[data-game-kind=antakshari] .game-seat:has(.song-badge) .game-seat-avatar { grid-row: 1 / 3; } .game-room[data-game-kind=antakshari] .game-seat:has(.song-badge) .game-seat-name { grid-area: 1 / 2; } .game-room[data-game-kind=antakshari] .game-seat:has(.song-badge) .game-seat-name small { display: none; }
