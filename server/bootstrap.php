@@ -37,7 +37,7 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
         $me = $room['players'][rummy_find($room, $id)];
         $tables[] = ['code' => $code, 'version' => $room['version'], 'round' => $room['round'],
             'status' => $room['status'], 'phase' => $room['phase'], 'deadline' => $room['deadline'],
-            'yourTurn' => game_together($room) ? false : ($room['phase'] === 'arrange' ? in_array($id, rummy_arranging($room), true) : $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id),
+            'yourTurn' => game_turnless($room) ? false : ($room['phase'] === 'arrange' ? in_array($id, rummy_arranging($room), true) : $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id),
             'dropped' => $me['dropped'], 'playerCount' => count($room['players']),
             'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0,
             'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over']), 'quick' => !empty($room['quick']), 'kind' => $room['kind'] ?? 'rummy', 'max' => rummy_capacity($room)];

@@ -98,7 +98,7 @@ export function roomChrome(playing = false) {
 }
 // Use each player's stable seat index across waiting and active boards.
 export function seatAvatar(player) {
-  const i = S.state.players.findIndex(p => p.id === player.id);
+  const i = S.state.players.findIndex(p => p.id === player.id) % 6; // Six pictures; bigger tables use them again.
   return player.bot ? '<span aria-hidden="true">✦</span>' : `<img data-avatar-player="${esc(player.id)}" src="${avatarSource(player.avatar) || `/assets/figma/avatar-${i + 1}.${[1, 2, 3].includes(i) ? 'svg' : 'png'}`}" alt="" width="96" height="96">`;
 }
 export function sidebarChatPosition() {

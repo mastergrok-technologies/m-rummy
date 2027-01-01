@@ -24,7 +24,7 @@ function rummy_push_phones(array $store, string $id): array {
 }
 /** Who a table is waiting for: the player to move, or everyone still arranging after a declaration. */
 function rummy_push_waiting(?array $room): array {
-    if (($room['status'] ?? '') !== 'playing' || game_together($room)) return [];
+    if (($room['status'] ?? '') !== 'playing' || game_turnless($room)) return [];
     if ($room['phase'] === 'arrange') return array_fill_keys(rummy_arranging($room), 'arrange:' . $room['round']);
     $player = $room['players'][$room['turn']];
     return $player['bot'] ? [] : [$player['id'] => 'turn:' . $room['round']];
