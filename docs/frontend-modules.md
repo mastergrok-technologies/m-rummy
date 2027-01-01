@@ -14,6 +14,7 @@ Shared, changing state lives in one object, `S` in `app/core.js`, read and writt
 | `app/home.js` | Landing, home lobby, account figures on every screen, daily bonus, Create / Join table sheet |
 | `app/account.js` | Sign-in forms, My Account and avatar, sign out, Learn Rummy, side menu, account pages |
 | `app/account-security.js` | Change password and Delete account forms ([ACCOUNT_SECURITY.md](ACCOUNT_SECURITY.md)) |
+| `app/games.js`, `ui/games/` | Games besides rummy: picker, table and boards ([GAMES.md](GAMES.md)) |
 | `app/table.js` | Waiting room and game board rendering, clocks, table switching, confirmations, chat read state |
 | `app/panels.js` | Table dialog panels (hand, declaration, standings, chat, settings, information, last deal) and the tutorial |
 | `app/sync.js` | Presence, control state, table actions, voice wiring, the polling loop |

@@ -2,6 +2,7 @@
 import { feedbackCues, looseCardIds, recentChatState, reconcileGroups } from '../board-state.js';
 import { dailyBonusMarkup, homeAttentionMarkup, homeAvatarMarkup, homeMarkup, homeTablesMarkup } from '../ui/home.js';
 import { modeFromKey, modePickerMarkup, normalizeMode } from '../ui/game-modes.js';
+import { gameName } from '../ui/games/catalog.js';
 import { avatarSource } from '../ui/avatars.js';
 import { setupSummary } from '../ui/table-flows.js';
 import { inviteCode, isRoomCode } from '../ui/invite.js';
@@ -28,6 +29,8 @@ export function accept(next) {
   }
   const cues = feedbackCues(S.state, next);
   chatAttention.set(next.code, recentChatState(chatAttention.get(next.code), next.messages, next.me, S.state?.code === next.code && chatIsRead()));
+  // Full screen turns phones sideways for a hand of cards; other games are played upright.
+  if (next.kind && S.state?.code !== next.code) exitTableFullscreen();
   S.state = next; rememberTable(next); S.clockOffset = next.serverTime - Date.now();
   setAccount(next.account || null); refreshOpenProfile();
   S.selected = new Set([...S.selected].filter(id => next.hand.some(c => c.id === id)));
@@ -75,7 +78,7 @@ export function showHome(tab = S.homeTab) {
   S.voice?.leave(); // Home ends the call: nobody stays on a call at a table they can't see.
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
-  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter, quickChoice) + connectionNotice();
+  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter, quickChoice, S.homeGame, S.botLevel) + connectionNotice();
   refreshHomeTables(); syncControls();
   if (focusHeading) document.querySelector('.home-heading h1')?.focus();
 }
@@ -111,6 +114,7 @@ export function renderCreateMode(focusKey = '') {
 export function openTableEntry(entryMode = 'create', code = '') {
   if (S.busy || S.connection !== 'connected' || !S.account || S.tables.length >= S.tableLimit) return;
   createChoice = { mode: 'points', target: 0 }; renderCreateMode();
+  document.querySelector('#tables-dialog').dataset.game = S.homeGame;
   document.querySelector('#table-entry-form').reset(); setTableEntryMode(entryMode);
   document.querySelector('#new-table-code').value = code.toUpperCase();
   document.querySelector('#table-entry-error').textContent = '';
@@ -196,7 +200,7 @@ export function setTableEntryMode(entryMode) {
   document.querySelector('#new-table-mode-row').hidden = entryMode !== 'create';
   document.querySelector('#new-table-friends-row').hidden = entryMode !== 'create';
   document.querySelector('#table-entry-submit').textContent = entryMode === 'create' ? 'Create table' : 'Join table';
-  document.querySelector('#tables-dialog-title').textContent = entryMode === 'create' ? 'Create table' : 'Join table';
+  document.querySelector('#tables-dialog-title').textContent = entryMode === 'create' ? `Create ${S.homeGame === 'rummy' ? '' : `${gameName({ kind: S.homeGame })} `}table` : 'Join table';
   document.querySelector('#table-password-need').textContent = entryMode === 'create' ? '(optional)' : '(if required)';
   document.querySelector('#tables-dialog').dataset.mode = entryMode;
   for (const button of document.querySelectorAll('[data-table-mode]')) button.setAttribute('aria-pressed', String(button.dataset.tableMode === entryMode));
@@ -290,6 +294,7 @@ export function install() {
     } else { delete data.code; data.mode = createChoice.mode; data.target = createChoice.target; if (pickedFriends().length) data.invite = pickedFriends(); }
     if (tableEntryMode === 'join') { delete data.accessKey; delete data.seats; delete data.value; enterTableFullscreen(); }
     else S.fullscreenOffered = false;
+    if (tableEntryMode === 'create' && S.homeGame !== 'rummy') { data.game = S.homeGame; for (const key of ['mode', 'target', 'seats', 'value']) delete data[key]; }
     stashTableUi(); S.tableEpoch++; S.busy = true; syncControls();
     document.querySelector('#table-entry-error').textContent = '';
     try {

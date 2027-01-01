@@ -1,0 +1,69 @@
+/* Games besides rummy: the tiles on the home page, the shared game table, and each board. */
+.home-tab-points .home-body > .game-picker { grid-column: 1 / -1; }
+/* The header's rules are rummy's; each game table has its own. */
+body:has(#app.game-page) #rules-button, .game-page #table-switcher[hidden] { display: none; }
+.game-phone-name { display: none; }
+.game-picker { display: grid; gap: 10px; min-width: 0; }
+.home-body .game-picker h2 { font-size: 18px; font-weight: 800; }
+.game-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.game-tile { display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; padding: 12px 6px 10px; border-radius: 12px; background: #fff; color: var(--hm-navy); box-shadow: 0 0 0 1px var(--hm-line); transition: box-shadow .15s, background-color .15s; }
+.game-tile:hover { box-shadow: 0 0 0 1.5px var(--hm-navy); }
+.game-tile strong { font-size: 15px; font-weight: 800; line-height: 1.2; text-align: center; }
+.game-tile small { font-size: 12px; color: var(--hm-muted); }
+.game-tile[aria-pressed=true] { background: var(--hm-green-soft); box-shadow: 0 0 0 2px var(--hm-green-button); }
+.game-intro .bot-level { justify-self: start; }
+#tables-dialog:not([data-game=rummy]) :is(#new-table-mode-row, [for=new-table-seats], #new-table-seats, #new-table-seats-help, [for=new-table-value], #new-table-value, #new-table-value-help) { display: none; }
+
+.game-stage { display: grid; gap: 16px; justify-items: center; padding: 20px; border-radius: 22px; background: radial-gradient(circle at 50% 30%, var(--felt-light), var(--felt-dark)); min-width: 0; }
+.game-seats { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; width: 100%; margin: 0; padding: 0; }
+.game-seat { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 64px; padding: 8px 12px; border-radius: 14px; background: #0000002e; box-shadow: inset 0 0 0 1.5px #ffffff24; color: #fff; }
+.game-seat-turn { box-shadow: inset 0 0 0 2px var(--marigold); background: #00000047; }
+.game-seat-won { box-shadow: inset 0 0 0 2px var(--marigold); background: #f0a21a33; }
+.game-seat-avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: #ffffff24; font-size: 20px; }
+.game-seat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.game-seat-name { flex: 1; min-width: 0; display: grid; text-align: left; }
+.game-seat-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.game-seat-name small, .game-seat-name .player-presence { font-size: 12px; color: #dff0e8; }
+.game-seat-score { display: grid; justify-items: center; line-height: 1.1; }
+.game-seat-score strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.game-seat-score small { font-size: 11px; color: #dff0e8; }
+.game-seat-clock { min-width: 34px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--marigold-hover); }
+.game-seat-clock:empty { display: none; }
+.game-seat-clock.urgent { color: #ffd0c8; }
+.game-seat-remove { min-height: 44px; padding: 0 8px; font-size: 13px; color: #fff; text-decoration: underline; }
+.game-seat-open { padding: 0; background: none; box-shadow: inset 0 0 0 1.5px #ffffff3d; }
+.game-seat-open button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 8px 12px; color: #fff; }
+.game-status { margin: 0; font-family: var(--ui-font); font-size: 22px; font-weight: 800; text-align: center; color: #fff; }
+.game-status-turn { color: var(--marigold-hover); }
+.game-status:focus { outline: none; }
+.game-board { width: 100%; display: grid; justify-items: center; }
+.game-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.game-bot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.game-stage > .waiting-friends { width: 100%; }
+.game-rules summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.game-rules ul { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 14px; color: var(--night-muted); }
+
+.ttt-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(100%, 400px, 62vh); padding: 8px; border-radius: 18px; background: #0000002e; }
+.ttt-cell { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; background: var(--card-face); transition: background-color .12s; }
+.ttt-cell:hover:not(:disabled) { background: #ffefcb; }
+.ttt-cell:disabled { opacity: 1; cursor: default; }
+.ttt-cell svg { width: 74%; height: 74%; }
+.ttt-X { color: var(--sindoor); } .ttt-O { color: var(--felt); }
+.ttt-last { box-shadow: inset 0 0 0 3px var(--brass); }
+.ttt-win { background: var(--marigold); box-shadow: none; }
+.ttt-win.ttt-X { color: #8f1f14; } .ttt-win.ttt-O { color: #064532; }
+.ttt-badge { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--card-face); }
+.ttt-badge svg { width: 20px; height: 20px; }
+@media (max-width: 700px) {
+  .game-stage { padding: 12px; border-radius: 16px; gap: 12px; }
+  .game-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .game-seat, .game-seat-open button { min-height: 58px; padding: 6px 8px; gap: 8px; }
+  .game-seat-avatar { width: 34px; height: 34px; }
+  .game-phone-name { display: inline; }
+  .ttt-badge { position: absolute; left: 30px; bottom: 4px; width: 22px; height: 22px; border-radius: 6px; } .ttt-badge svg { width: 15px; height: 15px; }
+  .game-seat-score small { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.quiet-motion) .ttt-last svg { animation: ttt-place .18s ease-out; }
+  @keyframes ttt-place { from { transform: scale(.5); opacity: .3; } }
+}

@@ -5,6 +5,7 @@ require_once __DIR__ . '/bots.php';
 require_once __DIR__ . '/voice.php';
 require_once __DIR__ . '/showdown.php';
 require_once __DIR__ . '/late-join.php';
+require_once __DIR__ . '/games.php';
 /** Rules the admin page can change (docs/ADMIN.md), with their usual values. */
 const RUMMY_RULES = ['turn_seconds' => 60, 'arrange_seconds' => 60, 'signup_points' => 10000, 'daily_bonus' => 100];
 /** $saved: the admin's choices, set once for each request. */
@@ -80,6 +81,7 @@ function rummy_table_terms(mixed $seats, mixed $value): array {
     return ['seats' => $seats, 'value' => $value];
 }
 function rummy_capacity(array $room): int {
+    if (isset($room['kind'])) return GAMES[$room['kind']]['max'];
     return ($room['seats'] ?? 0) ?: 6;
 }
 function rummy_create(string $id, mixed $name, mixed $password = '', mixed $mode = null, mixed $target = null): array {
@@ -127,6 +129,7 @@ function rummy_bot(array &$room, string $id, mixed $level = 'medium'): void {
     $room['players'][] = $p; rummy_log($room, $p['name'] . ' joined for practice.');
 }
 function rummy_start(array &$room, string $id, array $accountIds = [], int $pointValue = 1): void {
+    if (isset($room['kind'])) { game_start($room, $id, $accountIds); return; }
     rummy_require($room['host'] === $id, 'Only the host can deal a round.');
     rummy_require($room['status'] !== 'playing', 'A round is already in progress.');
     rummy_require(count($room['players']) >= 2, 'Invite a friend or add a practice bot first.');
@@ -324,6 +327,7 @@ function rummy_drop(array &$room, string $id): void {
     elseif ($room['turn'] === $i) rummy_next($room);
 }
 function rummy_leave(array &$room, string $id): void {
+    if (isset($room['kind'])) { game_leave($room, $id); return; }
     $i = rummy_find($room, $id);
     rummy_require($i !== null, 'You are not seated here.');
     // Spectators (out of a pool game, or outside a deals tie) owe nothing for this deal.
@@ -342,6 +346,7 @@ function rummy_leave(array &$room, string $id): void {
     rummy_game_departure($room);
 }
 function rummy_tick(array &$room, ?int $now = null): bool {
+    if (isset($room['kind'])) return game_tick($room, $now);
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
     if ($room['phase'] === 'arrange') { rummy_showdown_end($room); return true; }
     // A bot plays its own turn: it may drop, pick from the open pile, declare or discard.
@@ -364,6 +369,7 @@ function rummy_watch(array $room, string $id): ?array {
     }, $playing);
 }
 function rummy_public(array $room, string $id): array {
+    if (isset($room['kind'])) return game_public($room, $id);
     $i = rummy_find($room, $id); rummy_require($i !== null, 'Join this room first.');
     $players = array_map(function($p) { $p['count'] = count($p['hand']); unset($p['hand'], $p['handValue']); return $p; }, $room['players']);
     $turnId = $room['players'][$room['turn']]['id'] ?? null;

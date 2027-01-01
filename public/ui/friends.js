@@ -1,6 +1,7 @@
 /** Friends page, home invite banner and the lists for inviting friends to a table. The caller owns requests, state and focus. */
 import { avatarSource } from './avatars.js';
-import { modeLabel } from './game-modes.js';
+import { modeLabel, tableModeLabel } from './game-modes.js';
+import { gameName } from './games/catalog.js';
 
 const presenceText = { online: 'Online', away: 'Away', offline: 'Offline' };
 const minutesLeft = (expiresAt, now) => Math.max(1, Math.ceil((Number(expiresAt) - now) / 60000));
@@ -14,7 +15,7 @@ function presence(friend) {
 }
 /** One table invite, for the home banner and the Friends page. */
 export function tableInviteMarkup(invite, esc, now = Date.now()) {
-  const table = invite.mode === 'pool' || invite.mode === 'deals' ? `a ${modeLabel(invite.mode, invite.target)} table` : 'a Points table';
+  const table = gameName(invite) ? `play ${gameName(invite)}` : invite.mode === 'pool' || invite.mode === 'deals' ? `a ${modeLabel(invite.mode, invite.target)} table` : 'a Points table';
   return `<li class="table-invite" data-table-invite="${esc(invite.id)}"><span class="table-invite-text"><span><strong>${esc(invite.fromName)}</strong> invited you to ${esc(table)}</span><small>Expires in ${minutesLeft(invite.expiresAt, now)} min</small></span><span class="table-invite-actions"><button type="button" class="table-invite-join" data-invite-join="${esc(invite.id)}" data-invite-code="${esc(invite.code)}">Join</button><button type="button" class="table-invite-dismiss" data-invite-dismiss="${esc(invite.id)}" aria-label="Dismiss ${esc(invite.fromName)}’s invite">Not now</button></span></li>`;
 }
 /** Home banner: live table invites from friends, newest first. Empty when there are none. */
@@ -73,4 +74,4 @@ export function freshInvite(invites, known, now = Date.now()) {
   return known === null ? null : invites.find(invite => !known.has(invite.id) && Number(invite.expiresAt) > now) || null;
 }
 export const inviteWords = (invite, now = Date.now()) => ({ title: `${invite.fromName} invited you to play`,
-  text: `${modeLabel(invite.mode, invite.target)} table. You don’t need a code. The invite ends in ${minutesLeft(invite.expiresAt, now)} minutes.` });
+  text: `${tableModeLabel(invite)} table. You don’t need a code. The invite ends in ${minutesLeft(invite.expiresAt, now)} minutes.` });

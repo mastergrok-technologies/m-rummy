@@ -61,7 +61,7 @@ function rummy_quick_play(array &$store, array $config, string $id, mixed $mode,
  * per result and deals when it is due. Quick tables always; other tables between Points rounds, without bots. Never throws: a deal that cannot start just waits.
  */
 function rummy_quick_tick(array &$store, array &$room, array $config, ?int $now = null): void {
-    if ($room['status'] === 'playing') return;
+    if ($room['status'] === 'playing' || isset($room['kind'])) return;
     $quick = !empty($room['quick']);
     if (!$quick && (($room['mode'] ?? 'points') !== 'points' || $room['status'] !== 'finished')) { $room['quickStartAt'] = null; return; }
     $now ??= rummy_now();

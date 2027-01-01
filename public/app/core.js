@@ -1,6 +1,7 @@
 /** Shared state, formatting, toasts, requests, preferences, sound and full screen. Every other app module builds on this. */
 import { createSound, vibrate } from '../sound.js';
 import { feedbackPreferences } from '../board-state.js';
+import { gameKinds } from '../ui/games/catalog.js';
 import { action } from './sync.js';
 import { accept } from './home.js';
 
@@ -37,6 +38,8 @@ export const S = {
   tableLimit: 3,
   tableEpoch: 0,
   homeTab: 'points',
+  // The game chosen on the home page (ui/games/catalog.js).
+  homeGame: 'rummy',
   homeFilter: 'all',
   pendingHomeInvite: '',
   presenceSequence: 0,
@@ -115,7 +118,7 @@ export function exitTableFullscreen() {
 export const groupKey = room => `mr-groups-${room.code}-${room.round}`;
 // The manual order of your ungrouped cards, kept beside the groups (drag reordering).
 export const looseKey = room => `mr-loose-${room.code}-${room.round}`;
-export const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-action="newGame"], [data-room-mode], [data-room-deals], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="submit"], [data-action="show"], [data-action="discard-zone"], [data-action="leave"], #chat-form button';
+export const commandSelector = '[data-draw], [data-remove], [data-action="start"], [data-game-move], [data-action="newGame"], [data-room-mode], [data-room-deals], [data-action="addBot"], [data-action="drop"], [data-action="discard"], [data-action="declare"], [data-action="submit"], [data-action="show"], [data-action="discard-zone"], [data-action="leave"], #chat-form button';
 export const authIdentity = { name: '', username: '' };
 export const feedbackKey = () => `mr-feedback-${S.account?.id || ''}`;
 export const number = value => Number(value || 0).toLocaleString('en-IN');
@@ -149,7 +152,8 @@ export async function request(path, data) {
   }
   const response = await fetch(path, {
     method: data === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: data === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': S.session?.csrf || '' },
+    // The games this page can draw; the server leaves out tables of any other.
+    headers: data === undefined ? { 'X-Games': gameKinds.join() } : { 'X-Games': gameKinds.join(), 'Content-Type': 'application/json', 'X-CSRF-Token': S.session?.csrf || '' },
     body: data === undefined ? undefined : JSON.stringify(data),
     signal: AbortSignal.timeout(12000),
   });
