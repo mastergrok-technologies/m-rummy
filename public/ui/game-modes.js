@@ -1,3 +1,4 @@
+import { gameName } from './games/catalog.js';
 /** Game mode labels, the mode picker and the pool/deals game summary. Pure: the server decides every rule. */
 export const modeChoices = Object.freeze([
   Object.freeze({ key: 'points', mode: 'points', target: 0, label: 'Points' }),
@@ -106,7 +107,7 @@ export function gameSummaryMarkup(state, helpers) {
 }
 
 /** Home and table lists: short label from a table summary. */
-export function tableModeLabel(table) { return modeLabel(table?.mode, table?.target); }
+export function tableModeLabel(table) { return gameName(table) || modeLabel(table?.mode, table?.target); }
 
 /** Practice bot levels (server/bots.php). Bots added before levels existed play as medium. */
 export const botLevels = Object.freeze([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]);

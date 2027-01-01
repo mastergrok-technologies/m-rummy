@@ -122,7 +122,7 @@ function rummy_account_summary(array $store, string $id): ?array {
     $avatar = $user['avatar'] ?? null;
     return ['id' => $user['id'], 'name' => $user['name'], 'username' => $user['username'],
         'avatar' => is_int($avatar) && $avatar >= 1 && $avatar <= 5 ? $avatar : null,
-        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed'], 'bonus' => rummy_bonus_status($user), 'social' => rummy_social_summary($store, $id)];
+        'points' => $user['points'], 'wins' => $user['wins'], 'roundsPlayed' => $user['roundsPlayed'], 'games' => $user['games'] ?? [], 'bonus' => rummy_bonus_status($user), 'social' => rummy_social_summary($store, $id)];
 }
 /*
  * Daily bonus: one claim per India calendar day (midnight IST). Day n of an
@@ -161,6 +161,7 @@ function rummy_profile(array $store, string $id, int $offset = 0, string $filter
     if (!isset($store['users'][$id])) return null;
     rummy_require(in_array($filter, ['all', 'win', 'loss', 'signup'], true), 'Choose a valid history filter.');
     $p = $store['users'][$id]; unset($p['passwordHash'], $p['roundLog'], $p['bonusDay'], $p['bonusStreak'], $p['friends'], $p['friendIn'], $p['tableInvites'], $p['stats'], $p['badges']);
+    $p['games'] ??= [];
     $p['stats'] = rummy_stats_view($store['users'][$id]);
     $p['social'] = rummy_social_summary($store, $id);
     $p['bonus'] = rummy_bonus_status($store['users'][$id]);
@@ -176,6 +177,7 @@ function rummy_profile(array $store, string $id, int $offset = 0, string $filter
 }
 /** Called within the same storage lock/commit as a winning move or timeout. */
 function rummy_settle(array &$store, array &$room): void {
+    if (isset($room['kind'])) { game_settle($store, $room); return; }
     if (($room['mode'] ?? 'points') !== 'points') { rummy_settle_game($store, $room); return; }
     if ($room['status'] !== 'finished' || !empty($room['pointsSettled'])) return;
     // Historical/ongoing guest-only rounds have no reward snapshot: no

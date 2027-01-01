@@ -107,7 +107,7 @@ function rummy_friend_invite(array &$store, string $id, mixed $username, mixed $
     $invites = array_filter(rummy_live_invites($store['users'][$friend], $now), fn($invite) => !($invite['from'] === $id && $invite['code'] === $code));
     if (count($invites) >= RUMMY_TABLE_INVITES_MAX) { uasort($invites, fn($a, $b) => $a['time'] <=> $b['time']); array_shift($invites); }
     $inviteId = bin2hex(random_bytes(8));
-    $invites[$inviteId] = ['id' => $inviteId, 'from' => $id, 'code' => $code, 'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'time' => $now];
+    $invites[$inviteId] = ['id' => $inviteId, 'from' => $id, 'code' => $code, 'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'time' => $now] + (isset($room['kind']) ? ['kind' => $room['kind']] : []);
     $store['users'][$friend]['tableInvites'] = $invites;
     return ['invited' => true, 'expiresAt' => $now + RUMMY_TABLE_INVITE_MS];
 }
@@ -140,9 +140,9 @@ function rummy_social_summary(array $store, string $id, ?int $now = null): array
         if ($from === null || !rummy_are_friends($store, $id, $invite['from'])) continue;
         // Nothing to join once the table is closed or full, or you already sit there.
         $room = $store['rooms'][$invite['code']] ?? null;
-        if ($room === null || rummy_find($room, $id) !== null || count($room['players']) >= rummy_capacity($room)) continue;
+        if ($room === null || rummy_find($room, $id) !== null || count($room['players']) >= rummy_capacity($room) || !game_shown($room)) continue;
         $invites[] = ['id' => $invite['id'], 'fromName' => $from['name'], 'code' => $invite['code'], 'mode' => $invite['mode'], 'target' => $invite['target'],
-            'time' => $invite['time'], 'expiresAt' => $invite['time'] + RUMMY_TABLE_INVITE_MS];
+            'time' => $invite['time'], 'expiresAt' => $invite['time'] + RUMMY_TABLE_INVITE_MS] + (isset($invite['kind']) ? ['kind' => $invite['kind']] : []);
     }
     usort($invites, fn($a, $b) => $b['time'] <=> $a['time']);
     return ['requests' => count($user['friendIn'] ?? []), 'invites' => $invites];

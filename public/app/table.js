@@ -7,11 +7,13 @@ import { syncWaitingFriends } from './invites.js';
 import { waitingRoomMarkup } from '../ui/waiting-room.js';
 import { gameplayMarkup } from '../ui/gameplay.js';
 import { arranging, gameplayGuidance, remainingSeconds } from '../board-state.js';
+import { gameName } from '../ui/games/catalog.js';
 import { isRoomCode } from '../ui/invite.js';
 import { joinedTablesMarkup, tablePickerMarkup } from '../ui/tables.js';
 import { action, poll, setConnection, submitCards, syncControls, syncVoice } from './sync.js';
 import { S, app, card, chatAttention, enterTableFullscreen, esc, exitTableFullscreen, feedback, label, number, ranks, request, saveGroups, tableUi, toast, turnWarnings } from './core.js';
 import { dragDiscardLegal, endCardDrag, markDropPlaces, markHandFit, scheduleDragFrame } from './drag.js';
+import { renderGameRoom } from './games.js';
 import { accept, landing, refreshHomeTables, refreshOpenProfile, setAccount, showHome } from './home.js';
 
 export function confirm(title, text, action, kind, cardId) {
@@ -33,7 +35,8 @@ export function syncFlowControls() {
     document.querySelector('#invite-status').textContent = 'This table is no longer selected. Close the invite and check your joined tables.';
     for (const copy of document.querySelectorAll('.invite-copy-actions button')) copy.disabled = true;
   } else if (document.querySelector('#invite-dialog').open && S.state) {
-    document.querySelector('#invite-seat-summary').textContent = S.state.players.length >= 6 ? '6 / 6 seated · Table full' : `${6-S.state.players.length} open ${S.state.players.length===5?'seat':'seats'}`;
+    const seats = S.state.max || 6, openSeats = seats - S.state.players.length;
+    document.querySelector('#invite-seat-summary').textContent = openSeats < 1 ? `${seats} / ${seats} seated · Table full` : `${openSeats} open ${openSeats === 1 ? 'seat' : 'seats'}`;
     document.querySelector('#invite-access-note').textContent = S.state.hasPassword ? 'Password protected. Send the room password separately; it is never included in this link.' : 'No room password. Share this private link only with people you want to invite.';
   }
 }
@@ -160,6 +163,7 @@ export function renderWaitingRoom() {
   restoreVoiceFocus(voiceControl);
 }
 export function renderRoom() {
+  if (S.state.kind) { renderGameRoom(); return; }
   // A held or dragged card keeps its hand panel through a re-render, so a poll never takes the card from under
   // the finger; the fresh hand is drawn when the drag ends. A new table, round or screen cancels the drag instead.
   const keepHand = S.cardDrag && S.cardDrag.mode !== 'scroll' && S.state.status === 'playing' && app.dataset.gameView === `${S.state.code}:${S.state.round}` ? document.querySelector('#player-hand-panel') : null;
@@ -233,7 +237,8 @@ export function stashTableUi() {
 export function rememberTable(room) {
   const me = room.players.find(p => p.id === room.me);
   const summary = { code: room.code, version: room.version, round: room.round, status: room.status, phase: room.phase, deadline: room.deadline,
-    yourTurn: room.status === 'playing' && room.turn === room.me && !me.dropped, dropped: !!me.dropped, playerCount: room.players.length };
+    yourTurn: room.status === 'playing' && room.turn === room.me && !me.dropped, dropped: !!me.dropped, playerCount: room.players.length,
+    mode: room.mode, target: room.target, kind: room.kind, max: room.max };
   const index = S.tables.findIndex(t => t.code === room.code);
   if (index < 0) S.tables.push(summary); else S.tables[index] = summary;
   try { sessionStorage.setItem('mr-active-table', room.code); } catch { /* Optional recovery hint. */ }
@@ -269,7 +274,7 @@ export function updateTableClocks() {
   for (const label of document.querySelectorAll('[data-table-clock]')) {
     const table = S.tables.find(t => t.code === label.dataset.tableClock);
     if (!table) continue;
-    label.textContent = table.status === 'lobby' ? `Waiting · ${table.playerCount}/6 seated` : table.status === 'finished' ? 'Round ended' : `${table.dropped ? 'Watching' : table.yourTurn ? 'Your turn' : 'Playing'} · ${remainingSeconds(table.deadline, S.clockOffset)}s`;
+    label.textContent = table.status === 'lobby' ? `Waiting · ${table.playerCount}/${table.max || 6} seated` : table.status === 'finished' ? 'Round ended' : `${table.dropped ? 'Watching' : table.yourTurn ? 'Your turn' : 'Playing'} · ${remainingSeconds(table.deadline, S.clockOffset)}s`;
   }
 }
 export function acceptTableList(result) {
@@ -292,7 +297,7 @@ export function tablePicker() {
 }
 export async function switchTable(code) {
   if (S.busy || S.connection !== 'connected' || code === S.state?.code) return;
-  if (S.tables.find(t => t.code === code)?.status === 'playing') enterTableFullscreen();
+  if (S.tables.find(t => t.code === code)?.status === 'playing' && !gameName(S.tables.find(t => t.code === code))) enterTableFullscreen();
   else S.fullscreenOffered = false;
   stashTableUi(); S.tableEpoch++; S.busy = true; setConnection('syncing');
   document.querySelector('#game-dialog').close();
