@@ -119,7 +119,7 @@ function rummy_join(array &$room, string $id, mixed $name, mixed $password, bool
 function rummy_bot(array &$room, string $id, mixed $level = 'medium'): void {
     rummy_require(is_string($level) && in_array($level, RUMMY_BOT_LEVELS, true), 'Choose an easy, medium or hard bot.');
     rummy_require($room['host'] === $id, 'Only the host can add practice bots.');
-    rummy_require(empty($room['seats']), 'This table is for friends only, without bots.');
+    rummy_require(empty($room['seats']) && empty(GAMES[$room['kind'] ?? '']['people']), 'This table is for friends only, without bots.');
     rummy_require($room['status'] !== 'playing', 'Wait until the round ends.');
     rummy_require(!rummy_game_active($room), 'Add practice bots between games.');
     rummy_require(count($room['players']) < rummy_capacity($room), 'This table is full.');

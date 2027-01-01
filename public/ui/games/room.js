@@ -24,7 +24,7 @@ function actions(state, botLevel) {
   if (state.status === 'playing') return '';
   const host = state.host === state.me, room = state.players.length < state.max, ready = state.players.length >= state.min;
   const again = state.round > 0, start = again || host;
-  return `<div class="game-actions">${start ? `<button type="button" class="button cream" data-action="start" ${ready ? '' : 'disabled'}>${again ? 'Play again' : 'Start game'}</button>` : ''}${host && room ? `<div class="game-bot">${botLevelMarkup(botLevel)}<button type="button" class="button felt-outline" data-action="addBot">+ Practice bot</button></div>` : ''}</div>`;
+  return `<div class="game-actions">${start ? `<button type="button" class="button cream" data-action="start" ${ready ? '' : 'disabled'}>${again ? 'Play again' : 'Start game'}</button>` : ''}${host && room && !games[state.kind].noBots ? `<div class="game-bot">${botLevelMarkup(botLevel)}<button type="button" class="button felt-outline" data-action="addBot">+ Practice bot</button></div>` : ''}</div>`;
 }
 const messages = (state, esc) => state.messages.length ? state.messages.map(m => `<div class="message"><span>${esc(m.name)} <time>${new Date(m.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></span><p>${esc(m.text)}</p></div>`).join('') : '<div class="empty-chat"><p>Say hello.</p><small>Only players at this table can read your messages.</small></div>';
 
@@ -34,6 +34,7 @@ export function gameRoomMarkup(state, chrome, helpers) {
   return `${chrome}<div class="waiting-layout game-room" data-game-kind="${esc(state.kind)}" data-status="${esc(state.status)}"><section class="game-stage" aria-labelledby="game-status">
       ${seats(state, game, helpers)}
       <h2 id="game-status" class="game-status${state.turn === state.me ? ' game-status-turn' : ''}" role="status" tabindex="-1">${esc(gameStatus(state))}</h2>
+      ${game.hint?.(state) ? `<p class="game-note">${esc(game.hint(state))}</p>` : ''}
       ${lobby || !game.note ? '' : `<p class="game-note" role="status">${esc(game.note(state))}</p>`}
       ${lobby ? '' : `<div class="game-board">${game.board(state, esc, local)}</div>`}
       ${actions(state, botLevel)}
