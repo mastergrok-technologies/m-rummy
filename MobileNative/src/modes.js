@@ -1,6 +1,6 @@
 /** Game mode names, shared with the website. Points is the everyday game. */
-import { dealCounts, modeDescription, modeFromKey, modeLabel } from '../../public/ui/game-modes.js';
-export { modeDescription, modeLabel };
+import { dealCounts, modeDescription, modeFromKey, modeLabel, tableModeLabel } from '../../public/ui/game-modes.js';
+export { modeDescription, modeLabel, tableModeLabel };
 export const modes = [['points', 'Points'], ['pool-101', 'Pool 101'], ['pool-201', 'Pool 201'], ['deals', 'Deals']];
 export const modeKey = ({ mode, target }) => mode === 'pool' ? `pool-${target}` : mode || 'points';
 export const fromKey = (key, current) => modeFromKey(key, current);

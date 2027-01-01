@@ -18,7 +18,7 @@ python3 tools/package.py    # build dist/m-rummy-hostinger.zip upload layout
 **When the user says "build mobile"**, run `npm run build:mobile` (Android and iPhone files in `Mobile/output/`; if the tools are missing, `npm run setup:mobile` first, which asks the user to accept Google's licences). Report the file paths and anything it skipped. Read `Mobile/README.md` before changing `Mobile/`. Never delete, print or commit `Mobile/signing/`.
 
 Run a single suite:
-- PHP rules/game: `php test/run.php` (also `test/accounts.php`, `test/account-settings.php`, `test/tables.php`, `test/presence.php`, `test/deploy.php`)
+- PHP rules/game: `php test/run.php` (also `test/accounts.php`, `test/account-settings.php`, `test/account-security.php`, `test/tables.php`, `test/presence.php`, `test/deploy.php`)
 - Node unit: `node --test test/board-state.test.mjs` or `node --test test/ui-modules/*.test.mjs` (one file per area; shared helpers in `test/ui-modules/helpers.mjs`)
 - HTTP integration (spawns a temp PHP server with `RUMMY_TEST_DATA_DIR`): `node --test test/http.test.mjs`
 - Filter by name: `node --test --test-name-pattern="<regex>" test/ui-modules/*.test.mjs`
@@ -38,6 +38,7 @@ The PHP test harness is homemade (`test/helpers.php`: `test()`, `same()`, `check
 - `rummy_api()` loads config (defaults merged with optional `server/config.php`; see `config.example.php`), takes an **exclusive `flock` on `data/state.lock`**, loads the **entire app state from one `data/state.json`**, runs migrations (`rummy_migrate`, `RUMMY_SCHEMA_VERSION` in `accounts.php`), does periodic cleanup, dispatches to `rummy_handle()`, then atomically saves (temp file + rename). Every request serializes through this lock; that is the concurrency model.
 - On `RuntimeException`/`RummyApiError` (except 409), the store is rolled back to its pre-request state but rate-limit counters (`limits`) are kept. Throw via `rummy_require($cond, $msg)` for user-facing validation errors.
 - `rummy_handle()` is the route switch (session, room, tables, create, join, action, register, login, logout, profile, username, feedback). Session is the `mr_session` HttpOnly cookie, and POSTs require JSON plus a CSRF token.
+- Rooms with a `kind` are games besides rummy: `server/games.php` and one file per game. See `docs/GAMES.md` before adding one.
 - Pure-ish domain modules operating on arrays passed by reference: `rules.php` (deck, melds, `rummy_analyze` exact declaration/penalty solver), `game.php` (room lifecycle: create/join/start/draw/discard/declare/drop/leave, `rummy_tick` for timeouts and bots, `rummy_public` for the per-player redacted view), `accounts.php` (registration, play-point credits with idempotent event IDs, `rummy_settle`), `presence.php`, `feedback.php`.
 - **No background process:** turn timers and bot moves advance lazily in `rummy_tick` on any request from a seated player.
 - **Information hiding:** `rummy_public` must never leak opponents' hands or stock order during a round. One exception: `rummy_watch` gives a player who dropped or is out the hands of the friends still playing (never at Quick Play tables). Hands become public only in finished-round results.

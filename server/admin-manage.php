@@ -45,7 +45,7 @@ function rummy_admin_player_view(array $store, string $id, int $now): array {
 }
 function rummy_admin_table(array $store, string $code): array {
     $room = $store['rooms'][$code];
-    return ['code' => $code, 'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'status' => $room['status'], 'round' => $room['round'], 'quick' => !empty($room['quick']), 'updatedAt' => $room['updatedAt'],
+    return ['code' => $code, 'game' => isset($room['kind']) ? game_name($room) : null, 'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0, 'status' => $room['status'], 'round' => $room['round'], 'quick' => !empty($room['quick']), 'updatedAt' => $room['updatedAt'],
         'players' => array_map(fn($p) => ['name' => $p['name'], 'username' => $store['users'][$p['id']]['username'] ?? null, 'bot' => $p['bot'], 'host' => $p['id'] === $room['host'], 'total' => $p['total']], $room['players'])];
 }
 /** The same as the player leaving by themselves: a round in progress costs them what leaving costs. */

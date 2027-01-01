@@ -8,13 +8,14 @@ export function inviteMarkup(state, origin, esc) {
 }
 export function confirmationIntent(state, kind, cardId) {
   const me=state.players.find(player=>player.id===state.me);
-  return {kind,cardId,code:state.code,round:state.round,turns:me?.turns||0,hand:handIdentity(state.hand),deadline:state.deadline};
+  return {kind,cardId,status:state.status,code:state.code,round:state.round,turns:me?.turns||0,hand:handIdentity(state.hand),deadline:state.deadline};
 }
 export function confirmationProblem(intent, state) {
   if(!intent||!state||intent.code!==state.code||intent.round!==state.round)return 'This table or round changed. Close this dialog and review the table again.';
   const me=state.players.find(player=>player.id===state.me);
   if(!me)return 'Your seat is no longer available. Close this dialog to check your tables.';
-  if(intent.kind==='leave')return state.status==='playing'&&!me.spectator?'A round has started. You can leave after it ends.':'';
+  // Leaving costs more once cards are dealt: ask again if that happened while the dialog was open.
+  if(intent.kind==='leave')return state.status==='playing'&&intent.status!=='playing'&&!me.spectator?'A round has started. Close this dialog and choose Leave again to see what leaving costs now.':'';
   if(state.status!=='playing'||me.dropped)return 'Your round status changed. Close this dialog and review the table again.';
   if(intent.kind==='drop')return (me.turns||0)!==intent.turns||(state.turn===state.me&&state.phase==='discard')?'Your drop conditions changed. Close this dialog and review your hand again.':'';
   if(intent.kind==='declare')return state.turn!==state.me||state.phase!=='discard'||state.deadline!==intent.deadline||handIdentity(state.hand)!==intent.hand||!state.hand.some(card=>card.id===intent.cardId)||intent.cardId===state.drawnOpen?'Your turn or cards changed. Close this dialog and choose your final discard again.':'';

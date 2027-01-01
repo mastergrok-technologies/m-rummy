@@ -6,13 +6,15 @@ The browser entry point is `public/app.js`. It only installs the controller modu
 
 ## Controller modules (`public/app/`)
 
-Shared, changing state lives in one object, `S` in `app/core.js`, read and written as `S.state`, `S.account`, `S.busy` and so on (ES module bindings cannot be reassigned by importers). Everything else a module declares at the top level is exported and imported by name. A module with listeners exports `install()`; `app.js` calls them in this order: core, table, events, drag, panels, home, account, social, dialogs.
+Shared, changing state lives in one object, `S` in `app/core.js`, read and written as `S.state`, `S.account`, `S.busy` and so on (ES module bindings cannot be reassigned by importers). Everything else a module declares at the top level is exported and imported by name. A module with listeners exports `install()`; `app.js` calls them in this order: core, table, events, drag, panels, home, account, account-security, social, dialogs.
 
 | Module | Responsibility |
 | --- | --- |
 | `app/core.js` | `S` (shared state), formatting (`esc`, `number`, `card`), toasts, `request`, preferences, sound cues, full screen |
 | `app/home.js` | Landing, home lobby, account figures on every screen, daily bonus, Create / Join table sheet |
 | `app/account.js` | Sign-in forms, My Account and avatar, sign out, Learn Rummy, side menu, account pages |
+| `app/account-security.js` | Change password and Delete account forms ([ACCOUNT_SECURITY.md](ACCOUNT_SECURITY.md)) |
+| `app/games.js`, `ui/games/` | Games besides rummy: picker, table and boards ([GAMES.md](GAMES.md)) |
 | `app/table.js` | Waiting room and game board rendering, clocks, table switching, confirmations, chat read state |
 | `app/panels.js` | Table dialog panels (hand, declaration, standings, chat, settings, information, last deal) and the tutorial |
 | `app/sync.js` | Presence, control state, table actions, voice wiring, the polling loop |

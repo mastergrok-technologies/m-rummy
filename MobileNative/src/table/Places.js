@@ -35,7 +35,7 @@ export function Pile({ box, label, card, wild, back, active, onPress, testID }) 
 export function Clock({ deadline, offset, style }) {
   const [left, setLeft] = useState(() => remainingSeconds(deadline, offset));
   useEffect(() => { const read = () => setLeft(remainingSeconds(deadline, offset)); read(); const timer = setInterval(read, 500); return () => clearInterval(timer); }, [deadline, offset]);
-  return <Text strong maxFontSizeMultiplier={1} style={[{ fontVariant: ['tabular-nums'] }, left <= 10 && { color: color.danger }, style]}>{left}s</Text>;
+  return <Text strong maxFontSizeMultiplier={1} style={[{ fontVariant: ['tabular-nums'] }, style, left <= 10 && { color: color.danger }]}>{left}s</Text>;
 }
 /** Time left as a ring around the player's picture. */
 function TurnRing({ deadline, offset, size }) {

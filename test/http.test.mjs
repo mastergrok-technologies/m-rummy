@@ -280,6 +280,14 @@ test('Account settings routes preserve identity and store private idempotent fee
   assert.equal((await call('login',{username:'original_name',password:'test-password-long'})).status,400);
   assert.equal((await call('login',{username:'updated_name',password:'test-password-long'})).status,200);
   assert.deepEqual((await call(`feedback?id=${input.id}`)).body,saved.body);
+  const elsewhere=cookie;cookie='';await call('session');await call('login',{username:'updated_name',password:'test-password-long'});
+  const changed=await call('password',{currentPassword:'test-password-long',newPassword:'a-better-password'});
+  assert.equal(changed.status,200);assert.equal(changed.body.account.points,10000);assert.equal((await call('profile')).status,200);
+  assert.equal((await fetch(`${base}/api/tables`,{headers:{Cookie:elsewhere}})).status,401);
+  assert.equal((await call('deleteaccount',{currentPassword:'test-password-long',confirm:true})).status,400);
+  const deleted=await call('deleteaccount',{currentPassword:'a-better-password',confirm:true});
+  assert.equal(deleted.status,200);assert.equal(deleted.body.account,null);assert.equal((await call('profile')).status,401);
+  assert.equal((await call('login',{username:'updated_name',password:'a-better-password'})).status,400);
 });
 
 // A server with relay settings forced on, plus three registered players seated at one table.

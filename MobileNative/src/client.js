@@ -1,3 +1,5 @@
+import { gameKinds } from '../../public/ui/games/catalog.js';
+
 /** Talks to the same PHP API as the website. The phone's own cookie store keeps the sign-in between launches. */
 export class ApiError extends Error {
   constructor(message, status, state) { super(message); this.status = status; this.state = state; }
@@ -17,7 +19,8 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newId(
     try {
       response = await fetch(server + path, {
         method: data === undefined ? 'GET' : 'POST', credentials: 'include', cache: 'no-store', signal: abort.signal,
-        headers: data === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        // The games this app can draw; the server leaves out tables of any other.
+        headers: data === undefined ? { Accept: 'application/json', 'X-Games': gameKinds.join() } : { Accept: 'application/json', 'X-Games': gameKinds.join(), 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: data === undefined ? undefined : JSON.stringify(data),
       });
       body = await response.json();
@@ -48,6 +51,9 @@ export function createClient({ server, fetch, timeout = 12000, clientId = newId(
     claimBonus: () => send('/api/bonus', { claim: true }),
     setAvatar: avatar => send('/api/profile', { avatar }),
     changeUsername: (username, currentPassword) => send('/api/username', { username, currentPassword }),
+    /** Both answer with a fresh session: the same account, or a guest's. */
+    changePassword: (currentPassword, newPassword) => signIn('password', { currentPassword, newPassword }),
+    deleteAccount: currentPassword => signIn('deleteaccount', { currentPassword, confirm: true }),
     sendFeedback: message => send('/api/feedback', message),
     /** Pages that only show something. */
     read: {

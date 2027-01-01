@@ -5,20 +5,26 @@ import { botLevels, fromKey, modeDescription, modeKey, modes } from '../modes.js
 import { saveSettings, useSettings } from '../settings.js';
 import { color } from '../theme.js';
 import { CardFace } from '../table/CardFace.js';
+import { gameKey } from '../../../public/ui/games/catalog.js';
+import { GameHome, GamePicker } from '../games/Picker.js';
 import { Page } from './Page.js';
 import { TableRow } from './Tables.js';
 
 const fan = [{ suit: 'S', rank: 1 }, { suit: 'H', rank: 13 }, { suit: 'C', rank: 12 }];
 export function Play({ game, onTab, onCreate, onJoin }) {
-  const choice = useSettings(), { account, tables, busy } = game, full = tables.length >= game.tableLimit, turn = tables.find(table => table.yourTurn);
+  const choice = useSettings(), { account, tables, busy } = game, full = tables.length >= game.tableLimit, turn = tables.find(table => table.yourTurn), kind = gameKey(choice.game);
   // Quick Play deals two rounds; a private Deals table can be longer.
   const pick = key => saveSettings(key === 'deals' ? { mode: 'deals', target: 2 } : fromKey(key));
+  const friends = <View style={{ gap: 10 }}><Text strong style={styles.heading}>Play with friends</Text>
+      <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} kind="secondary" title="Create table" disabled={full} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={full} onPress={onJoin} /></View></View>;
   return <Page>
     <View style={styles.head}><Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => onTab('you')}><Avatar person={account} size={48} /></Pressable>
       <View style={{ flex: 1 }}><Text display numberOfLines={1} style={{ fontSize: 26, lineHeight: 34 }}>{account?.name}</Text><Text soft>{number(account?.points)} play points</Text></View></View>
     <Notice notice={game.notice} />
     <Invites game={game} invites={account?.social?.invites} />
     {turn && <TableRow table={turn} index={tables.indexOf(turn)} onOpen={() => game.enter(turn.code)} />}
+    <GamePicker chosen={kind} />
+    {kind !== 'rummy' ? <GameHome game={game} kind={kind} full={full}>{friends}</GameHome> : <>
     <View style={styles.felt}>
       <View accessible={false} style={styles.fan}>{fan.map((card, i) => <View key={i} style={{ marginLeft: i ? -26 : 0, transform: [{ rotate: `${(i - 1) * 11}deg` }, { translateY: i === 1 ? -5 : 3 }] }}><CardFace card={card} width={50} height={71} /></View>)}</View>
       <Text display style={{ fontSize: 30, lineHeight: 40 }}>Quick Play</Text><Text style={[styles.onFelt, { marginRight: 125 }]}>Play with anyone online. Bots fill the empty seats.</Text>
@@ -27,15 +33,15 @@ export function Play({ game, onTab, onCreate, onJoin }) {
       <Button title="Play now" busy={busy} disabled={full} onPress={() => game.quickPlay(choice.mode, choice.target)} />
       {full && <Text style={styles.onFelt}>You’re still at a table. Open it under Tables and leave it before you start another game.</Text>}
     </View>
-    <View style={{ gap: 10 }}><Text strong style={styles.heading}>Play with friends</Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}><Button style={{ flex: 1 }} kind="secondary" title="Create table" disabled={full} onPress={onCreate} /><Button style={{ flex: 1 }} kind="secondary" title="Join with code" disabled={full} onPress={onJoin} /></View></View>
+    {friends}
     <View style={{ gap: 10 }}><Text strong style={styles.heading}>Practise against a bot</Text>
       <Choice label="Bot level" choices={botLevels} value={choice.botLevel} onChange={botLevel => saveSettings({ botLevel })} />
       <Text soft>Losing to a bot costs play points. Beating one pays nothing.</Text>
       <Button kind="secondary" title="Deal the cards" busy={busy} disabled={full} onPress={() => game.practice(choice.botLevel, 'points', 0)} /></View>
-    <Bonus game={game} bonus={account?.bonus} />
     <View style={styles.record}>{[['Wins', account?.wins], ['Rounds', account?.roundsPlayed], ['Points', account?.points]].map(([label, value]) => <View key={label} style={{ flex: 1 }}><Text strong style={{ fontSize: 21 }}>{number(value)}</Text><Text soft>{label}</Text></View>)}</View>
     <Text soft style={{ textAlign: 'center', fontSize: 13 }}>Free to play. Points have no cash value.</Text>
+    </>}
+    <Bonus game={game} bonus={account?.bonus} />
   </Page>;
 }
 /** A message to every player from the admin page, until this phone's player closes it. */

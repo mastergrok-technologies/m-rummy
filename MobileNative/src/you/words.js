@@ -1,3 +1,4 @@
+import { passwordProblem } from '../../../public/ui/account-pages.js';
 import { modeLabel } from '../../../public/ui/game-modes.js';
 
 /** What one line of the points history was for. */
@@ -13,4 +14,10 @@ export function eventDetail(event) {
   const result = event.game || event.match, penalty = result?.totalPenalty != null && event.game ? result.totalPenalty : result?.penalty;
   if (!result) return '';
   return event.type === 'win' ? `Table ${event.room}` : `${result.winner || 'Nobody'} won${penalty == null ? '' : `, you had ${penalty} penalty points`}`;
+}
+/** What is wrong with a new password before it is sent, or ''. The website's own checks, after the ones its form fields make. */
+export function passwordIssue(current, next, again) {
+  if (!current) return 'Enter your current password.';
+  if (next.length < 10) return 'Use at least 10 characters for the new password.';
+  return passwordProblem({ currentPassword: current, newPassword: next, confirmPassword: again });
 }

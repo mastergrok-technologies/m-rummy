@@ -54,6 +54,7 @@ export function renderGamePanel() {
   const lastDeal = S.state.history?.[0];
   const hasLastDeal = Array.isArray(lastDeal?.scores) && lastDeal.scores.length > 0;
   if (S.openGamePanel === 'settings' && content.querySelector('[data-preference]')) {
+    if (!content.querySelector('[data-settings-panel=lastDeal]')) return;
     content.querySelector('[data-settings-panel=lastDeal]').disabled = !hasLastDeal;
     content.querySelector('#settings-last-deal-help').textContent = hasLastDeal ? 'Browse completed rounds at this table.' : 'Available after the first completed round.';
     return;

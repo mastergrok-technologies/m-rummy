@@ -1,9 +1,10 @@
 import { Share } from 'react-native';
+import { gameName } from '../../../public/ui/games/catalog.js';
 import { Button, Sheet, Text } from '../ui.js';
 import { InviteFriends } from './InviteFriends.js';
 
 const SITE = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
-export const shareTable = room => Share.share({ message: `Join my rummy table on M Rummy: ${SITE}/?room=${room.code}\nTable code: ${room.code}` }).catch(() => { /* Closed without sharing. */ });
+export const shareTable = room => Share.share({ message: `Join my ${gameName(room) || 'rummy'} table on M Rummy: ${SITE}/?room=${room.code}\nTable code: ${room.code}` }).catch(() => { /* Closed without sharing. */ });
 /** Friends in one tap, anyone else by link or code. */
 export function InviteSheet({ game, onClose }) {
   const { room } = game;

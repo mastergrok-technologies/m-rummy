@@ -4,6 +4,7 @@ import { pollDelay, recentChatState } from '../../public/board-state.js';
 import { createClient, newerRoom } from './client.js';
 import { phoneAddress } from './alerts.js';
 import { feel } from './feel.js';
+import { settings } from './settings.js';
 import { openVoice, voiceNotices, voiceProblem } from './voice.js';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER || 'https://m.trecx.us';
@@ -116,6 +117,8 @@ export function useGame() {
       });
       if (room || made) show(room || made);
     },
+    /** A game besides rummy against a bot, started straight away. */
+    playBot: async (kind, bot) => { const room = await run(() => api.create({ game: kind, bot })); if (room) show(room); },
     quickPlay: async (mode, target) => { const room = await run(() => api.quickPlay(mode, target)); if (room) show(room); return !!room; },
     /** Resolves to 'made', 'key' when this server wants the host access code, or 'refused'. */
     create: async options => {
@@ -131,6 +134,19 @@ export function useGame() {
       const profile = await run(() => api.changeUsername(username, password));
       if (profile) { patch({ account: { ...now.current.account, username: profile.username } }); toast('Username changed.'); }
       return !!profile;
+    },
+    changePassword: async (current, next) => {
+      const view = await run(() => api.changePassword(current, next));
+      if (!view) return false;
+      toast('Password changed. Your other devices are signed out.');
+      // The server forgot every phone of this account, this one too.
+      if (phoneAddress() && settings().alerts) api.alerts(phoneAddress(), true).catch(() => { /* Tried again the next time the app opens. */ });
+      return true;
+    },
+    deleteAccount: async password => {
+      const view = await run(() => api.deleteAccount(password));
+      if (view) { patch({ phase: 'signedOut', account: null, tables: [], room: null }); toast('Your account is deleted.'); }
+      return !!view;
     },
     sendFeedback: async message => { const receipt = await run(() => api.sendFeedback(message)); if (receipt) toast('Thank you. Your message was sent.'); return !!receipt; },
     read: api.read, friends: () => api.friends(),
