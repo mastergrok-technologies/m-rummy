@@ -5,6 +5,7 @@ require_once __DIR__ . '/ludo.php';
 require_once __DIR__ . '/tambola.php';
 require_once __DIR__ . '/teenpatti.php';
 require_once __DIR__ . '/mafia.php';
+require_once __DIR__ . '/antakshari.php';
 
 /**
  * Games other than rummy (docs/GAMES.md). They sit at the same tables: seats, codes, invites, chat, voice, presence and
@@ -18,6 +19,7 @@ require_once __DIR__ . '/mafia.php';
  *   KIND_public($room, $i)        'play' as player $i may see it
  * 'together': there are no turns. KIND_start and KIND_tick set the deadline, and anyone may move at any time.
  * KIND_free($input), if there is one: a move that never waits for your turn.
+ * KIND_clock(&$room), if there is one: how long a turn lasts, in place of game_clock().
  * KIND_hush($room, $id), if there is one: why this player may not write in the chat now, or null.
  * KIND_settle(&$store, &$room), if there is one: play points, once, after a finished round.
  */
@@ -27,6 +29,7 @@ const GAMES = [
     'tambola' => ['name' => 'Tambola', 'min' => 2, 'max' => 10, 'together' => true],
     'teenpatti' => ['name' => 'Teen Patti', 'min' => 3, 'max' => 6],
     'mafia' => ['name' => 'Mafia', 'min' => 5, 'max' => 12, 'together' => true],
+    'antakshari' => ['name' => 'Antakshari', 'min' => 3, 'max' => 10, 'people' => true],
 ];
 /** What a player may do at such a table besides leaving, chat and voice. */
 const GAME_ACTIONS = ['start', 'addBot', 'removeBot', 'move', 'leave', 'chat', 'voice'];
@@ -36,6 +39,8 @@ const GAME_MISSES = 2;
 const GAME_ABSENT_MS = 8000;
 
 function game_together(array $room): bool { return !empty(GAMES[$room['kind'] ?? '']['together']); }
+/** No one player's turn: a game without turns, or one waiting for everybody's vote. */
+function game_turnless(array $room): bool { return game_together($room) || $room['phase'] === 'vote'; }
 /** Moves several players may make at the same moment, so they never depend on the table's version. */
 function game_anytime(array $room, mixed $action, array $input): bool {
     if (game_together($room)) return in_array($action, ['move', 'chat', 'leave'], true);
@@ -72,7 +77,7 @@ function game_start(array &$room, string $id, array $accountIds = []): void {
     $room['rewardParticipants'] = array_values(array_intersect(array_column(array_filter($room['players'], fn($p) => !$p['bot']), 'id'), array_map('strval', $accountIds)));
     ($room['kind'] . '_start')($room);
     if (game_together($room)) { rummy_log($room, game_name($room) . ' started.'); return; }
-    game_clock($room);
+    $clock = $room['kind'] . '_clock'; if (function_exists($clock)) $clock($room); else game_clock($room);
     rummy_log($room, game_name($room) . ' started. ' . $room['players'][$room['turn']]['name'] . ' goes first.');
 }
 function game_clock(array &$room): void {
@@ -101,7 +106,7 @@ function game_finish(array &$room, ?int $winner, string $reason, array $more = [
 }
 function game_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
-    if (game_together($room)) { ($room['kind'] . '_tick')($room); return true; }
+    if (game_turnless($room)) { ($room['kind'] . '_tick')($room); return true; }
     $player = $room['players'][$room['turn']];
     if (!$player['bot']) $room['players'][$room['turn']]['missed'] = ($player['missed'] ?? 0) + 1;
     ($room['kind'] . '_tick')($room);
@@ -138,7 +143,7 @@ function game_public(array $room, string $id): array {
     return [
         'kind' => $room['kind'], 'code' => $room['code'], 'host' => $room['host'], 'status' => $room['status'], 'round' => $room['round'], 'version' => $room['version'],
         'players' => array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'bot' => $p['bot'], 'total' => $p['total']] + (isset($p['level']) ? ['level' => $p['level']] : []), $room['players']),
-        'me' => $id, 'turn' => $room['status'] === 'playing' && !game_together($room) ? $room['players'][$room['turn']]['id'] : null, 'phase' => $room['phase'],
+        'me' => $id, 'turn' => $room['status'] === 'playing' && !game_turnless($room) ? $room['players'][$room['turn']]['id'] : null, 'phase' => $room['phase'],
         'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'turnSeconds' => rummy_rule('turn_seconds'), 'result' => $room['result'],
         'play' => $room['play'] === null ? null : ($room['kind'] . '_public')($room, $i), 'min' => GAMES[$room['kind']]['min'], 'max' => GAMES[$room['kind']]['max'],
         'activity' => array_slice($room['activity'], 0, 15), 'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
