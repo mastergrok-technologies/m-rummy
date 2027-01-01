@@ -89,7 +89,7 @@ async function playBot(button) {
 }
 export function install() {
   try { for (const name of ['auto', 'aloud']) local[name] = localStorage.getItem(`mr-tambola-${name}`) === 'on'; } catch { /* Optional preference. */ }
-  try { const saved = Number(localStorage.getItem('mr-bot-count')); if ([1, 2, 3, 5].includes(saved)) S.botCount = saved; } catch { /* Optional preference. */ }
+  try { const saved = Number(localStorage.getItem('mr-bot-count')); if (Number.isInteger(saved) && saved > 0) S.botCount = saved; } catch { /* Optional preference. */ }
   try { S.homeGame = gameKey(localStorage.getItem('mr-game')); } catch { /* Optional preference. */ }
   app.addEventListener('click', async event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;

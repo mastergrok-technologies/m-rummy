@@ -1,5 +1,6 @@
 /** The games besides rummy, for the picker, labels and the X-Games header. Rules live in server/games.php; docs/GAMES.md. */
 import { ludo } from './ludo.js';
+import { mafia } from './mafia.js';
 import { tambola } from './tambola.js';
 import { teenPatti } from './teenpatti.js';
 import { ticTacToe } from './tictactoe.js';
@@ -17,7 +18,9 @@ export const games = Object.freeze({ tictactoe: Object.freeze({ key: 'tictactoe'
   tambola: Object.freeze({ key: 'tambola', ...tambola,
     icon: tile('<rect x="6" y="13" width="36" height="22" rx="3" fill="#fbe3b1" stroke="#d98c00" stroke-width="1.5"/><path d="M15 13v22M24 13v22M33 13v22M6 24h36" stroke="#d98c00"/><circle cx="19.5" cy="18.5" r="3.5" fill="#c33a2c"/><circle cx="37.5" cy="18.5" r="3.5" fill="#0e7a52"/><circle cx="10.5" cy="29.5" r="3.5" fill="#2b4fb3"/><circle cx="28.5" cy="29.5" r="3.5" fill="#c33a2c"/>') }),
   teenpatti: Object.freeze({ key: 'teenpatti', ...teenPatti,
-    icon: tile('<g fill="#fffdf8" stroke="#d8d3c6"><rect x="15" y="9" width="17" height="25" rx="3" transform="rotate(-20 23 38)"/><rect x="15" y="9" width="17" height="25" rx="3"/><rect x="15" y="9" width="17" height="25" rx="3" transform="rotate(20 24 38)"/></g><path d="M29.500 17.500c1.500-2.600 5.500-1.200 4.800 2-.5 2.300-3.600 4-6 5-1.200-2.300-2.500-5.500-1.500-7.500 1-1.700 2.700-1 2.700.5z" fill="#c33a2c"/><circle cx="24" cy="39" r="6" fill="#d98c00" stroke="#fbe3b1" stroke-width="2"/>') }) });
+    icon: tile('<g fill="#fffdf8" stroke="#d8d3c6"><rect x="15" y="9" width="17" height="25" rx="3" transform="rotate(-20 23 38)"/><rect x="15" y="9" width="17" height="25" rx="3"/><rect x="15" y="9" width="17" height="25" rx="3" transform="rotate(20 24 38)"/></g><path d="M29.500 17.500c1.500-2.600 5.500-1.200 4.800 2-.5 2.300-3.600 4-6 5-1.200-2.300-2.500-5.500-1.500-7.500 1-1.700 2.700-1 2.700.5z" fill="#c33a2c"/><circle cx="24" cy="39" r="6" fill="#d98c00" stroke="#fbe3b1" stroke-width="2"/>') }),
+  mafia: Object.freeze({ key: 'mafia', ...mafia,
+    icon: tile('<circle cx="24" cy="24" r="17" fill="#232a5c"/><path d="M31 10.500a9 9 0 1 0 6.500 14A13 13 0 0 1 31 10.500z" fill="#f0a21a"/><path d="M10 33h28c-2 5-7.500 8-14 8s-12-3-14-8z" fill="#c33a2c"/><path d="M13 33c1.500-3 4-4 6-4h8c2 0 4.500 1 6 4z" fill="#8f1f14"/>') }) });
 /** How many bots this game offers, and the saved count if it is one of them. */
 export const botCounts = game => game.botCounts || [1, 2, 3];
 export const botCount = (game, saved) => botCounts(game).includes(saved) ? saved : botCounts(game)[0];
