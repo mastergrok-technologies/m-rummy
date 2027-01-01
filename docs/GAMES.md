@@ -1,9 +1,10 @@
 # Games besides rummy
 
 Every game shares accounts, friends, invites, tables (code, password, host, seats), chat, voice, presence, alerts and the
-admin page. Rummy keeps its own code; the others plug into one small layer. Built so far: **Tic Tac Toe**, **Ludo** and **Tambola**.
+admin page. Rummy keeps its own code; the others plug into one small layer. Built so far: **Tic Tac Toe**,
+**Ludo**, **Tambola** and **Teen Patti**.
 
-Planned, in this order: Teen Patti, Mafia (Werewolf), Antakshari. Decided so far: only rummy and
+Planned, in this order: Mafia (Werewolf), Antakshari. Decided so far: only rummy and
 Teen Patti use play points; in Antakshari the other players vote on whether a song counts.
 
 ## How a table knows its game
@@ -15,22 +16,23 @@ hand such a room over on their first line, so polls, the admin page and account 
 | Request | For a game |
 |---|---|
 | `POST /api/create {game, password?, invite?, bot?}` | `bot` (`easy`, `medium`, `hard`) seats a practice bot, or `bots` of them, and starts at once |
-| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`) |
+| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`). Teen Patti: `move` (`see`, `pack`, `bet`, `raise`, `show`, `side`, `accept`, `decline`) |
 | `start`, `addBot`, `removeBot`, `leave`, `chat`, `voice` | As in rummy. After the first game anyone seated can start the next |
 
 Moves need the current `version`, like every table action, except in a game without turns (`together` in `GAMES`), where several
-players act at once. Turn time is the admin's turn-time setting; a missed turn is
+players act at once, or a move that never waits for a turn (`KIND_free`), such as looking at your cards. Turn time is the admin's turn-time setting; a missed turn is
 played automatically. After two missed turns in a row a player's turns last 8 seconds until they move again. Leaving during a game gives it up.
 
 **Older clients.** Each request names the games the client can draw in an `X-Games` header. Tables and invites of any other
 game are left out, and joining one by code asks the player to update. So a phone app from before a game never meets it.
 
 **Records.** `users[id].games[kind]` counts played, won and drawn, for games with at least two accounts at the start. It is
-apart from rummy's wins, badges and leaderboard. Games with bots are not counted, and no play points move.
+apart from rummy's wins, badges and leaderboard. A game with fewer than two accounts is not counted. Play points move only in a game with a
+`KIND_settle`, which runs once per finished round under the storage lock. So far that is Teen Patti.
 
 ## Adding a game
 
-1. `server/KIND.php` with the five functions listed at the top of `server/games.php`, and a line in `GAMES`.
+1. `server/KIND.php` with the five functions listed at the top of `server/games.php` (and the two optional ones), and a line in `GAMES`.
    `KIND_public` must never include what a player may not see.
 2. `public/ui/games/KIND.js` (name, players, lead, rules, `board`, `badge`) and a line in `catalog.js`. Any button with
    `data-game-move='{…}'` sends that move. Pieces use `data-piece`, `data-x` and `data-y` (percent): `app/games.js` places and
@@ -71,6 +73,26 @@ Two to ten players, people or bots, one ticket each: 15 numbers, five in a row, 
   uses the device's own voice.
 - Bots notice numbers late: hard at once, medium 2 numbers, easy 4.
 
+## Teen Patti
+
+Three to six players, three cards each from one pack. Everyone puts in 10 to start.
+
+- On your turn: pack, bet, or raise (double the stake). A blind player pays the stake, a player who has looked pays double. The stake starts at 10 and stops at 80.
+- Looking at your cards is free and allowed at any time. Until you look, the server does not send them, not even to you.
+- Ranking: trail, pure sequence, sequence, colour, pair, high card. A-K-Q is the best sequence, A-2-3 the second. Suits never decide.
+- Show: with two left, either pays their bet and both show. On equal hands the player who asked loses.
+- Side show: with three or more left, a player who has looked may pay their bet and ask the player before them, if that player has looked too.
+  They can decline. The lower hand packs, the asker on a tie. Only those two see the cards.
+- The pot stops at 1,000. The bet that fills it, or a bet with a player's last points, makes everyone left show; equal hands share the pot.
+- Time running out packs (or declines a side show). Leaving packs, and what was put in stays in the pot. The last player in wins without showing.
+
+**Play points.** Only when everyone at the table is a person with an account. With a bot it is pretend chips, 1,000 a round each, so
+nobody can earn points from bots. Nobody puts in more than they held when the round started, and a player with fewer than 10 sits it out.
+Points move once, at the end: each pays what they put in (never more than they still hold) and the winners get exactly that. The entries
+are `teenpatti:<roundId>:<account>` in the points history, with `kind`. They do not count for the leaderboard.
+
+Bots look only at their own cards, and only after choosing to look. Easy is careless; medium guesses its chances roughly; hard weighs them against the pot.
+
 ## Tests
 
-`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.
+`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/teenpatti.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.

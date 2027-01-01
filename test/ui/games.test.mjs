@@ -23,7 +23,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await page.locator('[data-pick-game="tictactoe"]').click(); await page.locator('[data-play-bot]').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.pickGame), 'tictactoe'); assert.equal(await noOverflow(page), true); await modeShot(page, `games-home-${viewport.width}`);
     await page.locator('[data-play-bot]').click(); await page.locator('.ttt-board').waitFor();
-    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola'));
+    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola,teenpatti'));
     assert.equal(await page.evaluate(() => !!document.fullscreenElement), false); assert.equal(await noOverflow(page), true);
     for (const cell of await page.locator('.ttt-cell').all()) { const box = await cell.boundingBox(); assert.ok(box.width >= 44 && Math.abs(box.width - box.height) < 1, JSON.stringify(box)); }
     await page.locator('.ttt-cell').nth(0).focus(); await page.keyboard.press('Enter'); await page.locator('.ttt-cell.ttt-X').waitFor();
@@ -86,5 +86,33 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     room.play = { ...room.play, called: [5, 20, 7] }; room.version++; await page.locator('#game-status', { hasText: 'Number 7' }).waitFor(); assert.equal(await page.evaluate(() => said.at(-1)), 'Single number 7'); assert.equal(await page.locator('.tambola-all').evaluate(el => el.open), true); await modeShot(page, `tambola-${viewport.width}`);
     await page.locator('.tambola-prize').nth(1).click(); await page.locator('.game-note', { hasText: 'You claimed Top Line too early' }).waitFor(); assert.equal(await page.locator('.tambola-prize:not([disabled])').count(), 0);
     room.play = { ...room.play, waiting: false }; room.version++; await page.locator('.tambola-prize:not([disabled])').last().click(); await page.locator('#game-status', { hasText: 'You share the win' }).waitFor(); assert.equal(await page.locator('[data-action="start"]').isEnabled(), true); assert.deepEqual(errors, []);
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+  test(`looking, betting and a show in Teen Patti at ${viewport.width}px`, async t => {
+    const { page, errors } = await accountFixture(t, viewport), moves = [], ids = ['me', 'p1', 'p2', 'p3', 'p4', 'p5'], each = value => Object.fromEntries(ids.map(id => [id, value]));
+    const room = { kind: 'teenpatti', code: '12345', version: 1, round: 1, status: 'playing', phase: 'bet', me: 'me', host: 'me', turn: 'me', min: 3, max: 6, deadline: Date.now() + 60000, turnSeconds: 60, hand: [], history: [], messages: [], activity: [], result: null,
+      players: ids.map((id, i) => ({ id, name: i ? `Player number ${i}` : 'Me', bot: false, total: 0, presence: 'online' })),
+      play: { pot: 60, limit: 1000, stake: 10, real: true, put: each(10), seen: {}, packed: {}, dealt: true, hand: null, handName: null, left: 990, compared: {}, side: null, last: null, options: { pack: true, bet: 10, raise: 20 } }, account: { id: 'me', name: 'Me', points: 1000, wins: 0, roundsPlayed: 0, games: {} } };
+    const hand = [{ suit: 'S', rank: 1 }, { suit: 'H', rank: 1 }, { suit: 'D', rank: 10 }], view = () => ({ ...room, serverTime: Date.now() }), move = name => page.locator(`[data-game-move='{"move":"${name}"}']`);
+    await page.locator('[data-home]').click(); await page.locator('[data-home-tab="points"]').click();
+    await page.route('http://rummy.test/api/**', call => {
+      const path = new URL(call.request().url()).pathname, input = call.request().method() === 'POST' ? call.request().postDataJSON() : null;
+      if (path === '/api/tables') return call.fulfill({ json: { tables: [], active: view(), account: room.account, tableLimit: 1, serverTime: Date.now() } });
+      if (path === '/api/create') moves.push(input);
+      if (path === '/api/action') {
+        moves.push(input.move); room.version++;
+        if (input.move === 'see') room.play = { ...room.play, hand, handName: 'Pair', seen: { me: true }, options: { pack: true, bet: 20, raise: 40, side: 20 } };
+        else Object.assign(room, { status: 'finished', turn: null, play: { ...room.play, options: {} }, result: { winner: 'me', winners: ['me'], names: ['Me'], winnerName: 'Me', reason: 'limit', pot: 1000, real: true, hands: Object.fromEntries(ids.map(id => [id, { cards: hand, name: 'Pair' }])), deltas: { me: 800 } } });
+      }
+      return call.fulfill({ json: path === '/api/friends' ? { friends: [], people: [], requests: [], invites: [] } : view() });
+    });
+    await page.locator('[data-pick-game="teenpatti"]').click(); await page.locator('[data-bot-count="5"]').click(); await page.locator('[data-play-bot]').click(); await page.locator('.patti-mine').waitFor(); assert.equal(moves[0].bots, 5);
+    assert.equal(await page.locator('.patti-back').count(), 3); assert.equal(await noOverflow(page), true); await move('see').click(); await page.locator('[aria-label="ace of spades"]').waitFor(); assert.equal(await move('see').count(), 0);
+    for (const button of await page.locator('.patti-actions button').all()) { const box = await button.boundingBox(); assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width, JSON.stringify(box)); }
+    for (const badge of await page.locator('.patti-badge').all()) { const box = await badge.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, 'every player stays in view'); }
+    await modeShot(page, `teenpatti-${viewport.width}`); await move('bet').focus(); await page.keyboard.press('Enter'); await page.locator('#game-status', { hasText: 'You win the pot of 1,000' }).waitFor();
+    assert.equal(await page.locator('.patti-hands li').count(), 6); assert.equal(await page.locator('.patti-change').innerText(), '+800 play points'); assert.equal(await noOverflow(page), true); assert.deepEqual(moves.slice(1), ['see', 'bet']); assert.deepEqual(errors, []);
   });
 }

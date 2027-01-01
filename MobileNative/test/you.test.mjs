@@ -19,3 +19,7 @@ test('a new password is checked on the phone first', () => {
   assert.match(passwordIssue('old-password', 'a-better-password', 'another-one'), /match/); assert.match(passwordIssue('old-password', 'old-password', 'old-password'), /different/);
   assert.equal(passwordIssue('old-password', 'a-better-password', 'a-better-password'), '');
 });
+test('a Teen Patti round is named with its pot', () => {
+  const event = { kind: 'teenpatti', type: 'win', amount: 80, round: 2, room: '12345', match: { winner: 'Asha', pot: 170, penalty: null } };
+  assert.equal(eventTitle(event), 'Teen Patti won'); assert.equal(eventDetail(event), 'Asha won the pot of 170'); assert.equal(eventTitle({ ...event, type: 'loss' }), 'Teen Patti played');
+});

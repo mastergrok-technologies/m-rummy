@@ -1,5 +1,5 @@
 /** Games besides rummy: the chosen game on the home page, their table, and their moves. Markup is in ui/games/. */
-import { gameKey, gameName, games } from '../ui/games/catalog.js';
+import { botCount, gameKey, gameName, games } from '../ui/games/catalog.js';
 import { spokenCall, ticketNumbers } from '../ui/games/tambola.js';
 import { gameRoomMarkup } from '../ui/games/room.js';
 import { S, app, esc, feedback, request, toast } from './core.js';
@@ -83,13 +83,13 @@ export function pickGame(key) {
 async function playBot(button) {
   if (S.busy || !S.account || S.connection !== 'connected') return;
   const label = button.textContent; stashTableUi(); S.tableEpoch++; S.busy = true; syncControls(); button.textContent = 'Setting up…';
-  try { const room = await request('/api/create', { game: S.homeGame, bot: S.botLevel, ...(games[S.homeGame].manyBots && { bots: S.botCount }) }); accept(room); history.replaceState({}, '', `/?room=${room.code}`); }
+  try { const room = await request('/api/create', { game: S.homeGame, bot: S.botLevel, ...(games[S.homeGame].manyBots && { bots: botCount(games[S.homeGame], S.botCount) }) }); accept(room); history.replaceState({}, '', `/?room=${room.code}`); }
   catch (e) { if (!e.status || e.status >= 500) setConnection('reconnecting'); toast(e.message, true); button.textContent = label; }
   finally { S.busy = false; syncControls(); }
 }
 export function install() {
   try { for (const name of ['auto', 'aloud']) local[name] = localStorage.getItem(`mr-tambola-${name}`) === 'on'; } catch { /* Optional preference. */ }
-  try { const saved = Number(localStorage.getItem('mr-bot-count')); if ([1, 2, 3].includes(saved)) S.botCount = saved; } catch { /* Optional preference. */ }
+  try { const saved = Number(localStorage.getItem('mr-bot-count')); if ([1, 2, 3, 5].includes(saved)) S.botCount = saved; } catch { /* Optional preference. */ }
   try { S.homeGame = gameKey(localStorage.getItem('mr-game')); } catch { /* Optional preference. */ }
   app.addEventListener('click', async event => {
     const button = event.target.closest('button'); if (!button || button.disabled) return;
