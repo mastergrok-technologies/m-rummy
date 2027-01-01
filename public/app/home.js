@@ -78,7 +78,7 @@ export function showHome(tab = S.homeTab) {
   S.voice?.leave(); // Home ends the call: nobody stays on a call at a table they can't see.
   document.querySelector('#game-dialog').close();
   history.replaceState({}, '', '/'); app.className = 'home-page';
-  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter, quickChoice, S.homeGame, S.botLevel) + connectionNotice();
+  app.innerHTML = homeMarkup(S.account, S.tables, S.tableLimit, S.homeTab, esc, number, S.homeFilter, quickChoice, S.homeGame, S.botLevel, S.botCount) + connectionNotice();
   refreshHomeTables(); syncControls();
   if (focusHeading) document.querySelector('.home-heading h1')?.focus();
 }
