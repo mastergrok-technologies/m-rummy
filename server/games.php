@@ -4,6 +4,7 @@ require_once __DIR__ . '/tictactoe.php';
 require_once __DIR__ . '/ludo.php';
 require_once __DIR__ . '/tambola.php';
 require_once __DIR__ . '/teenpatti.php';
+require_once __DIR__ . '/mafia.php';
 
 /**
  * Games other than rummy (docs/GAMES.md). They sit at the same tables: seats, codes, invites, chat, voice, presence and
@@ -17,6 +18,7 @@ require_once __DIR__ . '/teenpatti.php';
  *   KIND_public($room, $i)        'play' as player $i may see it
  * 'together': there are no turns. KIND_start and KIND_tick set the deadline, and anyone may move at any time.
  * KIND_free($input), if there is one: a move that never waits for your turn.
+ * KIND_hush($room, $id), if there is one: why this player may not write in the chat now, or null.
  * KIND_settle(&$store, &$room), if there is one: play points, once, after a finished round.
  */
 const GAMES = [
@@ -24,6 +26,7 @@ const GAMES = [
     'ludo' => ['name' => 'Ludo', 'min' => 2, 'max' => 4],
     'tambola' => ['name' => 'Tambola', 'min' => 2, 'max' => 10, 'together' => true],
     'teenpatti' => ['name' => 'Teen Patti', 'min' => 3, 'max' => 6],
+    'mafia' => ['name' => 'Mafia', 'min' => 5, 'max' => 12, 'together' => true],
 ];
 /** What a player may do at such a table besides leaving, chat and voice. */
 const GAME_ACTIONS = ['start', 'addBot', 'removeBot', 'move', 'leave', 'chat', 'voice'];

@@ -212,7 +212,7 @@ export function feedbackCues(previous, next) {
   if (!previous || !next || previous.code !== next.code || next.version < previous.version) return [];
   const cues = [], turn = turnKey(next);
   if (turn && turn !== turnKey(previous)) cues.push('turn');
-  const wonRound = previous.status === 'playing' && next.status === 'finished' && next.result?.winner === next.me;
+  const wonRound = previous.status === 'playing' && next.status === 'finished' && (next.result?.winners || [next.result?.winner]).includes(next.me);
   const wonGame = !previous.game?.over && next.game?.over && next.game.winner === next.me;
   if (wonRound || wonGame) cues.push('win');
   return cues;

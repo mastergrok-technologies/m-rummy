@@ -6,12 +6,13 @@ import { gameKey, gameKinds, games, rummy } from '../../public/ui/games/catalog.
 import { dieFace, ludoBoard, ludoMotion, ludoPoint, ludoTokens } from '../../public/ui/games/ludo.js';
 import { markedNumbers, prizeStates, spokenCall, ticketNumbers } from '../../public/ui/games/tambola.js';
 import { pattiActions, pattiChange, pattiHands } from '../../public/ui/games/teenpatti.js';
+import { mafiaActions, mafiaNews, mafiaPrompt, mafiaTown } from '../../public/ui/games/mafia.js';
 import { passbookMarkup } from '../../public/ui/profile.js';
 import { gameHomeMarkup, gameGuideMarkup, gamePickerMarkup } from '../../public/ui/games/home.js';
 import { gameRoomMarkup, gameStatus } from '../../public/ui/games/room.js';
 import { homeMarkup, homeTablesMarkup } from '../../public/ui/home.js';
 import { inviteWords, tableInviteMarkup } from '../../public/ui/friends.js';
-import { leaveConsequence, pollDelay } from '../../public/board-state.js';
+import { feedbackCues, leaveConsequence, pollDelay } from '../../public/board-state.js';
 
 const state = extra => ({ kind: 'tictactoe', code: '12345', host: 'me', me: 'me', status: 'playing', round: 1, turn: 'me', min: 2, max: 2, messages: [], result: null,
   players: [{ id: 'me', name: 'Me', bot: false, total: 1 }, { id: 'you', name: '<b>You</b>', bot: false, total: 0 }], play: { cells: ['X', '', '', '', 'O', '', '', '', ''], marks: { me: 'X', you: 'O' }, last: 4 }, ...extra });
@@ -147,4 +148,25 @@ test('the home page says what Teen Patti is played for and offers enough bots', 
 test('points history names the game and the pot', () => {
   const html = passbookMarkup({ history: [{ id: 'teenpatti:1:me', kind: 'teenpatti', type: 'loss', amount: -60, balance: 40, round: 2, room: '12345', time: 1, match: { winner: '<i>Ann', pot: 110, penalty: null } }], historyTotal: 1 }, 0, esc, String);
   assert.match(html, /Teen Patti played/); assert.match(html, /Paid into the pot/); assert.match(html, /<dd>110<\/dd>/); assert.match(html, /&lt;i>Ann/); assert.doesNotMatch(html, /round penalty<|NaN|undefined/);
+});
+
+const person = (id, name, role = null, out = null) => ({ id, name, role, out });
+const mafiaState = (play, extra) => ({ ...state(), kind: 'mafia', min: 5, max: 12, turn: null, phase: 'night', play: { day: 1, role: 'mafia', mafia: 2, town: [person('me', 'Me', 'mafia'), person('you', '<b>Ann</b>'), person('bob', 'Bob', 'mafia'), person('cat', 'Cat'), person('dan', 'Dan', 'villager', 'killed')], targets: ['you', 'cat'], picks: {}, checks: {}, ready: [], need: 3, votes: {}, news: [], ...play }, ...extra });
+const mafiaRoom = (play, extra) => gameRoomMarkup(mafiaState(play, extra), '', { esc, seatAvatar: () => '', botLevel: 'medium', chatDraft: '' });
+test('at night a role sees its own choice and only what it may know', () => {
+  const html = mafiaRoom({ picks: { me: 'you', bob: 'cat' } }); assert.equal(html.match(/&quot;pick&quot;/g).length, 2); assert.match(html, /mafia-night/); assert.match(html, /Bob chose/); assert.match(html, /must agree/); assert.match(html, /&lt;b>Ann/); assert.doesNotMatch(html, / style=|<b>Ann/);
+  assert.equal(mafiaPrompt(mafiaState()), 'Choose someone to kill'); assert.match(mafiaPrompt(mafiaState({ role: 'villager', targets: [] })), /asleep/);
+  const detective = mafiaState({ role: 'detective', targets: [], picks: { me: 'cat' }, checks: { cat: true, bob: false }, town: [person('me', 'Me', 'detective'), person('bob', 'Bob'), person('cat', 'Cat')] });
+  assert.equal(mafiaPrompt(detective), 'Cat is Mafia!'); assert.deepEqual(mafiaTown(detective).map(one => one.tag), ['Detective', 'Not Mafia', 'Mafia, you found out']);
+});
+test('the talk and the vote count people, and the dead only watch', () => {
+  assert.equal(mafiaActions(mafiaState({ ready: ['you'], targets: [] }, { phase: 'day' }))[0].label, 'Ready to vote · 1 of 3'); assert.equal(mafiaActions(mafiaState({ ready: ['me'] }, { phase: 'day' }))[0].on, true);
+  const voting = { votes: { me: 'cat', you: 'cat', bob: 'none' } }, vote = mafiaState(voting, { phase: 'vote' }); assert.deepEqual(mafiaTown(vote)[3].votes, ['You', '<b>Ann</b>']); assert.equal(mafiaTown(vote)[3].chosen, true); assert.equal(mafiaActions(vote)[0].label, 'Nobody · 1 vote'); assert.match(mafiaRoom(voting, { phase: 'vote' }), /2 votes: You, &lt;b>Ann/);
+  const dead = mafiaState({ town: [person('me', 'Me', 'doctor', 'killed')], targets: [] }, { phase: 'vote' }); assert.match(mafiaPrompt(dead), /You are out/); assert.deepEqual(mafiaActions(dead), []);
+});
+test('the news and the end of Mafia are put in words, and the whole side hears the win', () => {
+  assert.equal(mafiaNews(mafiaState(), { what: 'killed', id: 'me', name: 'Me', role: 'doctor' }), 'You (Doctor) were killed in the night.'); assert.equal(mafiaNews(mafiaState(), { what: 'voted', id: 'bob', name: 'Bob', role: 'mafia' }), 'Bob (Mafia) was voted out.');
+  const over = mafiaState({ targets: [] }, { status: 'finished', version: 2, result: { winner: null, winners: ['me', 'bob'], names: ['Me', 'Bob'], reason: 'mafia' } });
+  assert.equal(gameStatus(over), 'The Mafia win. So do you!'); assert.equal(gameStatus({ ...over, me: 'you' }), 'The Mafia win'); assert.deepEqual(feedbackCues({ ...mafiaState(), version: 1 }, over), ['win']); assert.deepEqual(feedbackCues({ ...mafiaState(), version: 1, me: 'you' }, { ...over, me: 'you' }), []);
+  assert.equal(mafiaState() && gameStatus(mafiaState()), 'Night 1'); assert.equal(mafiaRoom({ targets: [] }, { status: 'finished', turn: null, result: over.result }).match(/game-seat-won/g).length, 1);
 });

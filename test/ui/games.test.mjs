@@ -23,7 +23,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await page.locator('[data-pick-game="tictactoe"]').click(); await page.locator('[data-play-bot]').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.pickGame), 'tictactoe'); assert.equal(await noOverflow(page), true); await modeShot(page, `games-home-${viewport.width}`);
     await page.locator('[data-play-bot]').click(); await page.locator('.ttt-board').waitFor();
-    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola,teenpatti'));
+    assert.deepEqual(sent[0], ['/api/create', { game: 'tictactoe', bot: 'medium' }]); assert.ok(headers.every(value => value === 'tictactoe,ludo,tambola,teenpatti,mafia'));
     assert.equal(await page.evaluate(() => !!document.fullscreenElement), false); assert.equal(await noOverflow(page), true);
     for (const cell of await page.locator('.ttt-cell').all()) { const box = await cell.boundingBox(); assert.ok(box.width >= 44 && Math.abs(box.width - box.height) < 1, JSON.stringify(box)); }
     await page.locator('.ttt-cell').nth(0).focus(); await page.keyboard.press('Enter'); await page.locator('.ttt-cell.ttt-X').waitFor();
@@ -114,5 +114,29 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     for (const badge of await page.locator('.patti-badge').all()) { const box = await badge.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, 'every player stays in view'); }
     await modeShot(page, `teenpatti-${viewport.width}`); await move('bet').focus(); await page.keyboard.press('Enter'); await page.locator('#game-status', { hasText: 'You win the pot of 1,000' }).waitFor();
     assert.equal(await page.locator('.patti-hands li').count(), 6); assert.equal(await page.locator('.patti-change').innerText(), '+800 play points'); assert.equal(await noOverflow(page), true); assert.deepEqual(moves.slice(1), ['see', 'bet']); assert.deepEqual(errors, []);
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+  test(`a night, the talk and a vote in Mafia at ${viewport.width}px`, async t => {
+    const { page, errors } = await accountFixture(t, viewport), moves = [], ids = ['me', ...Array.from({ length: 11 }, (_, i) => `p${i + 1}`)], others = ids.slice(1);
+    const room = { kind: 'mafia', code: '12345', version: 1, round: 1, status: 'playing', phase: 'night', me: 'me', host: 'me', turn: null, min: 5, max: 12, deadline: Date.now() + 40000, turnSeconds: 60, hand: [], history: [], messages: [], activity: [], result: null,
+      players: ids.map((id, i) => ({ id, name: i ? `Player number ${i}` : 'Me', bot: false, total: 0, presence: 'online' })),
+      play: { day: 1, role: 'detective', mafia: 3, town: ids.map((id, i) => ({ id, name: i ? `Player number ${i}` : 'Me', out: null, role: i ? null : 'detective' })), targets: others, picks: {}, checks: {}, ready: [], need: 7, votes: {}, news: [] }, account: { id: 'me', name: 'Me', points: 1000, wins: 0, roundsPlayed: 0, games: {} } };
+    const view = () => ({ ...room, serverTime: Date.now() }), change = (play, more) => { room.play = { ...room.play, ...play }; Object.assign(room, more); room.version++; };
+    await page.locator('[data-home]').click(); await page.locator('[data-home-tab="points"]').click();
+    await page.route('http://rummy.test/api/**', call => {
+      const path = new URL(call.request().url()).pathname, input = call.request().method() === 'POST' ? call.request().postDataJSON() : null;
+      if (path === '/api/tables') return call.fulfill({ json: { tables: [], active: view(), account: room.account, tableLimit: 1, serverTime: Date.now() } });
+      if (path === '/api/action') { const { pick, ready, vote } = input; moves.push(pick || vote || 'ready'); if (pick) change({ picks: { me: pick }, checks: { [pick]: true }, targets: [] }); if (ready) change({ ready: ['me'] }); if (vote) change({ votes: { me: vote, p2: 'p3' } }); }
+      return call.fulfill({ json: path === '/api/friends' ? { friends: [], people: [], requests: [], invites: [] } : view() });
+    });
+    await page.locator('[data-pick-game="mafia"]').click(); await page.locator('[data-play-bot]').click(); await page.locator('.mafia-night').waitFor(); assert.equal(await noOverflow(page), true); assert.equal(await page.locator('.game-seats').isVisible(), false);
+    for (const button of await page.locator('button.mafia-person').all()) assert.ok((await button.boundingBox()).height >= 44); await modeShot(page, `mafia-night-${viewport.width}`);
+    await page.locator('.mafia-role summary').click(); await page.locator('button.mafia-person').nth(2).focus(); await page.keyboard.press('Enter'); await page.locator('.mafia-prompt', { hasText: 'Player number 3 is Mafia!' }).waitFor(); assert.equal(await page.locator('.mafia-role').evaluate(el => el.open), false); // A hidden role stays hidden.
+    change({ news: [{ day: 1, what: 'killed', id: 'p1', name: 'Player number 1', role: 'villager', votes: {} }], picks: {}, town: room.play.town.map(one => one.id === 'p1' ? { ...one, out: 'killed', role: 'villager' } : one) }, { phase: 'day' });
+    await page.locator('.game-note', { hasText: 'Player number 1 (Villager) was killed' }).waitFor(); await page.getByRole('button', { name: 'Ready to vote' }).click(); await page.getByRole('button', { name: 'Waiting to vote · 1 of 7' }).waitFor();
+    change({ targets: [...others.slice(1), 'none'], ready: [] }, { phase: 'vote' }); await page.locator('#game-status', { hasText: 'Time to vote' }).waitFor(); await page.locator('button.mafia-person', { hasText: 'number 3' }).click(); await page.locator('.mafia-votes', { hasText: '2 votes: You, Player number 2' }).waitFor(); await modeShot(page, `mafia-vote-${viewport.width}`);
+    change({ targets: [] }, { status: 'finished', result: { winner: null, winners: ['me'], names: ['Me'], reason: 'town' } }); await page.locator('#game-status', { hasText: 'The town wins. So do you!' }).waitFor(); assert.equal(await page.locator('.game-seats').isVisible(), true); assert.equal(await noOverflow(page), true); assert.deepEqual(moves, ['p3', 'ready', 'p3']); assert.deepEqual(errors, []);
   });
 }
