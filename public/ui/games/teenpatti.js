@@ -9,7 +9,7 @@ const nameOf = (state, id) => id === state.me ? 'You' : state.players.find(p => 
 /** My buttons in order: { move, label, main }. */
 export function pattiActions(state) {
   const can = state.status === 'playing' && state.play?.options || {}, seen = !!state.play?.seen[state.me];
-  if (can.answer) return [{ move: 'decline', label: 'Decline' }, { move: 'accept', label: 'Accept side show', main: true }];
+  if (can.answer) return [{ move: 'decline', label: 'Decline' }, { move: 'accept', label: 'Accept', main: true }];
   return [can.pack && { move: 'pack', label: 'Pack' }, can.side && { move: 'side', label: `Side show · ${amount(can.side)}` }, can.show !== undefined && { move: 'show', label: `Show · ${amount(can.show)}` },
     can.raise && { move: 'raise', label: `Raise · ${amount(can.raise)}` }, can.bet !== undefined && { move: 'bet', label: can.all ? `Everyone shows · ${amount(can.bet)}` : `${seen ? 'Chaal' : 'Blind'} · ${amount(can.bet)}`, main: true }].filter(Boolean);
 }
