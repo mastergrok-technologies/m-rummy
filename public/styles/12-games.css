@@ -62,7 +62,7 @@ body:has(#app.game-page) #rules-button, .game-page #table-switcher[hidden] { dis
   .game-seat-avatar { width: 34px; height: 34px; }
   .game-phone-name { display: inline; }
   .ttt-badge { position: absolute; left: 30px; bottom: 4px; width: 22px; height: 22px; border-radius: 6px; } .ttt-badge svg { width: 15px; height: 15px; }
-  .game-seat-score small { display: none; }
+  .game-seat-score small, .game-seat:has(.game-seat-remove) .game-seat-score { display: none; }
   /* While three or four play, the clock and the roll matter more than past wins. */
   .game-room[data-status=playing]:is([data-game-kind=ludo], [data-game-kind=tambola], [data-game-kind=teenpatti]) .game-seat-score { display: none; }
 }
@@ -169,3 +169,21 @@ body:has(#app.game-page) #rules-button, .game-page #table-switcher[hidden] { dis
   .game-room[data-game-kind=teenpatti] .game-seat-remove { grid-column: 1 / -1; }
   .patti { gap: 10px; } .patti-pot strong { font-size: 32px; } .patti-actions { gap: 8px; } .patti-actions .button { flex-basis: 42%; max-width: none; }
 }
+
+/* Mafia. The town list takes the place of the seats while you play. */
+.game-room[data-game-kind=mafia][data-status=playing] .game-seats { display: none; }
+.game-stage:has(.mafia-night) { background: radial-gradient(circle at 50% 20%, #343c80, #171c42); }
+.mafia { display: grid; gap: 12px; justify-items: center; width: min(100%, 720px); color: #fff; } .mafia p { margin: 0; }
+.mafia-role { width: min(100%, 480px); padding: 0 14px; border-radius: 14px; background: #0000003d; text-align: center; }
+.mafia-role summary, .mafia-news summary { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.mafia-role p { padding-bottom: 12px; font-size: 14px; } .mafia-role p strong { display: block; font-size: 24px; color: var(--marigold-hover); }
+.mafia-clock { font-size: 14px; font-variant-numeric: tabular-nums; } .mafia-prompt { font-size: 17px; font-weight: 700; text-align: center; }
+.mafia-town { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.mafia-person { display: grid; align-content: center; gap: 2px; width: 100%; height: 100%; min-height: 58px; padding: 8px 10px; border-radius: 12px; background: #0000003d; text-align: center; color: #fff; }
+.mafia-person strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .mafia-person small { font-size: 12.5px; color: #dfe3f5; } .mafia-person small:empty { display: none; }
+button.mafia-person { box-shadow: inset 0 0 0 1.5px #ffffff73; cursor: pointer; } button.mafia-person:hover:not(:disabled, .mafia-chosen) { background: #ffffff24; }
+.mafia-person.mafia-chosen { background: var(--marigold); color: var(--on-marigold); box-shadow: none; } .mafia-person.mafia-chosen small, .mafia-chosen .mafia-votes { color: var(--on-marigold); }
+.mafia-out strong { text-decoration: line-through; } .mafia-out { background: #0000001f; color: #d3d6e6; }
+.mafia-bad:not(.mafia-chosen) small { font-weight: 700; color: #ffc9bf; } .mafia-votes { font-size: 12.5px; font-weight: 700; color: var(--marigold-hover); overflow-wrap: anywhere; }
+.mafia > .button { min-width: 220px; min-height: 50px; } .mafia-news { width: 100%; } .mafia-news ol { display: grid; gap: 6px; margin: 0; padding-left: 22px; font-size: 14px; }
+@media (max-width: 700px) { .mafia-town { grid-template-columns: repeat(2, minmax(0, 1fr)); } .game-room[data-game-kind=mafia] .game-stage { padding: 10px; } }

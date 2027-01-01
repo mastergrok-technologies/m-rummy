@@ -14,7 +14,7 @@ function game_store(): array {
     return $s;
 }
 /** One request as a player, from a client that knows $games. */
-function call(array &$s, string $who, string $route, array $input = [], string $method = 'POST', string $games = 'tictactoe,ludo,tambola,teenpatti'): array {
+function call(array &$s, string $who, string $route, array $input = [], string $method = 'POST', string $games = 'tictactoe,ludo,tambola,teenpatti,mafia'): array {
     $_COOKIE['mr_session'] = "s-$who"; $_SERVER['HTTP_X_GAMES'] = $games; $_GET = $method === 'GET' ? $input : [];
     return rummy_handle($s, CONFIG, $route, $method, $method === 'GET' ? [] : $input);
 }
