@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/tictactoe.php';
 require_once __DIR__ . '/ludo.php';
+require_once __DIR__ . '/tambola.php';
 
 /**
  * Games other than rummy (docs/GAMES.md). They sit at the same tables: seats, codes, invites, chat, voice, presence and
@@ -13,10 +14,12 @@ require_once __DIR__ . '/ludo.php';
  *   KIND_tick(&$room)             the time ran out: play the bot's turn, or the absent player's
  *   KIND_left(&$room, $i)         player $i is about to leave during a round
  *   KIND_public($room, $i)        'play' as player $i may see it
+ * 'together': there are no turns. KIND_start and KIND_tick set the deadline, and anyone may move at any time.
  */
 const GAMES = [
     'tictactoe' => ['name' => 'Tic Tac Toe', 'min' => 2, 'max' => 2],
     'ludo' => ['name' => 'Ludo', 'min' => 2, 'max' => 4],
+    'tambola' => ['name' => 'Tambola', 'min' => 2, 'max' => 10, 'together' => true],
 ];
 /** What a player may do at such a table besides leaving, chat and voice. */
 const GAME_ACTIONS = ['start', 'addBot', 'removeBot', 'move', 'leave', 'chat', 'voice'];
@@ -25,6 +28,7 @@ const GAME_BOT_MS = 1200;
 const GAME_MISSES = 2;
 const GAME_ABSENT_MS = 8000;
 
+function game_together(array $room): bool { return !empty(GAMES[$room['kind'] ?? '']['together']); }
 function game_name(array $room): string { return GAMES[$room['kind'] ?? '']['name'] ?? 'Rummy'; }
 /**
  * The games this client can show, from its X-Games header. A phone app or an open tab from before a game existed never
@@ -51,6 +55,7 @@ function game_start(array &$room, string $id, array $accountIds = []): void {
     $room['roundId'] = bin2hex(random_bytes(16));
     $room['rewardParticipants'] = array_values(array_intersect(array_column(array_filter($room['players'], fn($p) => !$p['bot']), 'id'), array_map('strval', $accountIds)));
     ($room['kind'] . '_start')($room);
+    if (game_together($room)) { rummy_log($room, game_name($room) . ' started.'); return; }
     game_clock($room);
     rummy_log($room, game_name($room) . ' started. ' . $room['players'][$room['turn']]['name'] . ' goes first.');
 }
@@ -66,20 +71,21 @@ function game_next(array &$room): void {
 function game_move(array &$room, string $id, array $input): void {
     rummy_require(isset($room['kind']), 'Unknown table action.');
     rummy_require($room['status'] === 'playing', 'No game in progress.');
-    $i = rummy_find($room, $id); rummy_require($room['turn'] === $i, 'Wait for your turn.');
+    $i = rummy_find($room, $id); rummy_require(game_together($room) || $room['turn'] === $i, 'Wait for your turn.');
     $room['players'][$i]['missed'] = 0;
     ($room['kind'] . '_move')($room, $i, $input);
 }
-/** $winner: a seat, or null for a draw. 'total' counts a player's wins at this table. */
+/** $winner: a seat, or null for a draw or no winner. 'winners' in $more: the ids when several share the win. 'total' counts a player's wins at this table. */
 function game_finish(array &$room, ?int $winner, string $reason, array $more = []): void {
     $player = $winner === null ? null : $room['players'][$winner];
     if ($winner !== null) $room['players'][$winner]['total']++;
     $room['status'] = 'finished'; $room['deadline'] = 0;
     $room['result'] = ['winner' => $player['id'] ?? null, 'winnerName' => $player['name'] ?? '', 'reason' => $reason] + $more;
-    rummy_log($room, $player === null ? 'The game is a draw.' : $player['name'] . ' won the game.');
+    rummy_log($room, $player === null ? ($reason === 'draw' ? 'The game is a draw.' : 'The game is over.') : $player['name'] . ' won the game.');
 }
 function game_tick(array &$room, ?int $now = null): bool {
     if ($room['status'] !== 'playing' || ($now ?? rummy_now()) < $room['deadline']) return false;
+    if (game_together($room)) { ($room['kind'] . '_tick')($room); return true; }
     $player = $room['players'][$room['turn']];
     if (!$player['bot']) $room['players'][$room['turn']]['missed'] = ($player['missed'] ?? 0) + 1;
     ($room['kind'] . '_tick')($room);
@@ -105,7 +111,7 @@ function game_settle(array &$store, array &$room): void {
         if (!isset($store['users'][$id])) continue;
         $record = ($store['users'][$id]['games'][$room['kind']] ?? []) + ['played' => 0, 'won' => 0, 'drawn' => 0];
         $record['played']++;
-        if ($room['result']['winner'] === $id) $record['won']++; elseif ($room['result']['winner'] === null) $record['drawn']++;
+        if (in_array($id, $room['result']['winners'] ?? [$room['result']['winner']], true)) $record['won']++; elseif ($room['result']['reason'] === 'draw') $record['drawn']++;
         $store['users'][$id]['games'][$room['kind']] = $record;
     }
     $room['pointsSettled'] = true; $room['version']++;
@@ -115,7 +121,7 @@ function game_public(array $room, string $id): array {
     return [
         'kind' => $room['kind'], 'code' => $room['code'], 'host' => $room['host'], 'status' => $room['status'], 'round' => $room['round'], 'version' => $room['version'],
         'players' => array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'bot' => $p['bot'], 'total' => $p['total']] + (isset($p['level']) ? ['level' => $p['level']] : []), $room['players']),
-        'me' => $id, 'turn' => $room['status'] === 'playing' ? $room['players'][$room['turn']]['id'] : null, 'phase' => $room['phase'],
+        'me' => $id, 'turn' => $room['status'] === 'playing' && !game_together($room) ? $room['players'][$room['turn']]['id'] : null, 'phase' => $room['phase'],
         'deadline' => $room['deadline'], 'serverTime' => rummy_now(), 'turnSeconds' => rummy_rule('turn_seconds'), 'result' => $room['result'],
         'play' => $room['play'] === null ? null : ($room['kind'] . '_public')($room, $i), 'min' => GAMES[$room['kind']]['min'], 'max' => GAMES[$room['kind']]['max'],
         'activity' => array_slice($room['activity'], 0, 15), 'messages' => $room['messages'], 'hasPassword' => (bool)$room['passwordHash'],
