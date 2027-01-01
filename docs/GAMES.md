@@ -2,9 +2,9 @@
 
 Every game shares accounts, friends, invites, tables (code, password, host, seats), chat, voice, presence, alerts and the
 admin page. Rummy keeps its own code; the others plug into one small layer. Built so far: **Tic Tac Toe**,
-**Ludo**, **Tambola** and **Teen Patti**.
+**Ludo**, **Tambola**, **Teen Patti** and **Mafia**.
 
-Planned, in this order: Mafia (Werewolf), Antakshari. Decided so far: only rummy and
+Planned: Antakshari. Decided so far: only rummy and
 Teen Patti use play points; in Antakshari the other players vote on whether a song counts.
 
 ## How a table knows its game
@@ -16,7 +16,7 @@ hand such a room over on their first line, so polls, the admin page and account 
 | Request | For a game |
 |---|---|
 | `POST /api/create {game, password?, invite?, bot?}` | `bot` (`easy`, `medium`, `hard`) seats a practice bot, or `bots` of them, and starts at once |
-| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`). Teen Patti: `move` (`see`, `pack`, `bet`, `raise`, `show`, `side`, `accept`, `decline`) |
+| `POST /api/action {action: "move", …}` | The move. Tic Tac Toe: `cell` 0–8, row by row. Ludo: `roll: true`, then `token` 0–3. Tambola: `claim` (`five`, `top`, `middle`, `bottom`, `house`). Teen Patti: `move` (`see`, `pack`, `bet`, `raise`, `show`, `side`, `accept`, `decline`). Mafia: `pick` (a player, at night), `ready: true` (by day), `vote` (a player or `none`) |
 | `start`, `addBot`, `removeBot`, `leave`, `chat`, `voice` | As in rummy. After the first game anyone seated can start the next |
 
 Moves need the current `version`, like every table action, except in a game without turns (`together` in `GAMES`), where several
@@ -32,7 +32,7 @@ apart from rummy's wins, badges and leaderboard. A game with fewer than two acco
 
 ## Adding a game
 
-1. `server/KIND.php` with the five functions listed at the top of `server/games.php` (and the two optional ones), and a line in `GAMES`.
+1. `server/KIND.php` with the five functions listed at the top of `server/games.php` (and the optional ones), and a line in `GAMES`.
    `KIND_public` must never include what a player may not see.
 2. `public/ui/games/KIND.js` (name, players, lead, rules, `board`, `badge`) and a line in `catalog.js`. Any button with
    `data-game-move='{…}'` sends that move. Pieces use `data-piece`, `data-x` and `data-y` (percent): `app/games.js` places and
@@ -93,6 +93,20 @@ are `teenpatti:<roundId>:<account>` in the points history, with `kind`. They do 
 
 Bots look only at their own cards, and only after choosing to look. Easy is careless; medium guesses its chances roughly; hard weighs them against the pot.
 
+## Mafia
+
+Five to twelve players, people or bots, each with a secret role: one Mafia, two from 8 players, three with 12; one Doctor, one Detective, the rest Villagers.
+
+- **Night** (40 s): the Mafia choose whom to kill and must agree, or one of their choices is drawn when the time is up. The Doctor saves one player, not the same one
+  two nights running. The Detective checks one player and learns at once whether they are Mafia. The night ends early once every person with a job has acted.
+- **Day** (90 s): talk. The vote starts early once more than half of the people alive are ready.
+- **Vote** (40 s): open votes, for a player or for nobody. The most votes go out; on equal votes nobody does. It ends early once every person has voted.
+- A player who is killed, voted out or leaves shows their role. The town wins without Mafia, the Mafia once it is half of those alive. The whole side wins, its dead too.
+- The chat is closed at night and for players who are out (`mafia_hush`). Voice goes straight between the players, so there it is only a rule of the game.
+- `mafia_public` sends a player their own role, and the Mafia their partners and choices. Roles of others come only once out or at the end. Players who are out are told no more than before.
+- Bots never keep anyone waiting: they act when the phase ends. Nights with no person on duty last 9 seconds, and every phase 4 once no person is alive.
+  A detective bot votes for the Mafia it found; other bots often follow the votes so far, hard ones most.
+
 ## Tests
 
-`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/teenpatti.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.
+`test/games.php` (seats, records, old clients, Tic Tac Toe), `test/ludo.php`, `test/tambola.php`, `test/teenpatti.php`, `test/mafia.php`, `test/ui-modules/games.test.mjs`, `test/ui/games.test.mjs`.

@@ -291,6 +291,7 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
             return ['left' => true];
         case 'chat':
             rummy_limit($store, "chat:$id", 15);
+            if (function_exists(($room['kind'] ?? '') . '_hush') && ($why = ($room['kind'] . '_hush')($room, $id))) throw new RummyApiError($why);
             $text = $input['text'] ?? null;
             rummy_require(is_string($text) && trim($text) !== '' && strlen($text) <= 960 && preg_match('//u', $text) === 1, 'Messages must be 1–240 characters.');
             rummy_require(count(preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY)) <= 240, 'Messages must be 1–240 characters.');

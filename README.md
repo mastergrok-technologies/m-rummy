@@ -5,7 +5,7 @@ A private, play-for-fun 13-card Indian rummy app for friends and family. Built f
 ## What you can do
 
 - Sign up with a username and password and receive **10,000 play points once**.
-- Pick a game on the home page: rummy, **Tic Tac Toe**, **Ludo** for two to four, **Tambola** (Housie) for up to ten, or **Teen Patti** for three to six, with friends or bots (see docs/GAMES.md).
+- Pick a game on the home page: rummy, **Tic Tac Toe**, **Ludo** for two to four, **Tambola** (Housie) for up to ten, **Teen Patti** for three to six, or **Mafia** (Werewolf) for five to twelve, with friends or bots (see docs/GAMES.md).
 - Change your password, or delete your account for good, from My Account (see docs/ACCOUNT_SECURITY.md).
 - Keep a permanent player profile with a saved balance, wins, played rounds, and paginated points history.
 - Play for play points like real Points rummy: each registered loser pays their round penalty (× the configurable point value, default 1) to the winner, never more than they hold. Pool and Deals winners collect every player's final total when the game ends. Bot-only practice moves no points.

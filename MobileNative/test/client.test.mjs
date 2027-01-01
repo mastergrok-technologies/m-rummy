@@ -70,7 +70,7 @@ test('the You pages, a new username and feedback', async () => {
 test('plays Tic Tac Toe against a bot, and tells the server which games this app knows', async () => {
   let games = '';
   const api = createClient({ server, fetch: (url, options) => { games = options.headers['X-Games']; return phoneFetch(url, options); } });
-  await api.session(); await api.login('asha', 'long-enough-pw'); assert.equal(games, 'tictactoe,ludo,tambola,teenpatti');
+  await api.session(); await api.login('asha', 'long-enough-pw'); assert.equal(games, 'tictactoe,ludo,tambola,teenpatti,mafia');
   let room = await api.create({ game: 'tictactoe', bot: 'hard' }); assert.deepEqual([room.kind, room.status, room.turn], ['tictactoe', 'playing', room.me]);
   room = await api.action(room, 'move', { cell: 4 }); assert.equal(room.play.cells[4], 'X'); await assert.rejects(api.action(room, 'move', { cell: 0 }), /Wait for your turn/);
   while (room.turn !== room.me) { await new Promise(resolve => setTimeout(resolve, 200)); room = (await api.tables(room.code)).active; }

@@ -28,7 +28,7 @@ function Seats({ wide, children }) {
 /** The table for every game besides rummy, upright: waiting, playing and finished. */
 export function GameTable({ game }) {
   useKeepAwake();
-  const { room, busy, clockOffset } = game, info = games[room.kind], { Board, Badge, badgeBelow } = boards[room.kind], insets = useSafeAreaInsets(), { botLevel } = useSettings(), [open, setOpen] = useState(null), close = () => setOpen(null);
+  const { room, busy, clockOffset } = game, info = games[room.kind], { Board, Badge, badgeBelow, ownSeats, stageColor } = boards[room.kind], insets = useSafeAreaInsets(), { botLevel } = useSettings(), [open, setOpen] = useState(null), close = () => setOpen(null);
   const host = room.host === room.me, playing = room.status === 'playing', lobby = room.status === 'lobby', sideways = room.max > 6, below = badgeBelow && !lobby, space = !playing && room.players.length < room.max, myTurn = playing && room.turn === room.me;
   useBack(game.minimise);
   const before = useRef(room);
@@ -46,13 +46,13 @@ export function GameTable({ game }) {
     <Page>
       <View style={styles.head}><IconButton icon="back" label="Back to your tables" onPress={game.minimise} /><View style={{ flex: 1 }}><Text display numberOfLines={1} style={{ fontSize: 24, lineHeight: 33 }}>{info.name}</Text><Text soft selectable>{room.round ? `Game ${room.round}, table ` : 'Table '}{room.code}</Text></View>
         <VoiceButton game={game} /><IconButton icon="chat" label="Table talk" count={game.unread} onPress={() => setOpen('chat')} /><IconButton icon="menu" label="Rules and settings" onPress={() => setOpen('menu')} /></View>
-      <View style={styles.stage}>
-        <Seats wide={sideways}>{room.players.map((player, i) => <View key={player.id} style={[styles.seat, sideways && styles.wide, (player.id === room.turn || (room.result?.winners || [room.result?.winner]).includes(player.id)) && styles.active]}>
+      <View style={[styles.stage, !!stageColor?.(room) && { backgroundColor: stageColor(room) }]}>
+        {!(ownSeats && playing) && <Seats wide={sideways}>{room.players.map((player, i) => <View key={player.id} style={[styles.seat, sideways && styles.wide, (player.id === room.turn || (room.result?.winners || [room.result?.winner]).includes(player.id)) && styles.active]}>
           <View><Avatar person={player} seat={i} size={36} /><VoiceMark mark={voiceMark(game, player.id)} /></View>
           <View style={{ flex: 1 }}><Text strong numberOfLines={1}>{player.id === room.me ? 'You' : player.name}</Text>{below ? <Badge room={room} player={player} /> : player.id === room.turn ? <Clock deadline={room.deadline} offset={clockOffset} style={{ color: color.marigold }} /> : <Text numberOfLines={1} style={styles.small}>{player.bot ? `Bot, ${player.level || 'medium'}` : ['away', 'offline'].includes(player.presence) ? 'Away' : `${player.total} ${player.total === 1 ? 'win' : 'wins'}`}</Text>}
             {host && player.bot && !playing && <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${player.name}`} disabled={busy} hitSlop={10} onPress={() => game.act('removeBot', { playerId: player.id })}><Text style={{ fontSize: 13, color: color.danger }}>Remove</Text></Pressable>}</View>
           {!below ? <Badge room={room} player={player} /> : player.id === room.turn && <Clock deadline={room.deadline} offset={clockOffset} style={{ color: color.marigold }} />}</View>)}
-          {space && Array.from({ length: room.max > 4 ? 1 : room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, sideways && styles.wide, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</Seats>
+          {space && Array.from({ length: room.max > 4 ? 1 : room.max - room.players.length }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel="Open seat. Invite a friend" onPress={() => setOpen('invite')} style={[styles.seat, sideways && styles.wide, styles.empty]}><Text style={{ fontSize: 24 }}>+</Text><Text>Invite a friend</Text></Pressable>)}</Seats>}
         <Text strong accessibilityLiveRegion="polite" style={[styles.status, myTurn && { color: color.marigold }, !game.connected && { color: color.danger }]}>{game.connected ? gameStatus(room) : 'Reconnecting…'}</Text>
         {!lobby && !!info.note?.(room) && <Text style={styles.note}>{info.note(room)}</Text>}
         {!lobby && <Board room={room} busy={busy} onMove={move} offset={clockOffset} say={game.say} />}
