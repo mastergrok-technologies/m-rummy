@@ -37,7 +37,7 @@ function rummy_tables_view(array &$store, string $id, string $selected = '', arr
         $me = $room['players'][rummy_find($room, $id)];
         $tables[] = ['code' => $code, 'version' => $room['version'], 'round' => $room['round'],
             'status' => $room['status'], 'phase' => $room['phase'], 'deadline' => $room['deadline'],
-            'yourTurn' => $room['phase'] === 'arrange' ? in_array($id, rummy_arranging($room), true) : $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id,
+            'yourTurn' => game_together($room) ? false : ($room['phase'] === 'arrange' ? in_array($id, rummy_arranging($room), true) : $room['status'] === 'playing' && !$me['dropped'] && $room['players'][$room['turn']]['id'] === $id),
             'dropped' => $me['dropped'], 'playerCount' => count($room['players']),
             'mode' => $room['mode'] ?? 'points', 'target' => $room['target'] ?? 0,
             'gameDeal' => $room['game']['deal'] ?? 0, 'gameOver' => !empty($room['game']['over']), 'quick' => !empty($room['quick']), 'kind' => $room['kind'] ?? 'rummy', 'max' => rummy_capacity($room)];
@@ -263,8 +263,8 @@ function rummy_handle(array &$store, array $config, string $route, string $metho
         return rummy_arrange($room, $id);
     }
     if ($action === 'voice') return rummy_voice_action($store, $config, $code, $id, $input, $now);
-    // Several players submit at once after a declaration, so this one move never depends on the version.
-    if ($action !== 'submit' && ($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
+    // Several players submit at once after a declaration, and claim or chat at once in a game without turns, so those never depend on the version.
+    if ($action !== 'submit' && !(game_together($room) && in_array($action, ['move', 'chat', 'leave'], true)) && ($input['version'] ?? null) !== $room['version']) throw new RummyApiError('The table changed. Your hand has been refreshed; try again.', 409, rummy_room_view($store, $room, $id, $config));
     switch ($action) {
         case 'move': game_move($room, $id, $input); break;
         case 'start': rummy_start($room, $id, array_keys($store['users']), (int)($config['point_value'] ?? 1)); break;
