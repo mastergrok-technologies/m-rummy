@@ -52,7 +52,7 @@ export const ludo = {
   lead: 'Race your four tokens home. Play friends, bots, or both.',
   rules: ['Roll a six to bring a token out of the yard.', 'Move clockwise around the board, then up your own coloured path.', 'Landing on another player’s token sends it back to the yard.', 'Tokens on a star or a coloured start square are safe.', 'A six, a capture or a token reaching home gives you another roll. Three sixes in a row lose the turn.', 'You need the exact number to get home. The first player with all four tokens home wins.'],
   status(state) {
-    if (state.status !== 'playing') return '';
+    if (state.status !== 'playing') return ''; // The shared words will do.
     if (state.turn !== state.me) return `${nameOf(state, state.turn)} is playing…`;
     return state.phase === 'move' ? `You rolled ${state.play.dice}. Choose a token` : 'Your turn. Roll the dice';
   },

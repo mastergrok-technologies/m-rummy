@@ -205,6 +205,7 @@ export function updateClock() {
   for (const clock of document.querySelectorAll('[data-declaration-clock]')) clock.textContent = `${remainingSeconds(S.state.deadline, S.clockOffset)}s left on your turn`;
   const seconds = remainingSeconds(S.state.deadline, S.clockOffset);
   for (const el of document.querySelectorAll('[data-quick-countdown]')) { const left = quickSeconds(S.state.quickStartAt, Date.now() + S.clockOffset); if (left !== null && el.textContent !== String(left)) el.textContent = left; }
+  for (const el of document.querySelectorAll('[data-deadline-clock]')) { const text = `${seconds} s`; if (el.textContent !== text) el.textContent = text; }
   // Player pills: only the current player's ring counts down.
   for (const ring of document.querySelectorAll('[data-timer]')) {
     const current = S.state.status === 'playing' && ring.dataset.timer === S.state.turn, text = current ? `${seconds}s` : '';
