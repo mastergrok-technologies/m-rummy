@@ -16,6 +16,9 @@ npm run build            # output/M-Rummy-Trial.apk, talks to https://m.trecx.us
 The first build downloads Android's native compiler and takes a while. Copy the APK to the phone and open it.
 It is signed with a public test key: fine for trying out, not for the Play Store.
 
+GitHub also builds it after every change to the app on `feat/native-trial`: Actions, **Android trial app**, the newest run, then
+`M-Rummy-Trial-apk` under Artifacts (sign in to GitHub; it is a zip with the APK inside, kept for 30 days).
+
 There is no iPhone file yet. The same code is written to run on iPhone, but it has not been built or tried there. That
 needs an Apple developer account, plus Xcode or Expo's cloud builds.
 

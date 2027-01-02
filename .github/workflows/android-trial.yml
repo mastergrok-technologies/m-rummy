@@ -1,0 +1,56 @@
+# Builds the native trial app, M-Rummy-Trial.apk, from every change to it on feat/native-trial. The same steps as
+# MobileNative/scripts/build.sh, with the Android tools GitHub provides. Signed with Expo's public test key, like a local build.
+# Find it on the run's page, under Artifacts.
+name: Android trial app
+on:
+  push:
+    branches: [feat/native-trial]
+    paths: ['MobileNative/**', 'public/ui/**', 'public/board-state.js', '.github/workflows/android-trial.yml']
+  pull_request:
+    paths: ['.github/workflows/android-trial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-trial-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: MobileNative
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-fund --no-audit
+      - run: npm test
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew --console=plain assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+        working-directory: MobileNative/android
+      - name: Check the app
+        run: |
+          mkdir -p output && cp android/app/build/outputs/apk/release/app-release.apk output/M-Rummy-Trial.apk
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs output/M-Rummy-Trial.apk
+          "$tools/aapt2" dump badging output/M-Rummy-Trial.apk | grep -E "^package|dkVersion|^application-label:|native-code"
+          unzip -l output/M-Rummy-Trial.apk | grep index.android.bundle
+          ls -lh output; sha256sum output/M-Rummy-Trial.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M-Rummy-Trial-apk
+          path: MobileNative/output/M-Rummy-Trial.apk
+          if-no-files-found: error
+          retention-days: 30
